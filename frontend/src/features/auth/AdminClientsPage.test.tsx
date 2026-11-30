@@ -101,16 +101,23 @@ describe("AdminClientsPage", () => {
     });
   }
 
-  it("renders client ownership, runtime and monitoring targets", async () => {
+  it("shows identity, owner and status in the list and runtime details in the drawer", async () => {
     listAdminClientsMock.mockResolvedValue(snapshot);
     await renderPage();
 
-    expect(container).toHaveTextContent("阿尔法监控端");
-    expect(container).toHaveTextContent("舰队管理员");
-    expect(container).toHaveTextContent("阿尔法设备");
-    expect(container).toHaveTextContent("1.0.20");
-    expect(container).toHaveTextContent("Alice · Tama");
-    expect(container).toHaveTextContent("ocr_snapshot:3");
+    const table = container.querySelector("table")!;
+    expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["客户端", "所属用户", "状态"]);
+    expect(table).toHaveTextContent("阿尔法监控端");
+    expect(table).toHaveTextContent("舰队管理员");
+    expect(table).not.toHaveTextContent("SCOUT-PC");
+    expect(table).not.toHaveTextContent("ocr_snapshot:3");
+
+    await act(async () => table.querySelector<HTMLButtonElement>('[aria-label="查看 阿尔法监控端"]')!.click());
+    const drawer = document.querySelector('[role="dialog"]');
+    expect(drawer).toHaveTextContent("阿尔法设备");
+    expect(drawer).toHaveTextContent("1.0.20 / SCOUT-PC");
+    expect(drawer).toHaveTextContent("Alice · Tama");
+    expect(drawer).toHaveTextContent("ocr_snapshot:3");
     expect(container.querySelector('[aria-label="搜索客户端"]')).toBeInTheDocument();
     expect(container.querySelector('[aria-label="客户端类型"]')).toBeInTheDocument();
     expect(container.querySelector('[aria-label="在线状态"]')).toBeInTheDocument();
@@ -160,10 +167,16 @@ describe("AdminClientsPage", () => {
     expect(keyTab).toBeDefined();
     await act(async () => keyTab?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
 
-    expect(container).toHaveTextContent("eve_alpha");
-    expect(container).toHaveTextContent("2");
-    expect(container).toHaveTextContent("1 在线");
-    expect(container).toHaveTextContent("10.0.0.8");
+    const table = container.querySelector("table")!;
+    expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["密钥", "在线 / 关联", "状态"]);
+    expect(table).toHaveTextContent("1 / 2");
+    expect(table).not.toHaveTextContent("eve_alpha");
+    expect(table).not.toHaveTextContent("10.0.0.8");
+    await act(async () => table.querySelector<HTMLButtonElement>('[aria-label="查看 阿尔法设备"]')!.click());
+    const detail = document.querySelector('[role="dialog"][aria-label="密钥使用详情"]');
+    expect(detail).toHaveTextContent("eve_alpha");
+    expect(detail).toHaveTextContent("10.0.0.8");
+    expect(detail).toHaveTextContent("舰队管理员");
     expect(container.querySelector('[aria-label="搜索密钥使用"]')).toBeInTheDocument();
   });
 
