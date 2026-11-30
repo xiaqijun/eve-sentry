@@ -419,13 +419,10 @@ export function AdminClientsPage() {
     <div className="admin-shell admin-clients-page">
       <ManagementPageHeader loading={loading} refreshLabel="刷新客户端" title="客户端管理" onRefresh={() => void load()} />
       <ManagementError error={error} />
-      <ManagementSummary ariaLabel="客户端管理摘要" items={[
-        { label: "客户端实例", value: clients.length },
-        { label: "当前在线", value: onlineCount },
-        { label: "异常客户端", value: exceptionCount },
-        { label: "监控目标", value: targetCount },
-      ]} />
-
+      <div className="client-availability" aria-label="客户端状态">
+        <span>当前在线 <strong>{onlineCount}</strong> / {clients.length}</span>
+        <span data-alert={exceptionCount > 0}>异常客户端 <strong>{exceptionCount}</strong></span>
+      </div>
       <Card className="ui-management-card admin-clients-card">
         <Tabs.Root defaultValue="clients">
           <Tabs.List aria-label="客户端管理分类">
@@ -474,6 +471,13 @@ export function AdminClientsPage() {
           </Tabs.Content>
         </Tabs.Root>
       </Card>
+      <details className="console-fold">
+        <summary><span className="fold-title">客户端统计</span></summary>
+        <ManagementSummary ariaLabel="客户端管理摘要" items={[
+          { label: "客户端实例", value: clients.length },
+          { label: "监控目标", value: targetCount },
+        ]} />
+      </details>
 
       <Drawer
         className="management-drawer admin-client-drawer"

@@ -130,6 +130,26 @@ describe("AdminEsiGatewayPage", () => {
     expect(container).toHaveTextContent("P95 (ms)");
   });
 
+  it("opens runtime first and follows a linked section without losing the other panels", async () => {
+    fetchEsiGatewayMock.mockResolvedValue(snapshot);
+    await renderPage();
+    const runtime = container.querySelector("#gateway-runtime");
+    const personnel = container.querySelector("#gateway-personnel");
+    expect(runtime).toBeVisible();
+    expect(personnel).not.toBeVisible();
+    try {
+      await act(async () => {
+        window.history.replaceState(null, "", "#gateway-personnel");
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      });
+      expect(runtime).not.toBeVisible();
+      expect(personnel).toBeVisible();
+      expect(container.querySelector('a[href="#gateway-personnel"]')).toHaveAttribute("aria-current", "location");
+    } finally {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  });
+
   it("tests the active gateway without submitting settings or a token", async () => {
     fetchEsiGatewayMock.mockResolvedValue(snapshot);
     await renderPage();

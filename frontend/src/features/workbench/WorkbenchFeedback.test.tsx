@@ -52,7 +52,7 @@ describe("star map feedback and location", () => {
   it("explains missing coverage and offers recovery paths", async () => {
     api.fetchBootstrap.mockResolvedValue(empty); await open();
     expect(container).toHaveTextContent("暂无在线监控，暂不能判断星系是否安全");
-    expect(container.querySelector('a[href="/dashboard"]')).toHaveTextContent("查看监控覆盖");
+    expect(container.querySelector('a[href="/dashboard#coverage"]')).toHaveTextContent("查看监控覆盖");
   });
   it("labels initial failure and lets a refresh recover", async () => {
     api.fetchBootstrap.mockRejectedValueOnce(new Error("offline")).mockResolvedValue(empty); await open();

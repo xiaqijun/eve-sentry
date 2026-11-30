@@ -47,9 +47,8 @@ describe("dashboard data feedback", () => {
     expect(container.querySelector('[aria-busy="true"]')).toBeInTheDocument();
     expect(container).toHaveTextContent("正在获取监控与敌情数据");
     expect(container).not.toHaveTextContent("当前监控范围内没有敌对");
-    const values = container.querySelectorAll('[aria-label="当前态势"] .workspace-metric-value');
-    expect(values).toHaveLength(4);
-    values.forEach((value) => expect(value).toHaveTextContent("—"));
+    expect(container.querySelector(".threat-total strong")).toHaveTextContent("—");
+    expect(container.querySelector(".coverage-fold")).not.toBeInTheDocument();
   });
 
   it("shows an explicit unavailable state after a failed initial request", async () => {
@@ -75,7 +74,7 @@ describe("dashboard data feedback", () => {
     await renderPage();
     expect(container).toHaveTextContent("以下为上次成功获取的数据，不代表最新态势");
     expect(container).toHaveTextContent("上次数据");
-    expect(container.querySelector('[aria-label="当前态势"] .workspace-metric-value')).toHaveTextContent("0");
+    expect(container.querySelector(".threat-total strong")).toHaveTextContent("0");
   });
 
   it("supports manual recovery and links to existing pages", async () => {

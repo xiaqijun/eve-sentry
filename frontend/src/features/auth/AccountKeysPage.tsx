@@ -126,11 +126,16 @@ export function AccountKeysPage() {
       <ManagementPageHeader title="设备密钥" />
       <ManagementError error={error} />
       <div className="sentry-keys-layout">
-        <aside className="sentry-key-issuance" aria-label="密钥管理">
+        <Card className="account-key-card ui-management-card" title={<Space><KeyRound size={17} />客户端访问凭据</Space>}>
           <ManagementSummary ariaLabel="密钥摘要" items={[
             { label: "密钥总数", value: keys.length },
             { label: "有效密钥", value: activeKeys.length },
           ]} />
+          <Table<ApiKeyRecord> border={false} columns={columns} data={pagedKeys} loading={loading} noDataElement={localIssuance ? "暂无设备密钥" : "暂无已接入的 Seat 密钥"} pagination={false} rowKey="key_id" />
+          {keys.length > ACCOUNT_KEY_PAGE_SIZE ? <Pagination current={page} pageSize={ACCOUNT_KEY_PAGE_SIZE} showTotal total={keys.length} onChange={setPage} /> : null}
+        </Card>
+        <details className="console-fold">
+          <summary><span className="fold-title">{localIssuance ? "签发设备密钥" : "密钥签发方式"}</span></summary>
           <div className="sentry-key-controls">
             {localIssuance ? (
               createdSecret ? (
@@ -151,11 +156,7 @@ export function AccountKeysPage() {
               )
             ) : !loading ? <p className="management-hint">客户端密钥统一由 GloryNavy_Seat 签发、绑定和吊销。</p> : null}
           </div>
-        </aside>
-        <Card className="account-key-card ui-management-card" title={<Space><KeyRound size={17} />客户端访问凭据</Space>}>
-          <Table<ApiKeyRecord> border={false} columns={columns} data={pagedKeys} loading={loading} noDataElement={localIssuance ? "暂无设备密钥" : "暂无已接入的 Seat 密钥"} pagination={false} rowKey="key_id" />
-          {keys.length > ACCOUNT_KEY_PAGE_SIZE ? <Pagination current={page} pageSize={ACCOUNT_KEY_PAGE_SIZE} showTotal total={keys.length} onChange={setPage} /> : null}
-        </Card>
+        </details>
       </div>
       {keyToDelete ? (
         <ConfirmDialog

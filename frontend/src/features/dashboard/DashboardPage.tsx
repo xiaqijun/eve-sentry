@@ -1,14 +1,11 @@
-import { useMemo, useRef, useState } from "react";
-import { Alert, Button, Card, Descriptions, Disclosure, Drawer, Empty, MetricCards, PageHeading, Spin, Table, Tag, Typography, type TableColumnProps } from "@/components/ui";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Alert, Button, Card, Descriptions, Disclosure, Drawer, Empty, PageHeading, Spin, Table, Tag, Typography, type TableColumnProps } from "@/components/ui";
 import { RefreshCw as IconRefresh } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  BellRing,
   MonitorCheck,
   Radar,
   ShieldAlert,
-  Skull,
-  WifiOff,
 } from "lucide-react";
 
 import { fetchBootstrap } from "../workbench/api";
@@ -174,6 +171,7 @@ function coverageStatusTag(status: ClientStatusRow["status"]) {
 
 export function DashboardPage() {
   const [detailId, setDetailId] = useState<string | null>(null);
+  const coverageRef = useRef<HTMLDetailsElement>(null);
   const detailTrigger = useRef<HTMLButtonElement | null>(null);
   const bootstrapQuery = useQuery({
     queryKey: ["bootstrap"],
@@ -211,6 +209,18 @@ export function DashboardPage() {
     clients.map((client) => client.systemName).filter((name) => name !== "未知星系"),
   ).size;
   const hasData = Boolean(bootstrapQuery.data);
+  useEffect(() => {
+    if (!hasData) return;
+    const showLinkedCoverage = () => {
+      if (window.location.hash === "#coverage" && coverageRef.current) {
+        coverageRef.current.open = true;
+        coverageRef.current.scrollIntoView?.({ block: "start" });
+      }
+    };
+    showLinkedCoverage();
+    window.addEventListener("hashchange", showLinkedCoverage);
+    return () => window.removeEventListener("hashchange", showLinkedCoverage);
+  }, [hasData]);
   const selectedClient = clients.find((client) => client.id === detailId);
   const snapshotNow = bootstrapQuery.dataUpdatedAt || Date.now();
   const pilotIds = new Map(liveAlerts.flatMap((alert) => alert.verified_characters || [])
@@ -241,38 +251,38 @@ export function DashboardPage() {
 
   return (
     <div className="dashboard-page">
-      <div className="dashboard-overview">
-        <PageHeading title="工作台" className="dashboard-header" subtitle={
-          <span className="dashboard-freshness" role="status">
-            <Tag color={bootstrapQuery.isError ? "orange" : "gray"}>{updateLabel}</Tag>
-            <span>{hasData ? `最近成功获取：${formatTime(new Date(bootstrapQuery.dataUpdatedAt).toISOString())}` : "尚未获取实时数据"}</span>
-          </span>
-        } actions={
-          <>
-            <Button variant="default" asChild><a href="/">打开星图</a></Button>
-            <Button icon={<IconRefresh />} loading={refreshing} variant="outline" onClick={() => void bootstrapQuery.refetch()}>刷新实时数据</Button>
-          </>
-        } />
-        <MetricCards label="当前态势" className="dashboard-kpis" items={[
-          { label: "在线监控星系", value: hasData ? onlineSystems : "—", icon: <MonitorCheck size={17} /> },
-          { label: "当前敌对人数", value: hasData ? currentHostiles : "—", icon: <Skull size={17} />, tone: currentHostiles > 0 ? "danger" : undefined },
-          { label: "当前告警事件", value: hasData ? liveAlerts.length : "—", icon: <BellRing size={17} /> },
-          { label: "异常客户端", value: hasData ? abnormalClients : "—", icon: <WifiOff size={17} />, tone: abnormalClients > 0 ? "danger" : undefined },
-        ]} />
-      </div>
+      <PageHeading title="工作台" className="dashboard-header" subtitle={
+        <span className="dashboard-freshness" role="status">
+          <Tag color={bootstrapQuery.isError ? "orange" : "gray"}>{updateLabel}</Tag>
+          <span>{hasData ? `最近成功获取：${formatTime(new Date(bootstrapQuery.dataUpdatedAt).toISOString())}` : "尚未获取实时数据"}</span>
+        </span>
+      } actions={
+        <>
+          <Button variant="default" asChild><a href="/">打开星图</a></Button>
+          <Button icon={<IconRefresh />} loading={refreshing} variant="outline" onClick={() => void bootstrapQuery.refetch()}>刷新实时数据</Button>
+        </>
+      } />
       {bootstrapQuery.isError ? (
         <Alert type="error" content={hasData
           ? "刷新失败，以下为上次成功获取的数据，不代表最新态势。请刷新后重试。"
           : "实时态势数据加载失败，请刷新后重试。"} />
       ) : null}
 
-      {!hasData ? (
-        <Card className="dashboard-card dashboard-initial-state" aria-busy={refreshing}>
-          {refreshing ? <div role="status"><Spin /><p>正在获取监控与敌情数据…</p></div>
+      <Card className="dashboard-card dashboard-live-card" aria-busy={!hasData && refreshing}>
+        <header className="threat-heading" data-active={currentHostiles > 0}>
+          <div>
+            <h2><Radar size={18} aria-hidden="true" />当前敌对星系</h2>
+            {hasData ? <span className="threat-systems">{systems.length} 个星系</span> : null}
+            {hasData && bootstrapQuery.isError ? <Tag color="orange">上次数据</Tag> : null}
+          </div>
+          <div className="threat-total">
+            <strong>{hasData ? currentHostiles : "—"}</strong><span>当前敌对人数</span>
+          </div>
+        </header>
+        {!hasData ? <div className="dashboard-initial-state">
+            {refreshing ? <div role="status"><Spin /><p>正在获取监控与敌情数据…</p></div>
             : <Empty description="数据暂不可用，请点击上方刷新重试" />}
-        </Card>
-      ) : <>
-        <Card className="dashboard-card dashboard-live-card" title={<span><Radar size={16} />当前敌对星系</span>} extra={<Tag color={bootstrapQuery.isError ? "orange" : systems.length ? "red" : "gray"}>{bootstrapQuery.isError ? "上次数据" : `${systems.length} 个星系`}</Tag>}>
+        </div> : <>
           {systems.length > 0 ? (
             <Table<LiveSystemRow> border={false} columns={systemColumns} data={systems} pagination={false} rowKey="id" scroll={{ x: 600 }} />
           ) : <Empty description={intelFeedback(hasData, bootstrapQuery.isError, onlineSystems)} />}
@@ -281,14 +291,20 @@ export function DashboardPage() {
               <Table<AlertItem> border={false} columns={alertColumns} data={liveAlerts} pagination={liveAlerts.length > 8 ? { pageSize: 8, size: "mini" } : false} rowKey="id" scroll={{ x: 520 }} />
             ) : <Empty description="没有实时敌对告警" />}
           </Disclosure>
-        </Card>
+        </>}
+      </Card>
 
-        <Card className="dashboard-card" title={<span><MonitorCheck size={16} />监控覆盖</span>} extra={<Typography.Text type="secondary">{clients.length} 个节点 · {coveredSystems} 个星系</Typography.Text>}>
-          {clients.length > 0 ? (
-            <Table<ClientStatusRow> border={false} columns={clientColumns} data={clients} pagination={clients.length > 8 ? { pageSize: 8, size: "mini" } : false} rowKey="id" scroll={{ x: 620 }} />
-          ) : <Empty description={<span>尚未收到监控节点覆盖信息<br />请先在客户端开启监控，再刷新查看。</span>} />}
-        </Card>
-      </>}
+      {hasData && <details className="console-fold coverage-fold" id="coverage" ref={coverageRef}>
+        <summary>
+          <span className="fold-title"><MonitorCheck size={16} aria-hidden="true" />监控覆盖</span>
+          <span>{clients.length} 个节点 · {coveredSystems} 个星系</span>
+          <span>在线监控星系 <b>{onlineSystems}</b></span>
+          <span data-alert={abnormalClients > 0}>异常客户端 <b>{abnormalClients}</b></span>
+        </summary>
+        {clients.length > 0 ? (
+          <Table<ClientStatusRow> border={false} columns={clientColumns} data={clients} pagination={clients.length > 8 ? { pageSize: 8, size: "mini" } : false} rowKey="id" scroll={{ x: 620 }} />
+        ) : <Empty description={<span>尚未收到监控节点覆盖信息<br />请先在客户端开启监控，再刷新查看。</span>} />}
+      </details>}
       <Drawer title="监控节点详情" open={detailId !== null} onClose={() => setDetailId(null)}
         restoreFocus={() => detailTrigger.current?.focus()} width="min(460px, 94vw)">
         {selectedClient ? <div className="console-node-detail">
