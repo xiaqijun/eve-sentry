@@ -1,4 +1,4 @@
-import { Alert, Avatar, Button, MetricCards, PageHeading, Tag } from "@/components/ui";
+import { Alert, Avatar, Button, PageHeading, Tag } from "@/components/ui";
 import { RefreshCw as IconRefresh } from "lucide-react";
 
 export function ManagementPageHeader({
@@ -47,7 +47,11 @@ export function ManagementSummary({
   ariaLabel: string;
   items: Array<{ label: string; value: number | string }>;
 }) {
-  return <MetricCards label={ariaLabel} items={items} />;
+  return (
+    <dl className="management-facts" aria-label={ariaLabel}>
+      {items.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+    </dl>
+  );
 }
 
 export function AccountStatusTag({ status }: { status: "active" | "disabled" }) {

@@ -114,7 +114,8 @@ describe("DashboardPage", () => {
     expect(container).toHaveTextContent("工作台");
     expect(container).toHaveTextContent("在线监控星系");
     expect(container).toHaveTextContent("当前敌对人数");
-    expect(container).toHaveTextContent("当前告警事件");
+    expect(container.querySelector(".coverage-fold")).not.toHaveAttribute("open");
+    expect(container.querySelector(".threat-total strong")).toBeVisible();
     expect(container).toHaveTextContent("异常客户端");
     expect(container).toHaveTextContent("当前敌对星系");
     expect(container).toHaveTextContent("S-KSWL");

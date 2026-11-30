@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, Card, Descriptions, Grid, Progress, Space, Statistic, Table, Tag, Typography } from "@/components/ui";
 import { Cloud as IconCloud, RefreshCw as IconRefresh } from "lucide-react";
 
@@ -12,6 +12,13 @@ import type { EsiGatewayHealth, EsiGatewaySnapshot } from "./types";
 import { PersonnelSettingsPanel } from "./PersonnelSettingsPanel";
 import { EsiAuthPanel } from "./EsiAuthPanel";
 import { EsiGatewaySettingsPanel } from "./EsiGatewaySettingsPanel";
+
+const GATEWAY_SECTIONS = [
+  { id: "gateway-runtime", label: "运行状态" },
+  { id: "gateway-connection", label: "接入与授权" },
+  { id: "gateway-traffic", label: "缓存与请求" },
+  { id: "gateway-personnel", label: "人员档案" },
+];
 
 const EMPTY_SNAPSHOT: EsiGatewaySnapshot = {
   gateway: { configured: false, reachable: false },
@@ -70,7 +77,8 @@ export function AdminEsiGatewayPage() {
   const [snapshot, setSnapshot] = useState<EsiGatewaySnapshot>(EMPTY_SNAPSHOT);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const initialFragment = useRef(window.location.hash);
+  const [fragment, setFragment] = useState(() => window.location.hash);
+  const activeSection = GATEWAY_SECTIONS.find(({ id }) => fragment === "#" + id)?.id ?? "gateway-runtime";
 
   const load = useCallback(async (background = false) => {
     if (!background) setLoading(true);
@@ -107,13 +115,11 @@ export function AdminEsiGatewayPage() {
   }, [load]);
 
   useEffect(() => {
-    if (loading || !initialFragment.current) return;
-    const fragment = initialFragment.current;
-    initialFragment.current = "";
-    if (window.location.hash !== fragment) return;
-    const section = document.getElementById(fragment.slice(1));
-    if (section?.matches(".gateway-section")) section.scrollIntoView();
-  }, [loading]);
+    const followFragment = () => setFragment(window.location.hash);
+    window.addEventListener("hashchange", followFragment);
+    followFragment();
+    return () => window.removeEventListener("hashchange", followFragment);
+  }, []);
 
   const health = healthOf(snapshot);
   const relayMode = snapshot.gateway.transport_mode === "relay";
@@ -176,27 +182,16 @@ export function AdminEsiGatewayPage() {
         loading={loading}
         refreshLabel="刷新观测"
         title="ESI 网关观测"
-        subtitle="查看 47 网关与 114 远端 ESI 客户端的实时运行摘要"
         onRefresh={() => void load()}
       />
       <ManagementError error={error} />
 
-      <ManagementSummary ariaLabel="ESI 网关摘要" items={[
-        { label: "114 名单查询", value: nameLookups },
-        { label: "114 缓存命中", value: nameHits },
-        { label: "114 缓存未命中", value: nameMisses },
-        { label: "114 名单命中率", value: `${nameHitRate}%` },
-        { label: relayMode ? "Relay 已建立连接" : "Gateway 上游请求",
-          value: relayMode ? health.relay?.connected ?? "暂无" : directMode ? "不适用" : upstreamRequestCount },
-      ]} />
-
       <nav className="gateway-section-nav" aria-label="网关页面导航">
-        <a href="#gateway-runtime">运行状态</a>
-        <a href="#gateway-connection">接入与授权</a>
-        <a href="#gateway-traffic">缓存与请求</a>
-        <a href="#gateway-personnel">人员档案</a>
+        {GATEWAY_SECTIONS.map(({ id, label }) => (
+          <a key={id} href={`#${id}`} aria-current={activeSection === id ? "location" : undefined}>{label}</a>
+        ))}
       </nav>
-      <section id="gateway-runtime" aria-label="运行状态" tabIndex={-1} className="gateway-section">
+      <section hidden={activeSection !== "gateway-runtime"} id="gateway-runtime" aria-label="运行状态" tabIndex={-1} className="gateway-section">
         <Grid.Row gutter={16}>
           <Grid.Col flex="1" xs={24} md={14}>
             <Card
@@ -260,13 +255,21 @@ export function AdminEsiGatewayPage() {
           </Grid.Col>
         </Grid.Row>
       </section>
-      <section id="gateway-connection" aria-label="接入与授权" tabIndex={-1} className="gateway-section">
+      <section hidden={activeSection !== "gateway-connection"} id="gateway-connection" aria-label="接入与授权" tabIndex={-1} className="gateway-section">
         <div className="sentry-connection-panels">
           <EsiGatewaySettingsPanel onSaved={() => void load()} />
           <EsiAuthPanel />
         </div>
       </section>
-      <section id="gateway-traffic" aria-label="缓存与请求" tabIndex={-1} className="gateway-section">
+      <section hidden={activeSection !== "gateway-traffic"} id="gateway-traffic" aria-label="缓存与请求" tabIndex={-1} className="gateway-section">
+        <ManagementSummary ariaLabel="ESI 网关摘要" items={[
+          { label: "114 名单查询", value: nameLookups },
+          { label: "114 缓存命中", value: nameHits },
+          { label: "114 缓存未命中", value: nameMisses },
+          { label: "114 名单命中率", value: `${nameHitRate}%` },
+          { label: relayMode ? "Relay 已建立连接" : "Gateway 上游请求",
+            value: relayMode ? health.relay?.connected ?? "暂无" : directMode ? "不适用" : upstreamRequestCount },
+        ]} />
         <Card
           className="ui-management-card"
           title="114 业务缓存"
@@ -333,7 +336,7 @@ export function AdminEsiGatewayPage() {
           />
         </Card>
       </section>
-      <section id="gateway-personnel" aria-label="人员档案" tabIndex={-1} className="gateway-section">
+      <section hidden={activeSection !== "gateway-personnel"} id="gateway-personnel" aria-label="人员档案" tabIndex={-1} className="gateway-section">
         <Card className="ui-management-card" title="全量人员档案">
           <PersonnelSettingsPanel />
           {!archive ? <Typography.Text type="secondary">未启用人员档案，或服务端尚未提供指标。</Typography.Text> : (

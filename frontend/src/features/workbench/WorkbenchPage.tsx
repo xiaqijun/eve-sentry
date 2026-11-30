@@ -220,7 +220,7 @@ export function WorkbenchPage() {
   const emptyContent = <div className="star-map-empty-feedback" role="status">
     <p>{feedback}</p>
     {bootstrap || dataFailed ? <div className="star-map-empty-actions">
-      <Link to="/dashboard">查看监控覆盖</Link>
+      <Link to="/dashboard#coverage">查看监控覆盖</Link>
       <Button loading={bootstrapQuery.isFetching} onClick={() => void bootstrapQuery.refetch()}>刷新数据</Button>
     </div> : null}
   </div>;
@@ -243,13 +243,13 @@ export function WorkbenchPage() {
         </div>
       </header>
       <section className="sentry-map-metrics" aria-label="态势统计">
+        <MetricValue label="当前敌对人数" value={bootstrap ? currentHostileCount : "—"} tone={currentHostileCount > 0 ? "danger" : undefined} />
         <MetricValue label="在线监控星系" value={bootstrap && !dataFailed && onlineMonitorNodeCount === 0 ? (
           <Tooltip trigger={["hover", "focus"]} content="暂无在线监控，暂不能判断星系是否安全">
             <span className="star-map-coverage-hint" tabIndex={0} aria-label="在线监控星系 0，暂无监控覆盖">0 <small>未覆盖</small></span>
           </Tooltip>
         ) : bootstrap ? onlineMonitorNodeCount : "—"} />
         <MetricValue label="当前有敌星系" value={bootstrap ? hostileSystemNodes.length : "—"} tone={hostileSystemNodes.length > 0 ? "danger" : undefined} />
-        <MetricValue label="当前敌对人数" value={bootstrap ? currentHostileCount : "—"} tone={currentHostileCount > 0 ? "danger" : undefined} />
         <MetricValue label="更新时间" value={formatClock(bootstrap?.generated_at)} />
       </section>
 
@@ -273,15 +273,17 @@ export function WorkbenchPage() {
             <small>{String(selected.region || "未知区域")} · ID {selected.system_id}</small></div>
         ) : null}
       </section>
-      <div className="sentry-map-legend" aria-label="节点状态" role="group">
-        <strong>节点状态</strong>
-        <span><i className="legend-dot monitor" />在线监控</span>
-        <span><i className="legend-dot danger" />实时敌对</span>
-        <span><i className="legend-dot intel" />活跃情报</span>
-        <span><i className="legend-dot loss" />近 1 小时损失</span>
-        <span><i className="legend-dot selected" />当前选中</span>
-        <small>数字徽标表示敌对人数或损失数</small>
-      </div>
+      <details className="console-fold sentry-map-legend">
+        <summary><span className="fold-title">节点状态图例</span></summary>
+        <div className="map-legend-items">
+          <span><i className="legend-dot monitor" />在线监控</span>
+          <span><i className="legend-dot danger" />实时敌对</span>
+          <span><i className="legend-dot intel" />活跃情报</span>
+          <span><i className="legend-dot loss" />近 1 小时损失</span>
+          <span><i className="legend-dot selected" />当前选中</span>
+          <small>数字徽标表示敌对人数或损失数</small>
+        </div>
+      </details>
     </div>
   );
 }

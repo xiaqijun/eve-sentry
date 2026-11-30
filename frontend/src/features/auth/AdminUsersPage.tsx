@@ -204,12 +204,6 @@ export function AdminUsersPage() {
       <ManagementPageHeader loading={loading} refreshLabel="刷新数据" title="用户管理" onRefresh={() => void load()}
         extra={<Button icon={<IconPlus />} variant="default" onClick={() => setCreateOpen(true)}>新建用户</Button>} />
       <ManagementError error={error} />
-      <ManagementSummary ariaLabel="用户管理摘要" items={[
-        { label: "平台用户", value: users.length },
-        { label: "正常用户", value: activeUsers },
-        { label: "有效密钥", value: activeKeys },
-      ]} />
-
       <Card
         className="management-table-panel ui-management-card"
         title={<Space><IconUserGroup /><span>用户列表</span><Typography.Text type="secondary">共 {filteredUsers.length} 个结果</Typography.Text></Space>}
@@ -222,6 +216,15 @@ export function AdminUsersPage() {
         <Table<AdminUser> border={false} columns={columns} data={pagedUsers} loading={loading} noDataElement="没有符合条件的用户" pagination={false} rowKey="user_id" />
         {filteredUsers.length > USER_PAGE_SIZE ? <Pagination current={page} pageSize={USER_PAGE_SIZE} showTotal total={filteredUsers.length} onChange={setPage} /> : null}
       </Card>
+
+      <details className="console-fold">
+        <summary><span className="fold-title">用户统计</span></summary>
+        <ManagementSummary ariaLabel="用户管理摘要" items={[
+          { label: "平台用户", value: users.length },
+          { label: "正常用户", value: activeUsers },
+          { label: "有效密钥", value: activeKeys },
+        ]} />
+      </details>
 
       {createOpen ? <FormDialog
         className="management-dialog-form"
