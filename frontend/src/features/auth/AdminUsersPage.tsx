@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ActionMenu, ActionMenuItem, Button, Card, ConfirmDialog, Drawer, Field, FormDialog, Input, Pagination, Select, Space, Table, Tag, Tooltip, Typography } from "@/components/ui";
-import { Eye as IconEye, Ellipsis as IconMore, Plus as IconPlus, Users as IconUserGroup } from "lucide-react";
+import { ActionMenu, ActionMenuItem, Button, Card, ConfirmDialog, Drawer, Field, FormDialog, Input, Pagination, Select, Space, Table, Typography } from "@/components/ui";
+import { Ellipsis as IconMore, Plus as IconPlus, Users as IconUserGroup } from "lucide-react";
 import {
   Ban,
   RotateCcw,
@@ -12,7 +12,6 @@ import {
   ManagementError,
   ManagementPageHeader,
   ManagementSummary,
-  UserIdentity,
 } from "../../components/ManagementPage";
 import { useOperationFeedback } from "../../components/operationFeedback";
 import {
@@ -184,19 +183,12 @@ export function AdminUsersPage() {
   };
 
   const columns = [
-    { title: "用户", render: (_: unknown, user: AdminUser) => <UserIdentity displayName={user.display_name} username={user.username} /> },
-    { title: "角色", dataIndex: "role", render: (role: AdminUser["role"]) => <Tag color={role === "admin" ? "blue" : "gray"}>{role === "admin" ? "管理员" : "普通用户"}</Tag> },
+    { title: "用户", render: (_: unknown, user: AdminUser) => (
+      <button type="button" className="console-data-link" aria-label={`查看 ${user.display_name || user.username}`}
+        onClick={() => openUser(user.user_id)}>{user.display_name || user.username}</button>
+    ) },
+    { title: "角色", dataIndex: "role", render: (role: AdminUser["role"]) => role === "admin" ? "管理员" : "普通用户" },
     { title: "状态", dataIndex: "status", render: (status: AdminUser["status"]) => <AccountStatusTag status={status} /> },
-    { title: "有效密钥", dataIndex: "keys", render: (keys: AdminUser["keys"]) => keys.filter((key) => key.status === "active").length },
-    {
-      title: "操作",
-      width: 72,
-      render: (_: unknown, user: AdminUser) => (
-        <Tooltip content="查看用户详情">
-          <Button aria-label={`查看 ${user.display_name || user.username}`} icon={<IconEye />} shape="square" size="xs" variant="ghost" onClick={() => openUser(user.user_id)} />
-        </Tooltip>
-      ),
-    },
   ];
 
   return (
@@ -213,7 +205,7 @@ export function AdminUsersPage() {
           <Select label="筛选用户状态" value={statusFilter} onValueChange={(value) => setStatusFilter(value as UserStatusFilter)}
             options={[{ value: "all", label: "全部状态" }, { value: "active", label: "正常" }, { value: "disabled", label: "已禁用" }]} />
         </div>
-        <Table<AdminUser> border={false} columns={columns} data={pagedUsers} loading={loading} noDataElement="没有符合条件的用户" pagination={false} rowKey="user_id" />
+        <Table<AdminUser> className="admin-record-table" border={false} columns={columns} data={pagedUsers} loading={loading} noDataElement="没有符合条件的用户" pagination={false} rowKey="user_id" />
         {filteredUsers.length > USER_PAGE_SIZE ? <Pagination current={page} pageSize={USER_PAGE_SIZE} showTotal total={filteredUsers.length} onChange={setPage} /> : null}
       </Card>
 
@@ -269,7 +261,7 @@ export function AdminUsersPage() {
           <div className="management-drawer-body">
               <div className="management-drawer-status"><span>账号状态</span><AccountStatusTag status={selectedUser.status} /></div>
               <section className="management-drawer-section">
-                <div className="admin-section-heading"><h3>Seat 客户端密钥</h3><span>{selectedUser.keys.length} 个</span></div>
+                <div className="admin-section-heading"><h3>Seat 客户端密钥</h3><span>{selectedUser.keys.length} 个 · 有效 {selectedUser.keys.filter((key) => key.status === "active").length} 个</span></div>
                 <div className="compact-list">
                   {selectedUser.keys.map((key) => (
                     <div key={key.key_id}>

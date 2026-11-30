@@ -91,7 +91,13 @@ describe("split management pages", () => {
   it("keeps user lifecycle and service keys on the user page", async () => {
     await render(<AdminUsersPage />);
     expect(container).toHaveTextContent("用户列表");
-    expect(container).toHaveTextContent("有效密钥");
+    const table = container.querySelector("table")!;
+    expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["用户", "角色", "状态"]);
+    expect(table).not.toHaveTextContent("有效密钥");
+    await act(async () => table.querySelector<HTMLButtonElement>('[aria-label="查看 舰队管理员"]')!.click());
+    const drawer = document.querySelector('[role="dialog"][aria-label="用户详情"]');
+    expect(drawer).toHaveTextContent("@admin");
+    expect(drawer).toHaveTextContent("有效 0 个");
     expect(container).not.toHaveTextContent("允许军团");
     expect(container).not.toHaveTextContent("审计记录");
   });

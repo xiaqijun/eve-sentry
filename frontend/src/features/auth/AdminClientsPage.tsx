@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Button, Card, Descriptions, Drawer, Empty, Input, Pagination, Select, Space, TableViewport, Tabs, Tag, Typography } from "@/components/ui";
-import { Monitor as IconDesktop, Eye as IconEye, LockKeyhole as IconLock } from "lucide-react";
+import { Card, Descriptions, Drawer, Input, Pagination, Select, Space, Table, Tabs, Tag, Typography } from "@/components/ui";
+import { Monitor as IconDesktop, LockKeyhole as IconLock } from "lucide-react";
 
 import {
+  KeyStatusTag,
   ManagementError,
   ManagementPageHeader,
   ManagementSummary,
@@ -153,7 +154,12 @@ function clientTypeLabel(value: unknown): string {
 }
 
 function keyTypeLabel(value: ApiKeyRecord["key_type"]): string {
-  return value === "desktop" ? "设备密钥" : "只读服务密钥";
+  return {
+    desktop: "设备密钥",
+    local_client: "独立版客户端密钥",
+    seat: "SeAT 客户端密钥",
+    service_readonly: "只读服务密钥",
+  }[value];
 }
 
 function ClientStateTag({ client }: { client: AdminClientHeartbeatRecord }) {
@@ -162,45 +168,6 @@ function ClientStateTag({ client }: { client: AdminClientHeartbeatRecord }) {
   if (client.online === true) return <Tag color="green">在线</Tag>;
   if (health === "stopped") return <Tag>已停止</Tag>;
   return <Tag color="orange">离线</Tag>;
-}
-
-function TargetSummary({ client }: { client: AdminClientHeartbeatRecord }) {
-  const targets = clientTargets(client);
-  const configuredCount = Number(client.details?.target_count);
-  const count = targets.length || (Number.isFinite(configuredCount) ? configuredCount : 0);
-  return (
-    <span className="admin-client-target-summary">
-      <strong>{count ? `${count} 个` : "无目标"}</strong>
-      {targets[0] ? <small title={targetLabel(targets[0])}>{targetLabel(targets[0])}</small> : null}
-    </span>
-  );
-}
-
-function ClientOwnerCell({ client }: { client: AdminClientHeartbeatRecord }) {
-  const owner = clientOwner(client);
-  const key = clientKey(client);
-  const prefix = keyPrefix(key);
-  return (
-    <span className="admin-client-stacked-cell">
-      <strong title={ownerName(owner, client.user_id)}>{ownerName(owner, client.user_id)}</strong>
-      <small title={`${keyName(key)} ${prefix}`.trim()}>
-        {keyName(key)}{prefix ? ` · ${prefix}...` : ""}
-      </small>
-    </span>
-  );
-}
-
-function ClientRuntimeCell({ client }: { client: AdminClientHeartbeatRecord }) {
-  const lastError = String(client.details?.last_error || "").trim();
-  const targetError = clientTargets(client).map((target) => String(target.last_error || "").trim()).find(Boolean);
-  const error = lastError || targetError || "";
-  const action = String(client.details?.last_action || "").trim();
-  return (
-    <span className={`admin-client-stacked-cell${error ? " has-error" : ""}`}>
-      <strong title={error || action || "暂无动作"}>{error || action || "暂无动作"}</strong>
-      {error && action ? <small title={action}>最后动作：{action}</small> : null}
-    </span>
-  );
 }
 
 function ClientRows({
@@ -212,45 +179,19 @@ function ClientRows({
   loading: boolean;
   onOpen: (client: AdminClientHeartbeatRecord) => void;
 }) {
-  if (!clients.length) {
-    return <Empty description={loading ? "正在加载客户端" : "没有符合筛选条件的客户端"} />;
-  }
   return (
-    <TableViewport className="admin-client-list" role="table" aria-label="客户端实例">
-      <div className="admin-client-row admin-client-row-head" role="row">
-        <span>客户端</span><span>类型</span><span>所属用户 / 密钥</span><span>版本 / 主机</span>
-        <span>状态</span><span>监控目标</span><span>最后动作 / 异常</span><span>最后心跳</span><span aria-hidden="true" />
-      </div>
-      {clients.map((client) => {
-        const version = String(client.details?.client_version || "未知版本");
-        const host = String(client.details?.host || "未知主机");
-        return (
-          <div className="admin-client-row" key={client.client_id} role="row">
-            <span className="admin-client-stacked-cell" role="cell">
-              <small className="admin-client-mobile-label">客户端</small>
-              <strong title={client.label || client.client_id}>{client.label || "未命名客户端"}</strong>
-              <small title={client.client_id}>{client.client_id}</small>
-            </span>
-            <span role="cell"><small className="admin-client-mobile-label">类型</small><Tag>{clientTypeLabel(client.client_type)}</Tag></span>
-            <span role="cell"><small className="admin-client-mobile-label">所属用户 / 密钥</small><ClientOwnerCell client={client} /></span>
-            <span className="admin-client-stacked-cell" role="cell">
-              <small className="admin-client-mobile-label">版本 / 主机</small>
-              <strong title={version}>{version}</strong><small title={host}>{host}</small>
-            </span>
-            <span role="cell"><small className="admin-client-mobile-label">状态</small><ClientStateTag client={client} /></span>
-            <span role="cell"><small className="admin-client-mobile-label">监控目标</small><TargetSummary client={client} /></span>
-            <span role="cell"><small className="admin-client-mobile-label">最后动作 / 异常</small><ClientRuntimeCell client={client} /></span>
-            <span className="admin-client-time" role="cell">
-              <small className="admin-client-mobile-label">最后心跳</small>
-              <time dateTime={client.seen_at} title={formatDate(client.seen_at)}>{formatDate(client.seen_at)}</time>
-            </span>
-            <span className="admin-client-row-action" role="cell">
-              <Button aria-label={`查看 ${client.label || client.client_id}`} icon={<IconEye />} shape="square" size="xs" title="查看详情" variant="ghost" onClick={() => onOpen(client)} />
-            </span>
-          </div>
-        );
-      })}
-    </TableViewport>
+    <Table<AdminClientHeartbeatRecord> className="admin-record-table" data={clients} rowKey="client_id"
+      loading={loading} noDataElement="没有符合筛选条件的客户端" pagination={false}
+      columns={[
+        { title: "客户端", render: (_, client) => {
+          const name = client.label || client.client_id;
+          return <button type="button" className="console-data-link" aria-label={`查看 ${name}`}
+            onClick={() => onOpen(client)}>{name}</button>;
+        } },
+        { title: "所属用户", render: (_, client) => ownerName(clientOwner(client), client.user_id) },
+        { title: "状态", render: (_, client) => <ClientStateTag client={client} /> },
+      ]}
+    />
   );
 }
 
@@ -282,38 +223,30 @@ function keySearchText(usage: AdminClientKeyUsage): string {
   ].join(" ").toLocaleLowerCase();
 }
 
-function KeyRows({ keys, loading }: { keys: AdminClientKeyUsage[]; loading: boolean }) {
-  if (!keys.length) {
-    return <Empty description={loading ? "正在加载密钥使用情况" : "没有符合筛选条件的密钥"} />;
-  }
+function KeyRows({ keys, loading, onOpen }: {
+  keys: AdminClientKeyUsage[];
+  loading: boolean;
+  onOpen: (id: string) => void;
+}) {
   return (
-    <TableViewport className="admin-key-usage-list" role="table" aria-label="密钥使用">
-      <div className="admin-key-usage-row admin-client-row-head" role="row">
-        <span>名称 / 前缀</span><span>所属用户</span><span>类型</span><span>状态</span>
-        <span>最后使用</span><span>关联客户端 / 在线</span><span>最后来源</span>
-      </div>
-      {keys.map((usage) => (
-        <div className="admin-key-usage-row" key={usage.key.key_id} role="row">
-          <span className="admin-client-stacked-cell" role="cell">
-            <small className="admin-client-mobile-label">名称 / 前缀</small>
-            <strong title={usage.key.name}>{usage.key.name || "未命名密钥"}</strong>
-            <small>{usage.key.key_prefix}...</small>
-          </span>
-          <span className="admin-client-stacked-cell" role="cell"><small className="admin-client-mobile-label">所属用户</small><strong>{ownerName(usage.owner, usage.key.user_id)}</strong>{usage.owner?.username ? <small>@{usage.owner.username}</small> : null}</span>
-          <span role="cell"><small className="admin-client-mobile-label">类型</small><Tag>{keyTypeLabel(usage.key.key_type)}</Tag></span>
-          <span role="cell"><small className="admin-client-mobile-label">状态</small><Tag color={usage.key.status === "active" ? "green" : "red"}>{usage.key.status === "active" ? "有效" : "已吊销"}</Tag></span>
-          <span className="admin-client-time" role="cell"><small className="admin-client-mobile-label">最后使用</small><time dateTime={usage.key.last_used_at}>{formatDate(usage.key.last_used_at)}</time></span>
-          <span className="admin-key-counts" role="cell"><small className="admin-client-mobile-label">关联客户端 / 在线</small><strong>{linkedClientCount(usage)}</strong><small>{Number(usage.online_count || 0)} 在线</small></span>
-          <span className="admin-client-stacked-cell" role="cell"><small className="admin-client-mobile-label">最后来源</small><strong title={lastClientLabel(usage.last_client)}>{lastClientLabel(usage.last_client)}</strong><small title={usage.last_ip || ""}>{usage.last_ip || "未记录 IP"}</small></span>
-        </div>
-      ))}
-    </TableViewport>
+    <Table<AdminClientKeyUsage> className="admin-record-table" data={keys} rowKey={(usage) => usage.key.key_id}
+      loading={loading} noDataElement="没有符合筛选条件的密钥" pagination={false}
+      columns={[
+        { title: "密钥", render: (_, { key }) => (
+          <button type="button" className="console-data-link" aria-label={`查看 ${key.name || key.key_id}`}
+            onClick={() => onOpen(key.key_id)}>{key.name || key.key_id}</button>
+        ) },
+        { title: "在线 / 关联", render: (_, usage) => `${usage.online_count ?? 0} / ${linkedClientCount(usage)}` },
+        { title: "状态", render: (_, usage) => <KeyStatusTag status={usage.key.status} /> },
+      ]}
+    />
   );
 }
 
 export function AdminClientsPage() {
   const [snapshot, setSnapshot] = useState<AdminClientsSnapshot>(EMPTY_SNAPSHOT);
   const [selectedClientId, setSelectedClientId] = useState<string>();
+  const [selectedKeyId, setSelectedKeyId] = useState<string>();
   const [search, setSearch] = useState("");
   const [clientType, setClientType] = useState("all");
   const [online, setOnline] = useState<OnlineFilter>("all");
@@ -349,6 +282,7 @@ export function AdminClientsPage() {
 
   const clients = snapshot.clients?.heartbeats || [];
   const selectedClient = clients.find((client) => client.client_id === selectedClientId);
+  const selectedKey = snapshot.keys.find(({ key }) => key.key_id === selectedKeyId);
   const filteredClients = useMemo(
     () => filterAdminClients(clients, { search, clientType, online, userId }),
     [clientType, clients, online, search, userId],
@@ -388,6 +322,7 @@ export function AdminClientsPage() {
     const owner = clientOwner(selectedClient);
     const key = clientKey(selectedClient);
     const targets = clientTargets(selectedClient);
+    const reportedTargets = Number(selectedClient.details?.target_count);
     return [
       { label: "客户端 ID", value: <code>{selectedClient.client_id}</code> },
       { label: "类型", value: clientTypeLabel(selectedClient.client_type) },
@@ -410,7 +345,7 @@ export function AdminClientsPage() {
               </span>
             ))}
           </Space>
-        ) : "无",
+        ) : reportedTargets > 0 ? `${reportedTargets} 个` : "无",
       },
     ];
   })() : [];
@@ -458,7 +393,7 @@ export function AdminClientsPage() {
                 options={[{ value: "all", label: "全部状态" }, { value: "active", label: "有效" }, { value: "revoked", label: "已吊销" }]} />
               <Typography.Text type="secondary">{filteredKeys.length} / {snapshot.keys.length} 个密钥</Typography.Text>
             </div>
-            <KeyRows keys={visibleKeys} loading={loading} />
+            <KeyRows keys={visibleKeys} loading={loading} onOpen={setSelectedKeyId} />
             {filteredKeys.length > PAGE_SIZE ? (
               <Pagination
                 className="admin-client-pagination"
@@ -488,6 +423,21 @@ export function AdminClientsPage() {
         onClose={() => setSelectedClientId(undefined)}
       >
         {selectedClient ? <Descriptions border column={1} data={detailItems} size="small" /> : null}
+      </Drawer>
+      <Drawer className="management-drawer admin-client-drawer" label="密钥使用详情"
+        title={selectedKey?.key.name || "密钥使用详情"} open={Boolean(selectedKey)}
+        onClose={() => setSelectedKeyId(undefined)} width={520}>
+        {selectedKey && <Descriptions border column={1} size="small" data={[
+          { label: "密钥前缀", value: selectedKey.key.key_prefix || "—" },
+          { label: "所属用户", value: ownerName(selectedKey.owner, selectedKey.key.user_id) },
+          { label: "用户名", value: selectedKey.owner?.username || "—" },
+          { label: "类型", value: keyTypeLabel(selectedKey.key.key_type) },
+          { label: "状态", value: <KeyStatusTag status={selectedKey.key.status} /> },
+          { label: "在线 / 关联", value: `${selectedKey.online_count ?? 0} / ${linkedClientCount(selectedKey)}` },
+          { label: "最后使用", value: formatDate(selectedKey.key.last_used_at) },
+          { label: "最后来源", value: lastClientLabel(selectedKey.last_client) },
+          { label: "来源 IP", value: selectedKey.last_ip || "未记录" },
+        ]} />}
       </Drawer>
     </div>
   );
