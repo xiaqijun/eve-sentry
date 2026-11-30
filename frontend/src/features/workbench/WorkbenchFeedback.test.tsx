@@ -46,7 +46,7 @@ describe("star map feedback and location", () => {
   it("does not report zeros or safety before data arrives", async () => {
     api.fetchBootstrap.mockReturnValue(new Promise(() => {})); await open();
     expect(container).toHaveTextContent("正在获取监控与敌情数据…");
-    expect(container.querySelectorAll(".star-map-status strong")[0]).toHaveTextContent("—");
+    expect(container.querySelector('[aria-label="态势统计"] .workspace-metric-value')).toHaveTextContent("—");
     expect(container).not.toHaveTextContent("暂无实时敌对目标");
   });
   it("explains missing coverage and offers recovery paths", async () => {

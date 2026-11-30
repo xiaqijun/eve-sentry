@@ -47,7 +47,7 @@ describe("dashboard data feedback", () => {
     expect(container.querySelector('[aria-busy="true"]')).toBeInTheDocument();
     expect(container).toHaveTextContent("正在获取监控与敌情数据");
     expect(container).not.toHaveTextContent("当前监控范围内没有敌对");
-    const values = container.querySelectorAll(".ui-statistic-value");
+    const values = container.querySelectorAll('[aria-label="当前态势"] .workspace-metric-value');
     expect(values).toHaveLength(4);
     values.forEach((value) => expect(value).toHaveTextContent("—"));
   });
@@ -75,7 +75,7 @@ describe("dashboard data feedback", () => {
     await renderPage();
     expect(container).toHaveTextContent("以下为上次成功获取的数据，不代表最新态势");
     expect(container).toHaveTextContent("上次数据");
-    expect(container.querySelectorAll(".ui-statistic-value")[0]).toHaveTextContent("0");
+    expect(container.querySelector('[aria-label="当前态势"] .workspace-metric-value')).toHaveTextContent("0");
   });
 
   it("supports manual recovery and links to existing pages", async () => {
@@ -87,7 +87,7 @@ describe("dashboard data feedback", () => {
     expect(fetchBootstrap).toHaveBeenCalledTimes(2);
     expect(container).toHaveTextContent("最近成功获取");
     expect(container).not.toHaveTextContent("实时态势数据加载失败");
-    expect(container.querySelector('.dashboard-shortcuts a[href="/"]')).toHaveTextContent("打开星图");
+    expect(container.querySelector('a[href="/"]')).toHaveTextContent("打开星图");
     expect(container.querySelectorAll('a[href="/reports/history"]')).toHaveLength(0);
   });
 });

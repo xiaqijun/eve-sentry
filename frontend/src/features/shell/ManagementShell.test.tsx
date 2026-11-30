@@ -68,15 +68,16 @@ describe("ManagementShell", () => {
     expect(container).toHaveTextContent("客户端管理");
     expect(container).not.toHaveTextContent("审计日志");
     expect(container).toHaveTextContent("工作台内容");
-    expect(container.querySelector('a[href="/dashboard"]')).toHaveClass("active");
+    expect(container.querySelector('a[href="/dashboard"]')).toHaveAttribute("aria-current", "page");
     expect(container.querySelector('a[href="/admin/clients"]')).toBeInTheDocument();
     expect(container.querySelector('a[href="/account/security"]')).not.toBeInTheDocument();
 
     const accountButton = container.querySelector('[aria-label="账号设置"]') as HTMLButtonElement;
     await act(async () => accountButton.click());
-    expect(container.querySelector('[role="dialog"][aria-label="账号设置"]')).toBeInTheDocument();
-    expect(container).toHaveTextContent("修改登录密码");
-    expect(container).toHaveTextContent("退出登录");
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog).toHaveAccessibleName("账号设置");
+    expect(dialog).toHaveTextContent("修改登录密码");
+    expect(dialog).toHaveTextContent("退出登录");
   });
 
   it("hides account administration in public mode", async () => {
@@ -131,8 +132,9 @@ describe("ManagementShell", () => {
 
     const accountButton = container.querySelector('[aria-label="账号设置"]') as HTMLButtonElement;
     await act(async () => accountButton.click());
-    expect(container).toHaveTextContent("账号密码");
-    expect(container).toHaveTextContent("退出登录");
-    expect(container).not.toHaveTextContent("修改登录密码");
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog).toHaveTextContent("账号密码");
+    expect(dialog).toHaveTextContent("退出登录");
+    expect(dialog).not.toHaveTextContent("修改登录密码");
   });
 });

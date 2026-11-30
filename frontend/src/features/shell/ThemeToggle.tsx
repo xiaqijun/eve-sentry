@@ -1,24 +1,8 @@
-import { Button } from "@/components/ui";
-import { MoonStar, Sun } from "lucide-react";
+import { ThemeSelect } from "@/components/ui/seat/theme-select";
 
 import { useTheme } from "./ThemeContext";
 
 export function ThemeToggle({ className = "" }: { className?: string }) {
-  const { theme, toggleTheme } = useTheme();
-  const dark = theme === "dark";
-  const label = dark ? "切换明亮模式" : "切换暗黑模式";
-
-  return (
-    <Button
-      aria-label={label}
-      aria-pressed={dark}
-      className={`global-theme-toggle ${className}`.trim()}
-      icon={dark ? <Sun aria-hidden size={15} /> : <MoonStar aria-hidden size={15} />}
-      title={label}
-      variant="outline"
-      onClick={toggleTheme}
-    >
-      <span>{dark ? "明亮" : "暗黑"}</span>
-    </Button>
-  );
+  const { preference, setPreference } = useTheme();
+  return <ThemeSelect value={preference} onChange={setPreference} className={className} />;
 }

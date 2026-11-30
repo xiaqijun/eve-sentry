@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { Alert, Button, Card, Drawer, Empty, Grid, Spin, Statistic, Table, Tag, Typography, type TableColumnProps } from "@/components/ui";
+import { Alert, Button, Card, Descriptions, Disclosure, Drawer, Empty, MetricCards, PageHeading, Spin, Table, Tag, Typography, type TableColumnProps } from "@/components/ui";
 import { RefreshCw as IconRefresh } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -241,18 +241,12 @@ export function DashboardPage() {
 
   return (
     <div className="dashboard-page">
-      <header className="ui-page-header dashboard-header">
-        <div>
-          <h1>工作台</h1>
-          <Typography.Text type="secondary">先看当前敌情，再检查监控覆盖与异常。</Typography.Text>
-        </div>
-        <div className="dashboard-header-actions">
-          <nav aria-label="工作台快捷入口" className="dashboard-shortcuts">
-            <a href="/">打开星图</a>
-          </nav>
+      <PageHeading title="工作台" className="dashboard-header" actions={
+        <>
+          <Button variant="outline" asChild><a href="/">打开星图</a></Button>
           <Button icon={<IconRefresh />} loading={refreshing} variant="outline" onClick={() => void bootstrapQuery.refetch()}>刷新实时数据</Button>
-        </div>
-      </header>
+        </>
+      } />
 
       <div className="dashboard-freshness" role="status">
         <Tag color={bootstrapQuery.isError ? "orange" : "gray"}>{updateLabel}</Tag>
@@ -264,12 +258,12 @@ export function DashboardPage() {
           : "实时态势数据加载失败，请刷新后重试。"} />
       ) : null}
 
-      <Grid.Row className="ui-summary-grid dashboard-kpis" gutter={[16, 16]}>
-        <Grid.Col lg={6} xs={12}><Card><Statistic prefix={<MonitorCheck size={17} />} title="在线监控星系" value={hasData ? onlineSystems : "—"} /></Card></Grid.Col>
-        <Grid.Col lg={6} xs={12}><Card><Statistic prefix={<Skull size={17} />} title="当前敌对人数" value={hasData ? currentHostiles : "—"} /></Card></Grid.Col>
-        <Grid.Col lg={6} xs={12}><Card><Statistic prefix={<BellRing size={17} />} title="当前告警事件" value={hasData ? liveAlerts.length : "—"} /></Card></Grid.Col>
-        <Grid.Col lg={6} xs={12}><Card><Statistic prefix={<WifiOff size={17} />} title="异常客户端" value={hasData ? abnormalClients : "—"} /></Card></Grid.Col>
-      </Grid.Row>
+      <MetricCards label="当前态势" className="dashboard-kpis" items={[
+        { label: "在线监控星系", value: hasData ? onlineSystems : "—", icon: <MonitorCheck size={17} /> },
+        { label: "当前敌对人数", value: hasData ? currentHostiles : "—", icon: <Skull size={17} />, tone: currentHostiles > 0 ? "danger" : undefined },
+        { label: "当前告警事件", value: hasData ? liveAlerts.length : "—", icon: <BellRing size={17} /> },
+        { label: "异常客户端", value: hasData ? abnormalClients : "—", icon: <WifiOff size={17} />, tone: abnormalClients > 0 ? "danger" : undefined },
+      ]} />
 
       {!hasData ? (
         <Card className="dashboard-card dashboard-initial-state" aria-busy={refreshing}>
@@ -283,41 +277,34 @@ export function DashboardPage() {
         ) : <Empty description={intelFeedback(hasData, bootstrapQuery.isError, onlineSystems)} />}
       </Card>
 
-      <Grid.Row className="dashboard-secondary-grid" gutter={16}>
-        <Grid.Col xs={24} className="dashboard-alert-summary">
-          <Card className="dashboard-card">
-              <details className="dashboard-alert-details"><summary><ShieldAlert size={16} aria-hidden="true" />最新告警事件 · 展开当前告警明细（{liveAlerts.length} 条）</summary>
-                <p>展示当前快照中的告警。</p>
-                {liveAlerts.length > 0 ? (
-                <Table<AlertItem> border={false} columns={alertColumns} data={liveAlerts} pagination={liveAlerts.length > 8 ? { pageSize: 8, size: "mini" } : false} rowKey="id" scroll={{ x: 520 }} />
-                ) : <Empty description="没有实时敌对告警" />}
-              </details>
-          </Card>
-        </Grid.Col>
-        <Grid.Col xs={24} className="dashboard-coverage">
-          <Card className="dashboard-card" title={<span><MonitorCheck size={16} />监控覆盖</span>} extra={<Typography.Text type="secondary">{clients.length} 个节点 · {coveredSystems} 个星系</Typography.Text>}>
+      <div className="sentry-dashboard-panels">
+        <Card className="dashboard-card">
+          <Disclosure title={<><ShieldAlert size={16} aria-hidden="true" />最新告警事件（{liveAlerts.length} 条）</>}>
+            {liveAlerts.length > 0 ? (
+              <Table<AlertItem> border={false} columns={alertColumns} data={liveAlerts} pagination={liveAlerts.length > 8 ? { pageSize: 8, size: "mini" } : false} rowKey="id" scroll={{ x: 520 }} />
+            ) : <Empty description="没有实时敌对告警" />}
+          </Disclosure>
+        </Card>
+        <Card className="dashboard-card" title={<span><MonitorCheck size={16} />监控覆盖</span>} extra={<Typography.Text type="secondary">{clients.length} 个节点 · {coveredSystems} 个星系</Typography.Text>}>
             {clients.length > 0 ? (
               <Table<ClientStatusRow> border={false} columns={clientColumns} data={clients} pagination={clients.length > 8 ? { pageSize: 8, size: "mini" } : false} rowKey="id" scroll={{ x: 620 }} />
             ) : <Empty description={<span>尚未收到监控节点覆盖信息<br />请先在客户端开启监控，再刷新查看。</span>} />}
-          </Card>
-        </Grid.Col>
-      </Grid.Row>
+        </Card>
+      </div>
       </>}
       <Drawer title="监控节点详情" open={detailId !== null} onClose={() => setDetailId(null)}
         restoreFocus={() => detailTrigger.current?.focus()} width="min(460px, 94vw)">
-        <div role="dialog" aria-label="监控节点详情" aria-modal="true">
         {selectedClient ? <div className="console-node-detail">
-          <p>{bootstrapQuery.isError ? "更新失败，以下为上次数据。" : "以下信息来自最近一次成功获取的节点上报。"}</p>
-          <dl>
-            <dt>节点</dt><dd>{selectedClient.nodeLabel}</dd>
-            <dt>监控角色</dt><dd>{selectedClient.accountName}</dd>
-            <dt>客户端</dt><dd>{selectedClient.clientLabel}</dd>
-            <dt>所在星系</dt><dd><SystemLink name={selectedClient.systemName} /></dd>
-            <dt>状态</dt><dd>{coverageStatusTag(selectedClient.status)}</dd>
-            <dt>最后上报</dt><dd>{formatTime(selectedClient.lastSeen)}</dd>
-          </dl>
+          {bootstrapQuery.isError ? <Alert type="warning" content="更新失败，以下为上次数据。" /> : null}
+          <Descriptions data={[
+            { label: "节点", value: selectedClient.nodeLabel },
+            { label: "监控角色", value: selectedClient.accountName },
+            { label: "客户端", value: selectedClient.clientLabel },
+            { label: "所在星系", value: <SystemLink name={selectedClient.systemName} /> },
+            { label: "状态", value: coverageStatusTag(selectedClient.status) },
+            { label: "最后上报", value: formatTime(selectedClient.lastSeen) },
+          ]} />
         </div> : <Empty description="该节点已不在当前列表中，请关闭后刷新查看" />}
-        </div>
       </Drawer>
     </div>
   );

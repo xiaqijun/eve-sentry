@@ -1,4 +1,31 @@
 {
   "upstream": "https://github.com/xiaqijun/GloryNavy_Seat",
-  "revision": "cacfdf2bd166a35c57b35bddd5c6565696037e6e"
+  "revision": "4e3feeadc606987e6834c09cd9c28257cc315f1d",
+  "source": "commit",
+  "files": {
+    "web/src/components/ui/button.tsx": "d36ec34e53326f0052a33e188f3b080c7f3c304954f0afd20fee9551480ad1ff",
+    "web/src/components/ui/card.tsx": "34117e5352d4cc9b49a73546ae39bcd15887f82eedecb13a2414003f35b83db5",
+    "web/src/components/ui/dialog.css": "2f5bad606dc00776da5d4c5360b74807a6f36d3c3028bfa825c3b4b2930f68e3",
+    "web/src/components/ui/icon-action.tsx": "73fc6b54d9e4ca51e22503fbeea7fe27458ef995d8cd103d7964baae49560e51",
+    "web/src/components/ui/select.tsx": "9150e73bccbbb0091c8fa9a2972240e33fafe676517d4edd32a48b56006e5851",
+    "web/src/components/ui/select.css": "7f1f29ddf68ef311fcf3291b1189ab2bdc780aa668f0cabc471362d9aea597d2",
+    "web/src/components/ui/toast.tsx": "bdf1c8c6dcfd975bd3ee8e6fcfcdb23a4d762f2180ef89cb699b8fedb7de48e8",
+    "web/src/components/ui/toast-context.ts": "51ee71587e14f8df78710c03216b360c9cc505225e7b20e5dc75888d7dc46be6",
+    "web/src/components/ui/toast.css": "4f4cd541d936ba153fa4507d8ad019ee856cacaba9fdbd155e08ebe290a97e99",
+    "web/src/components/search-input.tsx": "5a44adaf491c5aa5cf6f894c60a3e510b5f4001ca912dcdc9c44665a764d1492",
+    "web/src/components/search-input.css": "071a09a4b649a1064dd8183dd861e87097115b87a962475ff163735dfd4e4a60",
+    "web/src/theme.css": "5f03cf189512ad6e23a6a3ae29d214db66b9d5421952957553b910fb73cddf59",
+    "web/src/components/ui/action-menu.tsx": "4e9e70ecf82b34b824c5182f9140a125378971a69a3b3549ee7d461bdcac44b5",
+    "web/src/components/ui/controls.css": "6cf31847852abf2a88fdc824afb0ec44bdc8e4dd6bbd1cae138b6a29a82ee121",
+    "web/src/components/ui/data.tsx": "2b40eb5938a3181865cf70714949c282d3ea26493ca054ca8d3a83e504390df2",
+    "web/src/components/ui/dialog.tsx": "dd28e86eda144fa9cbe313571482388e45c4d7de0639222f2dbf83b970d642bb",
+    "web/src/components/ui/drawer.tsx": "509f561950580905a0e4e9c9a4bd925e6d34aa0cce16589d33a5a9f8461de83e",
+    "web/src/components/ui/form-dialog.tsx": "93f78ab9cddd45cba46239fd242cfae94267992e3552953ea56da22111391af9",
+    "web/src/components/ui/forms.tsx": "68492c5995e55a09d8defff01e395e9ff8a5e0e9318f761c19c4a0e1f301c79e",
+    "web/src/components/ui/presentation.tsx": "b6a7f1d31682f6babbfcc7583239e8c769595d8b39b2975a20b5266e02f5dd1c",
+    "web/src/components/ui/tabs.tsx": "606e99e52c2da8b8c4bd7db6557c700eed025ef51ad88d5aef29799415cedd6c",
+    "web/src/components/ui/theme-select.tsx": "a8c421349dd84a384f894970cac73d8c86a5bec09872da24f2f78ac803625264",
+    "web/src/components/ui/workspace.css": "cc3b30aaa4a5d3c24962916d80138be9769dd77fb8434c94a458a6b7d09055bb",
+    "web/src/components/ui/workspace.tsx": "6293bd8066ccac6fd79c0062e13a6746a618fb02e4ec0880d5df5114d17ce758"
+  }
 }

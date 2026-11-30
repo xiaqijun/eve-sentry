@@ -168,7 +168,7 @@ describe("TacticalStarMap", () => {
     container.remove();
   });
 
-  test("animates semantic activity and pauses rendering when motion is reduced", async () => {
+  test("keeps the graph renderable when motion is reduced and pauses it when hidden", async () => {
     forceGraphMock.pauseAnimation.mockClear();
     forceGraphMock.resumeAnimation.mockClear();
     const matchMedia = vi.fn().mockReturnValue({
@@ -208,16 +208,23 @@ describe("TacticalStarMap", () => {
       root.unmount();
     });
 
+    forceGraphMock.pauseAnimation.mockClear();
+    forceGraphMock.resumeAnimation.mockClear();
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
     const reducedMotionRoot = createRoot(container);
     await act(async () => {
       reducedMotionRoot.render(
         <TacticalStarMap graphData={graphData} onSelectSystem={() => {}} />,
       );
     });
-    expect(forceGraphMock.pauseAnimation).toHaveBeenCalled();
+    expect(forceGraphMock.resumeAnimation).toHaveBeenCalled();
+    expect(forceGraphMock.pauseAnimation).not.toHaveBeenCalled();
     expect(forceGraphMock.latestProps?.autoPauseRedraw).toBe(true);
     expect(forceGraphMock.latestProps?.linkDirectionalParticles).toBe(0);
     expect(container.querySelector(".reduce-motion")).toBeInTheDocument();
+    hidden.mockReturnValue(true);
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+    expect(forceGraphMock.pauseAnimation).toHaveBeenCalled();
 
     await act(async () => {
       reducedMotionRoot.unmount();

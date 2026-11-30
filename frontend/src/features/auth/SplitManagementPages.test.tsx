@@ -72,6 +72,22 @@ describe("split management pages", () => {
     });
   };
 
+  const openUserAction = async (action: string) => {
+    const trigger = document.querySelector('[aria-label="用户操作"]');
+    expect(trigger).toBeInTheDocument();
+    await act(async () => trigger?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      .find((element) => element.textContent?.includes(action));
+    expect(item).toBeInTheDocument();
+    await act(async () => item?.click());
+  };
+
+  const clickDialogButton = async (dialog: Element, label: string) => {
+    const button = [...dialog.querySelectorAll("button")].find((element) => element.textContent === label);
+    expect(button).toBeInTheDocument();
+    await act(async () => button?.click());
+  };
+
   it("keeps user lifecycle and service keys on the user page", async () => {
     await render(<AdminUsersPage />);
     expect(container).toHaveTextContent("用户列表");
@@ -92,20 +108,53 @@ describe("split management pages", () => {
     expect(viewScout).toBeDefined();
     await act(async () => viewScout?.click());
 
-    const actionButton = document.querySelector('[aria-label="用户操作"]');
-    expect(actionButton).toBeInTheDocument();
-    await act(async () => actionButton?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
-    const actionMenu = document.querySelector('[role="menu"][aria-label="用户操作菜单"]');
-    expect(actionMenu).toHaveTextContent("删除用户");
-    vi.spyOn(window, "confirm").mockReturnValue(true);
-    const deleteButton = Array.from(actionMenu!.querySelectorAll<HTMLElement>('[role="menuitem"]'))
-      .find((item) => item.textContent?.includes("删除用户"));
-    expect(deleteButton).toBeDefined();
-    await act(async () => {
-      deleteButton?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
-      await Promise.resolve();
-    });
+    await openUserAction("删除用户");
+    const confirmation = document.querySelector('[role="alertdialog"]')!;
+    expect(confirmation).toHaveTextContent("侦察员");
+    expect(apiMocks.deleteUser).not.toHaveBeenCalled();
+    await clickDialogButton(confirmation, "取消");
+    expect(apiMocks.deleteUser).not.toHaveBeenCalled();
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(document.activeElement).toBe(document.querySelector('[aria-label="用户操作"]'));
+
+    await openUserAction("删除用户");
+    await clickDialogButton(document.querySelector('[role="alertdialog"]')!, "删除");
+    expect(apiMocks.deleteUser).toHaveBeenCalledTimes(1);
     expect(apiMocks.deleteUser).toHaveBeenCalledWith("user-2");
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="查看 舰队管理员"]')?.click());
+    const trigger = document.querySelector('[aria-label="用户操作"]');
+    await act(async () => trigger?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+    expect(document.querySelector('[role="menu"]')).not.toHaveTextContent("删除用户");
+  });
+
+  it("uses a masked password form and keeps it open on a failed reset", async () => {
+    apiMocks.resetUserPassword.mockRejectedValueOnce(new Error("重置暂不可用")).mockResolvedValueOnce(undefined);
+    await render(<AdminUsersPage />);
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="查看 舰队管理员"]')?.click());
+    await openUserAction("重置密码");
+    const initialDialog = document.querySelector('.ui-modal')!;
+    await act(async () => initialDialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(initialDialog).not.toBeInTheDocument();
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(document.activeElement).toBe(document.querySelector('[aria-label="用户操作"]'));
+    await openUserAction("重置密码");
+
+    const form = document.querySelector<HTMLFormElement>('form[aria-label="重置密码"]')!;
+    const password = form.querySelector<HTMLInputElement>('input[name="password"]')!;
+    expect(password).toHaveAttribute("type", "password");
+    expect(password).toHaveAttribute("minlength", "12");
+    const submit = () => act(async () => { form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    await submit();
+    expect(apiMocks.resetUserPassword).not.toHaveBeenCalled();
+    password.value = "test-password-only";
+    await submit();
+    expect(form.querySelector('[role="alert"]')).toHaveTextContent("重置暂不可用");
+    await submit();
+    expect(apiMocks.resetUserPassword).toHaveBeenCalledTimes(2);
+    expect(apiMocks.resetUserPassword).toHaveBeenLastCalledWith("user-1", "test-password-only");
+    expect(form).not.toBeInTheDocument();
   });
 
   it("places user lifecycle actions in the drawer header menu", async () => {
@@ -226,5 +275,16 @@ describe("split management pages", () => {
 
     expect(container.querySelector('[aria-label="重新启用 备用监控端"]')).toBeInTheDocument();
     expect(container.querySelector('[aria-label="删除 备用监控端"]')).toBeInTheDocument();
+    apiMocks.deleteKey.mockRejectedValueOnce(new Error("删除暂不可用")).mockResolvedValueOnce(undefined);
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="删除 备用监控端"]')?.click());
+    const confirmation = document.querySelector('[role="alertdialog"]')!;
+    expect(confirmation).toHaveTextContent("备用监控端");
+    expect(apiMocks.deleteKey).not.toHaveBeenCalled();
+    await clickDialogButton(confirmation, "删除");
+    expect(confirmation.querySelector('[role="alert"]')).toHaveTextContent("删除暂不可用");
+    await clickDialogButton(confirmation, "删除");
+    expect(apiMocks.deleteKey).toHaveBeenCalledTimes(2);
+    expect(apiMocks.deleteKey).toHaveBeenLastCalledWith("key-2");
+    expect(confirmation).not.toBeInTheDocument();
   });
 });

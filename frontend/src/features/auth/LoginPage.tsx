@@ -1,5 +1,5 @@
-import { FormEvent, useState } from "react";
-import { Button, Card, Input, Typography } from "@/components/ui";
+import { type FormEvent, useEffect, useState } from "react";
+import { Button, Card, Field, Input } from "@/components/ui";
 import { LogIn, ShieldCheck } from "lucide-react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
@@ -15,6 +15,8 @@ export function LoginPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => { document.title = "登录 · EVE Sentry"; }, []);
 
   if (!loading && (!authEnabled || user)) {
     return <Navigate replace to="/" />;
@@ -35,31 +37,25 @@ export function LoginPage() {
   };
 
   return (
-    <main className="auth-page">
-      <ThemeToggle className="login-theme-toggle" />
-      <div className="auth-layout">
-        <div aria-hidden="true" className="auth-brand-panel" />
-        <Card className="auth-login-panel">
-          <header className="auth-login-heading">
-            <span className="auth-brand-mark"><ShieldCheck aria-hidden="true" size={24} /></span>
-            <Typography.Title heading={1}>EVE Sentry</Typography.Title>
-            <Typography.Text type="secondary">平台账号</Typography.Text>
+    <main className="sentry-login">
+      <ThemeToggle className="sentry-login-theme" />
+      <Card className="sentry-login-card">
+          <header className="sentry-login-heading">
+            <span className="workspace-brand-icon"><ShieldCheck aria-hidden="true" size={22} /></span>
+            <h1>EVE Sentry</h1>
           </header>
-          <form className="admin-login-form" onSubmit={submit}>
-            <label>
-              <span>用户名</span>
-              <Input autoComplete="username" required value={username} onChange={setUsername} />
-            </label>
-            <label>
-              <span>密码</span>
-              <Input.Password autoComplete="current-password" required value={password} onChange={setPassword} />
-            </label>
+          <form className="sentry-login-form" aria-label="登录" onSubmit={submit}>
+            <Field label="用户名">
+              <Input name="username" autoComplete="username" required value={username} onChange={setUsername} />
+            </Field>
+            <Field label="密码">
+              <Input.Password name="password" autoComplete="current-password" required value={password} onChange={setPassword} />
+            </Field>
             <Button type="submit" icon={<LogIn size={16} />} loading={submitting} long variant="default" disabled={loading}>
               {submitting ? "正在登录" : "登录"}
             </Button>
           </form>
-        </Card>
-      </div>
+      </Card>
     </main>
   );
 }

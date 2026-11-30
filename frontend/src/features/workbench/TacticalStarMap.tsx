@@ -638,7 +638,7 @@ export function TacticalStarMap({
 
   useEffect(() => {
     const syncAnimationState = () => {
-      if (motionEnabled && hasGraphData && !document.hidden) {
+      if (hasGraphData && !document.hidden) {
         graphRef.current?.resumeAnimation();
       } else {
         graphRef.current?.pauseAnimation();
@@ -651,19 +651,19 @@ export function TacticalStarMap({
       document.removeEventListener("visibilitychange", syncAnimationState);
       graphRef.current?.pauseAnimation();
     };
-  }, [hasGraphData, motionEnabled]);
+  }, [hasGraphData]);
 
   useEffect(() => {
     if (!hasGraphData) {
       return undefined;
     }
     const quickFit = window.setTimeout(() => fitGraph(0), 80);
-    const settledFit = window.setTimeout(() => fitGraph(650), 360);
+    const settledFit = window.setTimeout(() => fitGraph(motionEnabled ? 650 : 0), 360);
     return () => {
       window.clearTimeout(quickFit);
       window.clearTimeout(settledFit);
     };
-  }, [fitGraph, fitSignal, hasGraphData]);
+  }, [fitGraph, fitSignal, hasGraphData, motionEnabled]);
 
   const linkColor = useMemo(() => CANVAS_PALETTE[theme].quietLink, [theme]);
   const animatedNodePainter = useCallback((

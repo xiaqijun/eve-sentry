@@ -1,4 +1,4 @@
-import { useId, type FormEventHandler, type ReactNode } from "react";
+import { useId, type FormEventHandler, type ReactNode, type RefObject } from "react";
 import { msg } from "@/lib/i18n";
 import { Modal } from "./dialog";
 import { Button } from "./button";
@@ -18,6 +18,7 @@ export function FormDialog({
   extraActions,
   onSubmit,
   showSubmit = true,
+  returnFocusRef,
 }: {
   title: string;
   formLabel?: string;
@@ -32,6 +33,7 @@ export function FormDialog({
   extraActions?: ReactNode;
   onSubmit: FormEventHandler<HTMLFormElement>;
   showSubmit?: boolean;
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const id = useId();
   return (
@@ -40,6 +42,7 @@ export function FormDialog({
       close={close}
       busy={busy}
       size={size}
+      returnFocusRef={returnFocusRef}
       footer={
         <>
           {extraActions}

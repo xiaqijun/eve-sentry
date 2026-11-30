@@ -50,7 +50,7 @@ describe("login page", () => {
     });
 
     expect(container.querySelector(".esi-member-login")).not.toBeInTheDocument();
-    expect(container).toHaveTextContent("平台账号");
+    expect(container.querySelector("h1")).toHaveTextContent("EVE Sentry");
     expect(container).toHaveTextContent("登录");
     expect(container.querySelector('input[autocomplete="username"]')).toBeInTheDocument();
   });
@@ -72,6 +72,6 @@ describe("login page", () => {
     });
 
     expect(document.querySelector('.toast-error[role="alert"]')).toHaveTextContent("用户名或密码错误");
-    expect(container.querySelector(".auth-page")).not.toHaveTextContent("用户名或密码错误");
+    expect(container.querySelector("form")).not.toHaveTextContent("用户名或密码错误");
   });
 });

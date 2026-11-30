@@ -1,0 +1,113 @@
+.workspace-brand {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  color: var(--foreground);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.workspace-brand-icon,
+.workspace-metric-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--info-border);
+  border-radius: 8px;
+  color: var(--primary-hover);
+  background: var(--info-surface);
+}
+.workspace-nav,
+.workspace-nav-group { display: grid; min-width: 0; gap: 4px; }
+.workspace-nav-link,
+.workspace-nav-trigger {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 14px;
+  text-align: start;
+  text-decoration: none;
+}
+.workspace-nav-link:hover,
+.workspace-nav-trigger:hover { color: var(--foreground); background: var(--surface-muted); }
+.workspace-nav-link[aria-current="page"] {
+  border-color: var(--info-border);
+  color: var(--primary-hover);
+  background: var(--info-surface);
+  font-weight: 600;
+}
+.workspace-nav-trigger { font-weight: 600; cursor: pointer; }
+.workspace-nav-trigger[data-active="true"] { color: var(--primary-hover); }
+.workspace-nav-icon { display: inline-grid; flex: none; place-items: center; }
+.workspace-nav-icon svg { width: 18px; height: 18px; }
+.workspace-nav-chevron { margin-inline-start: auto; transition: transform 150ms ease; }
+.workspace-nav-trigger[aria-expanded="true"] .workspace-nav-chevron { transform: rotate(180deg); }
+.workspace-nav-children { display: grid; gap: 2px; margin-inline-start: 18px; padding-inline-start: 5px; border-inline-start: 1px solid var(--border); }
+.workspace-nav-children[hidden] { display: none; }
+.workspace-nav :is(a, button):focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+.workspace-page-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-block-end: 16px;
+}
+.workspace-page-title { min-width: 0; }
+.workspace-page-title h1 {
+  margin: 0;
+  color: var(--foreground);
+  font-size: clamp(23px, 3vw, 28px);
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.workspace-page-kicker,
+.workspace-page-title p { color: var(--muted); font-size: 14px; line-height: 1.55; }
+.workspace-page-title p { margin: 4px 0 0; }
+.workspace-page-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.workspace-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 156px), 1fr)); gap: 12px; margin-block-end: 16px; }
+.workspace-metric-card { min-width: 0; }
+.workspace-metric { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; }
+.workspace-metric > div { min-width: 0; }
+.workspace-metric-label { color: var(--muted); font-size: 13px; }
+.workspace-metric-value { margin-block-start: 3px; color: var(--foreground); font-size: clamp(18px, 2vw, 25px); font-weight: 650; line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.workspace-metric-value[data-tone="danger"] { color: var(--destructive); }
+.workspace-metric-icon { width: 34px; height: 34px; }
+.workspace-disclosure-trigger {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  gap: 8px;
+  border-radius: 8px;
+  color: var(--foreground);
+  background: transparent;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+.workspace-disclosure-trigger:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.workspace-disclosure-trigger[aria-expanded="true"] .workspace-nav-chevron { transform: rotate(180deg); }
+.workspace-disclosure-content { padding-top: 8px; }
+@media (max-width: 600px) {
+  .workspace-metrics { gap: 8px; }
+  .workspace-metric-card > .ui-card-body { padding: 10px 12px; }
+  .workspace-metric-icon { width: 28px; height: 28px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-nav-chevron { transition: none; }
+}

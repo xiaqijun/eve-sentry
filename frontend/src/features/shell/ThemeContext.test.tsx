@@ -10,8 +10,12 @@ import { ThemeToggle } from "./ThemeToggle";
   .IS_REACT_ACT_ENVIRONMENT = true;
 
 function ThemeProbe() {
-  const { theme } = useTheme();
-  return <span data-testid="theme">{theme}</span>;
+  const { theme, setPreference } = useTheme();
+  return <>
+    <span data-testid="theme">{theme}</span>
+    <button onClick={() => setPreference("dark")}>暗色</button>
+    <button onClick={() => setPreference("system")}>跟随系统</button>
+  </>;
 }
 
 describe("ThemeProvider", () => {
@@ -42,23 +46,27 @@ describe("ThemeProvider", () => {
     expect(container).toHaveTextContent("dark");
     expect(document.documentElement).toHaveAttribute("data-theme", "dark");
     expect(document.body).toHaveAttribute("data-theme", "dark");
-    expect(document.body).toHaveAttribute("data-theme", "dark");
   });
 
   it("follows the system preference when no saved value exists", async () => {
     vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
     await act(async () => root.render(<ThemeProvider><ThemeProbe /></ThemeProvider>));
-    expect(container).toHaveTextContent("dark");
+    expect(container.querySelector('[data-testid="theme"]')).toHaveTextContent("dark");
   });
 
-  it("toggles without a reload and persists the selection", async () => {
-    await act(async () => root.render(<ThemeProvider><ThemeToggle /></ThemeProvider>));
-    const button = container.querySelector("button") as HTMLButtonElement;
-    expect(button).toHaveAttribute("aria-pressed", "false");
-
-    await act(async () => button.click());
-    expect(button).toHaveAttribute("aria-pressed", "true");
+  it("persists an explicit theme and resumes tracking the system when selected", async () => {
+    const media = new EventTarget();
+    vi.stubGlobal("matchMedia", vi.fn().mockReturnValue(Object.assign(media, { matches: false })));
+    await act(async () => root.render(<ThemeProvider><ThemeToggle /><ThemeProbe /></ThemeProvider>));
+    expect(container.querySelector('[role="combobox"]')).toHaveAccessibleName("主题");
+    const buttons = [...container.querySelectorAll("button")];
+    await act(async () => buttons.find((button) => button.textContent === "暗色" && !button.hasAttribute("role"))?.click());
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
+    expect(document.body).toHaveAttribute("data-theme", "dark");
+    await act(async () => buttons.find((button) => button.textContent === "跟随系统" && !button.hasAttribute("role"))?.click());
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("system");
+    expect(document.body).toHaveAttribute("data-theme", "light");
+    await act(async () => media.dispatchEvent(Object.assign(new Event("change"), { matches: true })));
     expect(document.body).toHaveAttribute("data-theme", "dark");
   });
 });

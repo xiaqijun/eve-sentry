@@ -762,23 +762,6 @@ button {
   white-space: nowrap;
 }
 
-.map-canvas {
-  position: relative;
-  height: 100%;
-  min-height: 0;
-  overflow: hidden;
-  background:
-    url("./assets/deep-space-hud-bg.png") center / cover no-repeat,
-    radial-gradient(ellipse at 52% 52%, rgba(255, 68, 88, 0.18), transparent 12%),
-    radial-gradient(ellipse at 58% 44%, rgba(117, 61, 169, 0.32), transparent 24%),
-    radial-gradient(ellipse at 31% 44%, rgba(16, 134, 209, 0.24), transparent 28%),
-    radial-gradient(circle at 18% 27%, rgba(107, 204, 255, 0.78) 0 1px, transparent 2px),
-    radial-gradient(circle at 76% 20%, rgba(255, 255, 255, 0.74) 0 1px, transparent 2px),
-    radial-gradient(circle at 65% 72%, rgba(103, 207, 255, 0.7) 0 1px, transparent 2px),
-    linear-gradient(135deg, rgba(26, 81, 106, 0.25), transparent 38%),
-    #02080d;
-}
-
 .tactical-star-map {
   position: relative;
   z-index: 1;
@@ -2100,20 +2083,6 @@ button {
   border-radius: 8px;
   background: #ffffff;
   box-shadow: 0 22px 56px rgba(27, 33, 37, 0.14);
-}
-
-.auth-brand-panel {
-  display: grid;
-  align-content: space-between;
-  padding: 32px;
-  color: #eef3f5;
-  background:
-    linear-gradient(rgba(19, 23, 26, 0.82), rgba(19, 23, 26, 0.94)),
-    url("./assets/deep-space-hud-bg.png") center / cover no-repeat;
-}
-
-.auth-brand-panel > div {
-  align-self: center;
 }
 
 .auth-brand-eyebrow.ui-typography {

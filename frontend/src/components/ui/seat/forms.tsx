@@ -2,8 +2,10 @@ import { ChevronDown, Eye, EyeOff } from "lucide-react";
 import { Popover, Switch as SwitchPrimitive } from "radix-ui";
 import { cloneElement, createContext, useContext, useId, useState } from "react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
-import { cn } from "../../lib/utils";
-import { SearchInput as SeatSearchInput } from "./seat/search-input";
+import { msg } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+import { SearchInput as SeatSearchInput } from "@/components/search-input";
+import "./controls.css";
 
 type InputProps = Omit<ComponentProps<"input">, "onChange"> & {
   onChange?: (value: string) => void;
@@ -20,7 +22,7 @@ function Password({ className, ...props }: InputProps) {
   const [visible, setVisible] = useState(false);
   return <div className={cn("ui-input-inner-wrapper", className)}>
     <TextInput {...props} type={visible ? "text" : "password"} />
-    <button type="button" disabled={props.disabled} aria-label={visible ? "隐藏密码" : "显示密码"} aria-pressed={visible}
+    <button type="button" disabled={props.disabled} aria-label={visible ? msg("隐藏密码") : msg("显示密码")} aria-pressed={visible}
       className="ui-input-action" onClick={() => setVisible((value) => !value)}>
       {visible ? <EyeOff size={16} /> : <Eye size={16} />}
     </button>
@@ -51,13 +53,14 @@ export function Switch({ checked, onChange, className, ...props }: Omit<Componen
   </SwitchPrimitive.Root>;
 }
 
-export function MultiSelect({ id, label, value, onValueChange, options, disabled, placeholder }:
-  { id?: string; label: string; value: number[]; onValueChange: (value: number[]) => void; options: Array<{ value: number; label: string }>;
+export function MultiSelect<Value extends string | number>({ id, label, value, onValueChange, options, disabled, placeholder }:
+  { id?: string; label: string; value: Value[]; onValueChange: (value: Value[]) => void; options: Array<{ value: Value; label: string }>;
     disabled?: boolean; placeholder: string; }) {
   const [search, setSearch] = useState("");
   const chosen = new Set(value);
   const available = new Map(options.map((option) => [option.value, option.label]));
-  const visible = options.filter((option) => option.label.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+  const query = search.trim().toLocaleLowerCase();
+  const visible = options.filter((option) => option.label.toLocaleLowerCase().includes(query));
   return <Popover.Root onOpenChange={(open) => { if (!open) setSearch(""); }}>
     <Popover.Trigger id={id} type="button" aria-label={label} disabled={disabled} className="ui-select-trigger w-full text-start">
       <span className="min-w-0 flex-1 truncate">
@@ -66,8 +69,9 @@ export function MultiSelect({ id, label, value, onValueChange, options, disabled
       </span><ChevronDown size={16} aria-hidden="true" />
     </Popover.Trigger>
     <Popover.Portal>
-      <Popover.Content className="ui-select-content ui-multi-select" align="start" sideOffset={4} collisionPadding={8} aria-label={label}>
-        <TextInput type="search" aria-label={`搜索${label}`} placeholder="搜索" value={search} onChange={setSearch} />
+      <Popover.Content className="ui-multi-select" align="start" sideOffset={4} collisionPadding={8} aria-label={label}>
+        <SeatSearchInput role="searchbox" aria-label={msg("搜索{0}", label)} placeholder={msg("搜索")} value={search}
+          onChange={(event) => setSearch(event.currentTarget.value)} onClear={() => setSearch("")} />
         <div className="ui-multi-options">
           {visible.map((option) => <label key={option.value} className="ui-select-option">
             <input type="checkbox" checked={chosen.has(option.value)} onChange={(event) => {
@@ -75,9 +79,9 @@ export function MultiSelect({ id, label, value, onValueChange, options, disabled
             }} />
             {option.label}
           </label>)}
-          {!visible.length ? <p className="p-2 text-sm text-muted-foreground">没有匹配项</p> : null}
+          {!visible.length ? <p className="p-2 text-sm text-muted-foreground">{msg("没有匹配的选项")}</p> : null}
         </div>
-        {value.length ? <button type="button" className="ui-multi-clear" onClick={() => onValueChange([])}>清空选择</button> : null}
+        {value.length ? <button type="button" className="ui-multi-clear" onClick={() => onValueChange([])}>{msg("清空选择")}</button> : null}
       </Popover.Content>
     </Popover.Portal>
   </Popover.Root>;

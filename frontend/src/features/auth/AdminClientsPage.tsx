@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Tabs } from "radix-ui";
-import { Button, Card, Descriptions, Drawer, Empty, Input, Pagination, Select, Space, Tag, Typography } from "@/components/ui";
+import { Button, Card, Descriptions, Drawer, Empty, Input, Pagination, Select, Space, TableViewport, Tabs, Tag, Typography } from "@/components/ui";
 import { Monitor as IconDesktop, Eye as IconEye, LockKeyhole as IconLock } from "lucide-react";
 
 import {
@@ -217,7 +216,7 @@ function ClientRows({
     return <Empty description={loading ? "正在加载客户端" : "没有符合筛选条件的客户端"} />;
   }
   return (
-    <div className="admin-client-list" role="table" aria-label="客户端实例">
+    <TableViewport className="admin-client-list" role="table" aria-label="客户端实例">
       <div className="admin-client-row admin-client-row-head" role="row">
         <span>客户端</span><span>类型</span><span>所属用户 / 密钥</span><span>版本 / 主机</span>
         <span>状态</span><span>监控目标</span><span>最后动作 / 异常</span><span>最后心跳</span><span aria-hidden="true" />
@@ -251,7 +250,7 @@ function ClientRows({
           </div>
         );
       })}
-    </div>
+    </TableViewport>
   );
 }
 
@@ -288,7 +287,7 @@ function KeyRows({ keys, loading }: { keys: AdminClientKeyUsage[]; loading: bool
     return <Empty description={loading ? "正在加载密钥使用情况" : "没有符合筛选条件的密钥"} />;
   }
   return (
-    <div className="admin-key-usage-list" role="table" aria-label="密钥使用">
+    <TableViewport className="admin-key-usage-list" role="table" aria-label="密钥使用">
       <div className="admin-key-usage-row admin-client-row-head" role="row">
         <span>名称 / 前缀</span><span>所属用户</span><span>类型</span><span>状态</span>
         <span>最后使用</span><span>关联客户端 / 在线</span><span>最后来源</span>
@@ -308,7 +307,7 @@ function KeyRows({ keys, loading }: { keys: AdminClientKeyUsage[]; loading: bool
           <span className="admin-client-stacked-cell" role="cell"><small className="admin-client-mobile-label">最后来源</small><strong title={lastClientLabel(usage.last_client)}>{lastClientLabel(usage.last_client)}</strong><small title={usage.last_ip || ""}>{usage.last_ip || "未记录 IP"}</small></span>
         </div>
       ))}
-    </div>
+    </TableViewport>
   );
 }
 
@@ -429,9 +428,9 @@ export function AdminClientsPage() {
 
       <Card className="ui-management-card admin-clients-card">
         <Tabs.Root defaultValue="clients">
-          <Tabs.List className="ui-tabs-list" aria-label="客户端管理分类">
-            <Tabs.Trigger className="ui-tabs-tab" value="clients"><Space><IconDesktop size={16} />客户端实例</Space></Tabs.Trigger>
-            <Tabs.Trigger className="ui-tabs-tab" value="keys"><Space><IconLock size={16} />密钥使用</Space></Tabs.Trigger>
+          <Tabs.List aria-label="客户端管理分类">
+            <Tabs.Trigger value="clients"><Space><IconDesktop size={16} />客户端实例</Space></Tabs.Trigger>
+            <Tabs.Trigger value="keys"><Space><IconLock size={16} />密钥使用</Space></Tabs.Trigger>
           </Tabs.List>
           <Tabs.Content value="clients">
             <div className="admin-client-toolbar" aria-label="客户端筛选">

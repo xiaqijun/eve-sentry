@@ -1,18 +1,18 @@
 import { msg } from "@/lib/i18n";
-import { useState, type ReactNode } from "react";
+import { useState, type ReactNode, type RefObject } from "react";
 import { AlertDialog, Dialog } from "radix-ui";
 import { X } from "lucide-react";
 import { Button } from "./button";
-import { IconAction } from "./icon-action";
 import { cn } from "@/lib/utils";
 import "./dialog.css";
 
-function useReturnFocus() {
+function useReturnFocus(returnFocusRef?: RefObject<HTMLElement | null>) {
   const [opener] = useState(() => document.activeElement);
   return (event: Event) => {
-    if (opener instanceof HTMLElement && opener.isConnected) {
+    const target = returnFocusRef?.current ?? opener;
+    if (target instanceof HTMLElement && target !== document.body && target.isConnected) {
       event.preventDefault();
-      opener.focus();
+      target.focus();
     }
   };
 }
@@ -26,6 +26,7 @@ export function Modal({
   className,
   size = "form",
   onEscapeKeyDown,
+  returnFocusRef,
 }: {
   title: string;
   close: () => void;
@@ -35,8 +36,9 @@ export function Modal({
   className?: string;
   size?: "compact" | "form";
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
-  const restoreFocus = useReturnFocus();
+  const restoreFocus = useReturnFocus(returnFocusRef);
   return (
     <Dialog.Root
       open
@@ -62,9 +64,9 @@ export function Modal({
         >
           <header className="ui-modal-header">
             <Dialog.Title>{title}</Dialog.Title>
-            <IconAction label={msg("关闭")} onClick={close} disabled={busy}>
-              <X size={18} />
-            </IconAction>
+            <Button type="button" variant="outline" size="icon" aria-label={msg("关闭")} onClick={close} disabled={busy}>
+              <X size={18} aria-hidden="true" />
+            </Button>
           </header>
           <div className="ui-modal-body">{children}</div>
           {footer && <footer className="ui-modal-footer">{footer}</footer>}
@@ -82,6 +84,7 @@ export function ConfirmDialog({
   onConfirm,
   onClose,
   confirmLabel = msg("确认"),
+  returnFocusRef,
 }: {
   title: string;
   description: ReactNode;
@@ -90,8 +93,9 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onClose: () => void;
   confirmLabel?: string;
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
-  const restoreFocus = useReturnFocus();
+  const restoreFocus = useReturnFocus(returnFocusRef);
   return (
     <AlertDialog.Root
       open
