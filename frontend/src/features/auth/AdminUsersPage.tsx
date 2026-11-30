@@ -201,7 +201,8 @@ export function AdminUsersPage() {
 
   return (
     <div className="admin-shell">
-      <ManagementPageHeader loading={loading} refreshLabel="刷新数据" title="用户管理" onRefresh={() => void load()} />
+      <ManagementPageHeader loading={loading} refreshLabel="刷新数据" title="用户管理" onRefresh={() => void load()}
+        extra={<Button icon={<IconPlus />} variant="default" onClick={() => setCreateOpen(true)}>新建用户</Button>} />
       <ManagementError error={error} />
       <ManagementSummary ariaLabel="用户管理摘要" items={[
         { label: "平台用户", value: users.length },
@@ -211,16 +212,13 @@ export function AdminUsersPage() {
 
       <Card
         className="management-table-panel ui-management-card"
-        extra={(
-          <Space wrap>
-            <Input.Search aria-label="搜索用户" placeholder="搜索用户名或显示名称" value={search} onChange={setSearch} />
-            <Select label="筛选用户状态" value={statusFilter} className="w-[120px]" onValueChange={(value) => setStatusFilter(value as UserStatusFilter)}
-              options={[{ value: "all", label: "全部状态" }, { value: "active", label: "正常" }, { value: "disabled", label: "已禁用" }]} />
-            <Button icon={<IconPlus />} variant="default" onClick={() => setCreateOpen(true)}>新建用户</Button>
-          </Space>
-        )}
         title={<Space><IconUserGroup /><span>用户列表</span><Typography.Text type="secondary">共 {filteredUsers.length} 个结果</Typography.Text></Space>}
       >
+        <div className="sentry-user-filters" role="group" aria-label="用户筛选">
+          <Input.Search aria-label="搜索用户" placeholder="搜索用户名或显示名称" value={search} onChange={setSearch} />
+          <Select label="筛选用户状态" value={statusFilter} onValueChange={(value) => setStatusFilter(value as UserStatusFilter)}
+            options={[{ value: "all", label: "全部状态" }, { value: "active", label: "正常" }, { value: "disabled", label: "已禁用" }]} />
+        </div>
         <Table<AdminUser> border={false} columns={columns} data={pagedUsers} loading={loading} noDataElement="没有符合条件的用户" pagination={false} rowKey="user_id" />
         {filteredUsers.length > USER_PAGE_SIZE ? <Pagination current={page} pageSize={USER_PAGE_SIZE} showTotal total={filteredUsers.length} onChange={setPage} /> : null}
       </Card>

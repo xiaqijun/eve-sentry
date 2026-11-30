@@ -1398,11 +1398,7 @@ button {
   font-size: 12px;
 }
 
-.auth-login-panel input,
-.account-shell input,
-.account-shell select,
-.admin-shell input,
-.admin-shell select {
+.auth-login-panel input {
   min-width: 0;
   height: 38px;
   padding: 0 11px;
@@ -1413,16 +1409,11 @@ button {
   color: #dce9ed;
 }
 
-.auth-login-panel input:focus,
-.account-shell input:focus,
-.admin-shell input:focus,
-.admin-shell select:focus {
+.auth-login-panel input:focus {
   border-color: #4c9d83;
 }
 
 .auth-login-panel button,
-.account-shell button,
-.admin-shell button,
 .button-link {
   display: inline-flex;
   min-height: 36px;
@@ -1998,34 +1989,23 @@ button {
   color: #367b63;
 }
 
-.auth-login-panel input,
-.account-shell input,
-.account-shell select,
-.admin-shell input,
-.admin-shell select {
+.auth-login-panel input {
   border-color: #cfd6da;
   color: #202428;
   background: #ffffff;
 }
 
-.auth-login-panel input:focus,
-.account-shell input:focus,
-.admin-shell input:focus,
-.admin-shell select:focus {
+.auth-login-panel input:focus {
   border-color: #46886f;
   box-shadow: 0 0 0 2px rgba(70, 136, 111, 0.12);
 }
 
-.account-shell button,
-.admin-shell button,
 .button-link {
   border-color: #bad7cd;
   color: #255f4c;
   background: #edf7f3;
 }
 
-.account-shell button:hover,
-.admin-shell button:hover,
 .button-link:hover {
   border-color: #70a894;
   background: #e0f1ea;
@@ -3429,24 +3409,6 @@ body[data-theme="dark"] .ui-drawer-mask {
   gap: 7px;
 }
 
-.account-shell input,
-.account-shell select,
-.admin-shell input,
-.admin-shell select {
-  height: 36px;
-  border-color: #cfd6da;
-  border-radius: 4px;
-  color: #242a2e;
-  background: #ffffff;
-}
-
-.account-shell input::placeholder,
-.admin-shell input::placeholder {
-  color: #9aa2a7;
-}
-
-.account-shell button,
-.admin-shell button,
 .button-link {
   min-height: 34px;
   border-color: #b8d6cb;
@@ -3457,8 +3419,6 @@ body[data-theme="dark"] .ui-drawer-mask {
   background: #edf7f3;
 }
 
-.account-shell button:hover,
-.admin-shell button:hover,
 .button-link:hover {
   border-color: #76aa97;
   background: #e2f1eb;

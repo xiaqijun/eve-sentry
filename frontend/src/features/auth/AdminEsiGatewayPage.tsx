@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Card, Descriptions, Grid, Progress, Space, Statistic, Table, Tag, Typography } from "@/components/ui";
 import { Cloud as IconCloud, RefreshCw as IconRefresh } from "lucide-react";
 
@@ -70,6 +70,7 @@ export function AdminEsiGatewayPage() {
   const [snapshot, setSnapshot] = useState<EsiGatewaySnapshot>(EMPTY_SNAPSHOT);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const initialFragment = useRef(window.location.hash);
 
   const load = useCallback(async (background = false) => {
     if (!background) setLoading(true);
@@ -104,6 +105,15 @@ export function AdminEsiGatewayPage() {
     const timer = window.setInterval(() => { void load(true); }, 15_000);
     return () => window.clearInterval(timer);
   }, [load]);
+
+  useEffect(() => {
+    if (loading || !initialFragment.current) return;
+    const fragment = initialFragment.current;
+    initialFragment.current = "";
+    if (window.location.hash !== fragment) return;
+    const section = document.getElementById(fragment.slice(1));
+    if (section?.matches(".gateway-section")) section.scrollIntoView();
+  }, [loading]);
 
   const health = healthOf(snapshot);
   const relayMode = snapshot.gateway.transport_mode === "relay";
@@ -171,9 +181,6 @@ export function AdminEsiGatewayPage() {
       />
       <ManagementError error={error} />
 
-      <EsiGatewaySettingsPanel onSaved={() => void load()} />
-      <EsiAuthPanel />
-
       <ManagementSummary ariaLabel="ESI 网关摘要" items={[
         { label: "114 名单查询", value: nameLookups },
         { label: "114 缓存命中", value: nameHits },
@@ -183,161 +190,176 @@ export function AdminEsiGatewayPage() {
           value: relayMode ? health.relay?.connected ?? "暂无" : directMode ? "不适用" : upstreamRequestCount },
       ]} />
 
-      <Card className="ui-management-card" title="全量人员档案">
-        <PersonnelSettingsPanel />
-        {!archive ? <Typography.Text type="secondary">未启用人员档案，或服务端尚未提供指标。</Typography.Text> : (
-          <Space direction="vertical" size={16} style={{ width: "100%" }}>
-            <Tag color={archive.degraded ? "orange" : "green"}>{archive.degraded ? "刷新退避中，保留成功缓存" : archive.mode === "shadow" ? "影子模式，仍使用旧读取链路" : "档案服务运行中"}</Tag>
-            <Descriptions border column={{ xs: 1, sm: 2, lg: 3 }} data={[
-              { label: "长期人员档案", value: archive.profiles ?? "统计中" },
-              { label: "内存热点", value: archive.hot_profiles ?? "未知" },
-              { label: "待处理姓名", value: archive.pending_names ?? "未知" },
-              { label: "后台执行槽", value: archive.background_slots ?? "未知" },
-              { label: "成功刷新", value: archive.refresh_success ?? 0 },
-              { label: "刷新失败", value: archive.refresh_errors ?? 0 },
-              { label: "丢弃迟到结果", value: archive.late_results ?? 0 },
-            ]} />
-            <Table pagination={false} size="small" rowKey={(row) => `${row.priority}:${row.kind}`}
-              data={archive.due_by_priority || []}
-              noDataElement="暂无到期刷新任务"
+      <nav className="gateway-section-nav" aria-label="网关页面导航">
+        <a href="#gateway-runtime">运行状态</a>
+        <a href="#gateway-connection">接入与授权</a>
+        <a href="#gateway-traffic">缓存与请求</a>
+        <a href="#gateway-personnel">人员档案</a>
+      </nav>
+      <section id="gateway-runtime" aria-label="运行状态" tabIndex={-1} className="gateway-section">
+        <Grid.Row gutter={16}>
+          <Grid.Col flex="1" xs={24} md={14}>
+            <Card
+              className="ui-management-card"
+              title={<Space><IconCloud /><span>Gateway 状态</span></Space>}
+              extra={<Tag color={state.color}>{state.label}</Tag>}
+            >
+              {!snapshot.gateway.configured ? (
+                <Alert content={directMode ? "114 直接访问 ESI，不使用远端网关；这不是网关启动失败。" : "当前服务使用本地 ESI 后端，未配置远端 Gateway。"} type="info" />
+              ) : (
+                <Space direction="vertical" size={18} style={{ width: "100%" }}>
+                  {!snapshot.gateway.reachable ? (
+                    <Alert content={snapshot.gateway.error || "Gateway 健康检查失败，请检查 47 主机和 ZeroTier 网络。"} type="error" />
+                  ) : null}
+                  {!snapshot.gateway.reachable && snapshot.gateway.health ? <Typography.Text type="secondary">以下为上次成功检查数据，不代表当前在线。</Typography.Text> : null}
+                  {relayMode ? <Alert type="info" content="47 仅转发 TLS 流量，不维护业务缓存。连接数不是 ESI 请求数；健康检查正常不保证上游 ESI 请求成功。" /> : null}
+                  <Descriptions
+                    border
+                    column={1}
+                    data={relayMode ? [
+                      { label: "传输模式", value: "Relay TLS 转发" },
+                      { label: "运行时间", value: health.uptime_seconds === undefined ? "暂无" : formatUptime(health.uptime_seconds) },
+                      { label: "当前隧道", value: health.relay?.active ?? "暂无" },
+                      { label: "已建立连接", value: health.relay?.connected ?? "暂无" },
+                      { label: "连接失败", value: health.relay?.connect_errors ?? "暂无" },
+                      { label: "流传输异常", value: health.relay?.stream_errors ?? "暂无" },
+                      { label: "最后检查", value: formatCheckedAt(snapshot.gateway.checked_at) },
+                    ] : [
+                      { label: "服务", value: health.service || "eve-sentry-esi-gateway" },
+                      { label: "版本", value: health.version || "未知" },
+                      { label: "运行时间", value: formatUptime(health.uptime_seconds) },
+                      { label: "近 60 秒请求率", value: `${requestRate.toFixed(2)} req/s` },
+                      { label: "最后检查", value: formatCheckedAt(snapshot.gateway.checked_at) },
+                      { label: "限流", value: `${numberValue(health.rate_limit_per_second)} req/s` },
+                    ]}
+                    size="small"
+                  />
+                </Space>
+              )}
+            </Card>
+          </Grid.Col>
+          <Grid.Col flex="1" xs={24} md={10}>
+            <Card className="ui-management-card" title="延迟与缓存">
+              {relayMode || directMode ? <Alert type="info" content={relayMode
+                ? "Relay 不解析 ESI 请求，网关业务缓存命中率与上游请求延迟不适用。业务缓存位于 114。"
+                : "直连模式不使用 Gateway 缓存；业务缓存位于 114。"} /> : (
+              <Space direction="vertical" size={20} style={{ width: "100%" }}>
+                <Grid.Row gutter={16}>
+                  <Grid.Col span={12}><Statistic title="最近上游延迟" value={numberValue(health.latency_ms?.last)} suffix="ms" /></Grid.Col>
+                  <Grid.Col span={12}><Statistic title="平均上游延迟" value={numberValue(health.latency_ms?.average)} suffix="ms" /></Grid.Col>
+                </Grid.Row>
+                <div>
+                  <Typography.Text type="secondary">缓存命中率</Typography.Text>
+                  <Progress label="缓存命中率" percent={cacheRate} showText />
+                </div>
+                <Typography.Text type="secondary">当前缓存条目：{numberValue(health.cache_entries)}</Typography.Text>
+                <Typography.Text type="secondary">缓存未命中：{cacheMisses}</Typography.Text>
+              </Space>
+              )}
+            </Card>
+          </Grid.Col>
+        </Grid.Row>
+      </section>
+      <section id="gateway-connection" aria-label="接入与授权" tabIndex={-1} className="gateway-section">
+        <div className="sentry-connection-panels">
+          <EsiGatewaySettingsPanel onSaved={() => void load()} />
+          <EsiAuthPanel />
+        </div>
+      </section>
+      <section id="gateway-traffic" aria-label="缓存与请求" tabIndex={-1} className="gateway-section">
+        <Card
+          className="ui-management-card"
+          title="114 业务缓存"
+          extra={<Typography.Text type="secondary">按单个人员或资料查询统计</Typography.Text>}
+        >
+          <Space direction="vertical" size={18} style={{ width: "100%" }}>
+            <Descriptions
+              border
+              column={3}
+              data={[
+                { label: "名单新鲜命中", value: numberValue(personnelCache?.fresh_hits) },
+                { label: "名单过期命中", value: numberValue(personnelCache?.stale_hits) },
+                { label: "名单负缓存命中", value: numberValue(personnelCache?.negative_hits) },
+                {
+                  label: "近 60 秒名单查询率",
+                  value: `${numberValue(personnelCache?.lookup_rate_per_second).toFixed(2)} req/s`,
+                },
+                { label: "有效缓存条目", value: numberValue(resolverEntries.active) },
+                { label: "过期缓存条目", value: numberValue(resolverEntries.stale) },
+              ]}
+              size="small"
+            />
+            <Table
+              border={false}
               columns={[
-                { title: "优先级", dataIndex: "priority", render: (value) => `P${value}` },
-                { title: "任务类型", dataIndex: "kind" },
-                { title: "到期数量", dataIndex: "count" },
-              ]} />
+                { title: "缓存类型", dataIndex: "namespace" },
+                { title: "查询", dataIndex: "lookups" },
+                { title: "命中", dataIndex: "hits" },
+                { title: "未命中", dataIndex: "misses" },
+                { title: "使用过期值", dataIndex: "staleHits" },
+                { title: "命中率", dataIndex: "hitRate" },
+                { title: "有效条目", dataIndex: "activeEntries" },
+                { title: "过期条目", dataIndex: "staleEntries" },
+              ]}
+              data={resolverCacheRows}
+              loading={loading}
+              noDataElement="暂无 114 ESI 缓存记录"
+              pagination={false}
+              rowKey="key"
+            />
           </Space>
-        )}
-      </Card>
-
-      <Card
-        className="ui-management-card"
-        title="114 业务缓存"
-        extra={<Typography.Text type="secondary">按单个人员或资料查询统计</Typography.Text>}
-      >
-        <Space direction="vertical" size={18} style={{ width: "100%" }}>
-          <Descriptions
-            border
-            column={3}
-            data={[
-              { label: "名单新鲜命中", value: numberValue(personnelCache?.fresh_hits) },
-              { label: "名单过期命中", value: numberValue(personnelCache?.stale_hits) },
-              { label: "名单负缓存命中", value: numberValue(personnelCache?.negative_hits) },
-              {
-                label: "近 60 秒名单查询率",
-                value: `${numberValue(personnelCache?.lookup_rate_per_second).toFixed(2)} req/s`,
-              },
-              { label: "有效缓存条目", value: numberValue(resolverEntries.active) },
-              { label: "过期缓存条目", value: numberValue(resolverEntries.stale) },
-            ]}
-            size="small"
-          />
+        </Card>
+        <Card
+          className="ui-management-card"
+          title="114 远端客户端请求"
+          extra={<Typography.Text type="secondary">最近 1000 次调用的分位延迟</Typography.Text>}
+        >
           <Table
             border={false}
             columns={[
-              { title: "缓存类型", dataIndex: "namespace" },
-              { title: "查询", dataIndex: "lookups" },
+              { title: "端点", dataIndex: "endpoint" },
+              { title: "次数", dataIndex: "count" },
               { title: "命中", dataIndex: "hits" },
               { title: "未命中", dataIndex: "misses" },
-              { title: "使用过期值", dataIndex: "staleHits" },
-              { title: "命中率", dataIndex: "hitRate" },
-              { title: "有效条目", dataIndex: "activeEntries" },
-              { title: "过期条目", dataIndex: "staleEntries" },
+              { title: "最近 (ms)", dataIndex: "last" },
+              { title: "P50 (ms)", dataIndex: "p50" },
+              { title: "P95 (ms)", dataIndex: "p95" },
             ]}
-            data={resolverCacheRows}
+            data={latencyRows}
             loading={loading}
-            noDataElement="暂无 114 ESI 缓存记录"
+            noDataElement="暂无远端 ESI 请求记录"
             pagination={false}
             rowKey="key"
           />
-        </Space>
-      </Card>
-
-      <Grid.Row gutter={16}>
-        <Grid.Col flex="1" xs={24} md={14}>
-          <Card
-            className="ui-management-card"
-            title={<Space><IconCloud /><span>Gateway 状态</span></Space>}
-            extra={<Tag color={state.color}>{state.label}</Tag>}
-          >
-            {!snapshot.gateway.configured ? (
-              <Alert content={directMode ? "114 直接访问 ESI，不使用远端网关；这不是网关启动失败。" : "当前服务使用本地 ESI 后端，未配置远端 Gateway。"} type="info" />
-            ) : (
-              <Space direction="vertical" size={18} style={{ width: "100%" }}>
-                {!snapshot.gateway.reachable ? (
-                  <Alert content={snapshot.gateway.error || "Gateway 健康检查失败，请检查 47 主机和 ZeroTier 网络。"} type="error" />
-                ) : null}
-                {!snapshot.gateway.reachable && snapshot.gateway.health ? <Typography.Text type="secondary">以下为上次成功检查数据，不代表当前在线。</Typography.Text> : null}
-                {relayMode ? <Alert type="info" content="47 仅转发 TLS 流量，不维护业务缓存。连接数不是 ESI 请求数；健康检查正常不保证上游 ESI 请求成功。" /> : null}
-                <Descriptions
-                  border
-                  column={1}
-                  data={relayMode ? [
-                    { label: "传输模式", value: "Relay TLS 转发" },
-                    { label: "运行时间", value: health.uptime_seconds === undefined ? "暂无" : formatUptime(health.uptime_seconds) },
-                    { label: "当前隧道", value: health.relay?.active ?? "暂无" },
-                    { label: "已建立连接", value: health.relay?.connected ?? "暂无" },
-                    { label: "连接失败", value: health.relay?.connect_errors ?? "暂无" },
-                    { label: "流传输异常", value: health.relay?.stream_errors ?? "暂无" },
-                    { label: "最后检查", value: formatCheckedAt(snapshot.gateway.checked_at) },
-                  ] : [
-                    { label: "服务", value: health.service || "eve-sentry-esi-gateway" },
-                    { label: "版本", value: health.version || "未知" },
-                    { label: "运行时间", value: formatUptime(health.uptime_seconds) },
-                    { label: "近 60 秒请求率", value: `${requestRate.toFixed(2)} req/s` },
-                    { label: "最后检查", value: formatCheckedAt(snapshot.gateway.checked_at) },
-                    { label: "限流", value: `${numberValue(health.rate_limit_per_second)} req/s` },
-                  ]}
-                  size="small"
-                />
-              </Space>
-            )}
-          </Card>
-        </Grid.Col>
-        <Grid.Col flex="1" xs={24} md={10}>
-          <Card className="ui-management-card" title="延迟与缓存">
-            {relayMode || directMode ? <Alert type="info" content={relayMode
-              ? "Relay 不解析 ESI 请求，网关业务缓存命中率与上游请求延迟不适用。业务缓存位于 114。"
-              : "直连模式不使用 Gateway 缓存；业务缓存位于 114。"} /> : (
-            <Space direction="vertical" size={20} style={{ width: "100%" }}>
-              <Grid.Row gutter={16}>
-                <Grid.Col span={12}><Statistic title="最近上游延迟" value={numberValue(health.latency_ms?.last)} suffix="ms" /></Grid.Col>
-                <Grid.Col span={12}><Statistic title="平均上游延迟" value={numberValue(health.latency_ms?.average)} suffix="ms" /></Grid.Col>
-              </Grid.Row>
-              <div>
-                <Typography.Text type="secondary">缓存命中率</Typography.Text>
-                <Progress label="缓存命中率" percent={cacheRate} showText />
-              </div>
-              <Typography.Text type="secondary">当前缓存条目：{numberValue(health.cache_entries)}</Typography.Text>
-              <Typography.Text type="secondary">缓存未命中：{cacheMisses}</Typography.Text>
+        </Card>
+      </section>
+      <section id="gateway-personnel" aria-label="人员档案" tabIndex={-1} className="gateway-section">
+        <Card className="ui-management-card" title="全量人员档案">
+          <PersonnelSettingsPanel />
+          {!archive ? <Typography.Text type="secondary">未启用人员档案，或服务端尚未提供指标。</Typography.Text> : (
+            <Space direction="vertical" size={16} style={{ width: "100%" }}>
+              <Tag color={archive.degraded ? "orange" : "green"}>{archive.degraded ? "刷新退避中，保留成功缓存" : archive.mode === "shadow" ? "影子模式，仍使用旧读取链路" : "档案服务运行中"}</Tag>
+              <Descriptions border column={{ xs: 1, sm: 2, lg: 3 }} data={[
+                { label: "长期人员档案", value: archive.profiles ?? "统计中" },
+                { label: "内存热点", value: archive.hot_profiles ?? "未知" },
+                { label: "待处理姓名", value: archive.pending_names ?? "未知" },
+                { label: "后台执行槽", value: archive.background_slots ?? "未知" },
+                { label: "成功刷新", value: archive.refresh_success ?? 0 },
+                { label: "刷新失败", value: archive.refresh_errors ?? 0 },
+                { label: "丢弃迟到结果", value: archive.late_results ?? 0 },
+              ]} />
+              <Table pagination={false} size="small" rowKey={(row) => `${row.priority}:${row.kind}`}
+                data={archive.due_by_priority || []}
+                noDataElement="暂无到期刷新任务"
+                columns={[
+                  { title: "优先级", dataIndex: "priority", render: (value) => `P${value}` },
+                  { title: "任务类型", dataIndex: "kind" },
+                  { title: "到期数量", dataIndex: "count" },
+                ]} />
             </Space>
-            )}
-          </Card>
-        </Grid.Col>
-      </Grid.Row>
-
-      <Card
-        className="ui-management-card"
-        title="114 远端客户端请求"
-        extra={<Typography.Text type="secondary">最近 1000 次调用的分位延迟</Typography.Text>}
-      >
-        <Table
-          border={false}
-          columns={[
-            { title: "端点", dataIndex: "endpoint" },
-            { title: "次数", dataIndex: "count" },
-            { title: "命中", dataIndex: "hits" },
-            { title: "未命中", dataIndex: "misses" },
-            { title: "最近 (ms)", dataIndex: "last" },
-            { title: "P50 (ms)", dataIndex: "p50" },
-            { title: "P95 (ms)", dataIndex: "p95" },
-          ]}
-          data={latencyRows}
-          loading={loading}
-          noDataElement="暂无远端 ESI 请求记录"
-          pagination={false}
-          rowKey="key"
-        />
-      </Card>
+          )}
+        </Card>
+      </section>
     </div>
   );
 }

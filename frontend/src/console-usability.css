@@ -83,12 +83,10 @@
 }
 .dashboard-shortcuts a:hover { background: var(--color-fill-2); }
 .dashboard-freshness {
-  margin-bottom: 16px;
   color: var(--color-text-2);
   font-size: 13px;
 }
 .dashboard-page > .ui-alert { margin-bottom: 16px; }
-.dashboard-page .dashboard-kpis { padding-bottom: 20px; }
 .dashboard-page .dashboard-card { height: auto; }
 .dashboard-page .dashboard-card .ui-empty {
   min-height: 140px;
@@ -107,37 +105,9 @@
 .dashboard-page .dashboard-card .ui-table table { max-width: none; }
 .dashboard-page .dashboard-secondary-grid { row-gap: 16px; }
 
-.seat-integration-page {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-}
-
-.seat-integration-page > :not(.ui-management-card),
-.seat-integration-page > .ui-management-card:last-child {
-  grid-column: 1 / -1;
-}
-
-.seat-integration-page > .ui-management-card,
-.seat-integration-page > .content-page-header {
-  min-width: 0;
-  margin: 0;
-}
-
 .seat-integration-page > .ui-management-card > .ui-card-body {
   padding: 16px;
   overflow-wrap: anywhere;
-}
-
-.seat-integration-page .ui-card-body > .ui-space-vertical {
-  display: flex;
-  align-items: stretch;
-}
-
-@media (min-width: 1024px) {
-  .seat-integration-page {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 1000px) {

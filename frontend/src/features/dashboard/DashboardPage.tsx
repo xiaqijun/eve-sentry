@@ -241,16 +241,24 @@ export function DashboardPage() {
 
   return (
     <div className="dashboard-page">
-      <PageHeading title="工作台" className="dashboard-header" actions={
-        <>
-          <Button variant="outline" asChild><a href="/">打开星图</a></Button>
-          <Button icon={<IconRefresh />} loading={refreshing} variant="outline" onClick={() => void bootstrapQuery.refetch()}>刷新实时数据</Button>
-        </>
-      } />
-
-      <div className="dashboard-freshness" role="status">
-        <Tag color={bootstrapQuery.isError ? "orange" : "gray"}>{updateLabel}</Tag>
-        <span>{hasData ? `最近成功获取：${formatTime(new Date(bootstrapQuery.dataUpdatedAt).toISOString())}` : "尚未获取实时数据"}</span>
+      <div className="dashboard-overview">
+        <PageHeading title="工作台" className="dashboard-header" subtitle={
+          <span className="dashboard-freshness" role="status">
+            <Tag color={bootstrapQuery.isError ? "orange" : "gray"}>{updateLabel}</Tag>
+            <span>{hasData ? `最近成功获取：${formatTime(new Date(bootstrapQuery.dataUpdatedAt).toISOString())}` : "尚未获取实时数据"}</span>
+          </span>
+        } actions={
+          <>
+            <Button variant="default" asChild><a href="/">打开星图</a></Button>
+            <Button icon={<IconRefresh />} loading={refreshing} variant="outline" onClick={() => void bootstrapQuery.refetch()}>刷新实时数据</Button>
+          </>
+        } />
+        <MetricCards label="当前态势" className="dashboard-kpis" items={[
+          { label: "在线监控星系", value: hasData ? onlineSystems : "—", icon: <MonitorCheck size={17} /> },
+          { label: "当前敌对人数", value: hasData ? currentHostiles : "—", icon: <Skull size={17} />, tone: currentHostiles > 0 ? "danger" : undefined },
+          { label: "当前告警事件", value: hasData ? liveAlerts.length : "—", icon: <BellRing size={17} /> },
+          { label: "异常客户端", value: hasData ? abnormalClients : "—", icon: <WifiOff size={17} />, tone: abnormalClients > 0 ? "danger" : undefined },
+        ]} />
       </div>
       {bootstrapQuery.isError ? (
         <Alert type="error" content={hasData
@@ -258,39 +266,28 @@ export function DashboardPage() {
           : "实时态势数据加载失败，请刷新后重试。"} />
       ) : null}
 
-      <MetricCards label="当前态势" className="dashboard-kpis" items={[
-        { label: "在线监控星系", value: hasData ? onlineSystems : "—", icon: <MonitorCheck size={17} /> },
-        { label: "当前敌对人数", value: hasData ? currentHostiles : "—", icon: <Skull size={17} />, tone: currentHostiles > 0 ? "danger" : undefined },
-        { label: "当前告警事件", value: hasData ? liveAlerts.length : "—", icon: <BellRing size={17} /> },
-        { label: "异常客户端", value: hasData ? abnormalClients : "—", icon: <WifiOff size={17} />, tone: abnormalClients > 0 ? "danger" : undefined },
-      ]} />
-
       {!hasData ? (
         <Card className="dashboard-card dashboard-initial-state" aria-busy={refreshing}>
           {refreshing ? <div role="status"><Spin /><p>正在获取监控与敌情数据…</p></div>
             : <Empty description="数据暂不可用，请点击上方刷新重试" />}
         </Card>
       ) : <>
-      <Card className="dashboard-card dashboard-live-card" title={<span><Radar size={16} />当前敌对星系</span>} extra={<Tag color={bootstrapQuery.isError ? "orange" : systems.length ? "red" : "gray"}>{bootstrapQuery.isError ? "上次数据" : `${systems.length} 个星系`}</Tag>}>
-        {systems.length > 0 ? (
-          <Table<LiveSystemRow> border={false} columns={systemColumns} data={systems} pagination={false} rowKey="id" scroll={{ x: 600 }} />
-        ) : <Empty description={intelFeedback(hasData, bootstrapQuery.isError, onlineSystems)} />}
-      </Card>
-
-      <div className="sentry-dashboard-panels">
-        <Card className="dashboard-card">
+        <Card className="dashboard-card dashboard-live-card" title={<span><Radar size={16} />当前敌对星系</span>} extra={<Tag color={bootstrapQuery.isError ? "orange" : systems.length ? "red" : "gray"}>{bootstrapQuery.isError ? "上次数据" : `${systems.length} 个星系`}</Tag>}>
+          {systems.length > 0 ? (
+            <Table<LiveSystemRow> border={false} columns={systemColumns} data={systems} pagination={false} rowKey="id" scroll={{ x: 600 }} />
+          ) : <Empty description={intelFeedback(hasData, bootstrapQuery.isError, onlineSystems)} />}
           <Disclosure title={<><ShieldAlert size={16} aria-hidden="true" />最新告警事件（{liveAlerts.length} 条）</>}>
             {liveAlerts.length > 0 ? (
               <Table<AlertItem> border={false} columns={alertColumns} data={liveAlerts} pagination={liveAlerts.length > 8 ? { pageSize: 8, size: "mini" } : false} rowKey="id" scroll={{ x: 520 }} />
             ) : <Empty description="没有实时敌对告警" />}
           </Disclosure>
         </Card>
+
         <Card className="dashboard-card" title={<span><MonitorCheck size={16} />监控覆盖</span>} extra={<Typography.Text type="secondary">{clients.length} 个节点 · {coveredSystems} 个星系</Typography.Text>}>
-            {clients.length > 0 ? (
-              <Table<ClientStatusRow> border={false} columns={clientColumns} data={clients} pagination={clients.length > 8 ? { pageSize: 8, size: "mini" } : false} rowKey="id" scroll={{ x: 620 }} />
-            ) : <Empty description={<span>尚未收到监控节点覆盖信息<br />请先在客户端开启监控，再刷新查看。</span>} />}
+          {clients.length > 0 ? (
+            <Table<ClientStatusRow> border={false} columns={clientColumns} data={clients} pagination={clients.length > 8 ? { pageSize: 8, size: "mini" } : false} rowKey="id" scroll={{ x: 620 }} />
+          ) : <Empty description={<span>尚未收到监控节点覆盖信息<br />请先在客户端开启监控，再刷新查看。</span>} />}
         </Card>
-      </div>
       </>}
       <Drawer title="监控节点详情" open={detailId !== null} onClose={() => setDetailId(null)}
         restoreFocus={() => detailTrigger.current?.focus()} width="min(460px, 94vw)">
