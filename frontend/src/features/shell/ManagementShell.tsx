@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { Button, Drawer, Spin, Tag, WorkspaceBrand, WorkspaceNavigation } from "@/components/ui";
 import {
-  Cloud, KeyRound, LayoutDashboard, Link2, Menu, Monitor, Orbit, Settings2, ShieldCheck, UserRound, Users,
+  Cloud, KeyRound, LayoutDashboard, Link2, Menu, Monitor, Orbit, Radar, Settings2, ShieldCheck, UserRound, Users,
 } from "lucide-react";
 import { Outlet, useLocation } from "react-router-dom";
 
@@ -36,6 +36,7 @@ export function ManagementShell() {
   const [navigationOpen, setNavigationOpen] = useState(false);
   const navigationTrigger = useRef<HTMLButtonElement>(null);
   const groups = [...(user ? [accountGroup] : []), ...(user?.role === "admin" ? [adminGroup] : [])];
+  const section = groups.find((group) => group.links.some((link) => link.to === location.pathname));
   const pageTitle = [...monitorLinks, ...groups.flatMap((group) => group.links)]
     .find((page) => page.to === location.pathname)?.label;
 
@@ -55,7 +56,7 @@ export function ManagementShell() {
       <a className="management-skip-link" href="#management-content">跳到页面内容</a>
       <aside className="sentry-sidebar">
         <WorkspaceBrand label="EVE Sentry" icon={<ShieldCheck size={22} />} />
-        <WorkspaceNavigation key={location.pathname} label="主导航" links={monitorLinks} groups={groups} pathname={location.pathname} />
+        <WorkspaceNavigation label="主导航" links={monitorLinks} groups={groups} pathname={location.pathname} initiallyExpanded />
       </aside>
       <Drawer
         className="sentry-navigation-drawer"
@@ -82,7 +83,10 @@ export function ManagementShell() {
             icon={<Menu aria-hidden="true" size={18} />}
             onClick={() => setNavigationOpen(true)}
           />
-          {isStarMap ? <h1 className="sentry-map-title">星图态势</h1> : null}
+          <div className="sentry-section-label">
+            <span aria-hidden="true">{section?.icon ?? <Radar />}</span>
+            {section?.label ?? "态势监控"}
+          </div>
           <Tag className="sentry-mode" color="gray">{authEnabled ? "登录模式" : "公开模式"}</Tag>
           <div className="sentry-topbar-actions">
             <ThemeToggle />

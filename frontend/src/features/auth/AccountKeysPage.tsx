@@ -125,35 +125,38 @@ export function AccountKeysPage() {
     <div className="account-shell">
       <ManagementPageHeader title="设备密钥" />
       <ManagementError error={error} />
-      <ManagementSummary ariaLabel="密钥摘要" items={[
-        { label: "密钥总数", value: keys.length },
-        { label: "有效密钥", value: activeKeys.length },
-      ]} />
-
-      <section className="account-grid account-grid-single">
+      <div className="sentry-keys-layout">
+        <aside className="sentry-key-issuance" aria-label="密钥管理">
+          <ManagementSummary ariaLabel="密钥摘要" items={[
+            { label: "密钥总数", value: keys.length },
+            { label: "有效密钥", value: activeKeys.length },
+          ]} />
+          <div className="sentry-key-controls">
+            {localIssuance ? (
+              createdSecret ? (
+                <Space direction="vertical" style={{ width: "100%" }}>
+                  <label htmlFor="created-device-key">设备密钥（仅显示一次）</label>
+                  <Input id="created-device-key" value={createdSecret} readOnly />
+                  <Button onClick={() => setCreatedSecret("")}>完成</Button>
+                </Space>
+              ) : (
+                <form className="account-key-form" onSubmit={(event) => {
+                  event.preventDefault();
+                  void createKey();
+                }}>
+                  <label htmlFor="new-device-name">设备名称</label>
+                  <Input id="new-device-name" value={deviceName} onChange={setDeviceName} maxLength={80} disabled={creating} />
+                  <Button type="submit" variant="default" loading={creating} disabled={!deviceName.trim()}>创建设备密钥</Button>
+                </form>
+              )
+            ) : !loading ? <p className="management-hint">客户端密钥统一由 GloryNavy_Seat 签发、绑定和吊销。</p> : null}
+          </div>
+        </aside>
         <Card className="account-key-card ui-management-card" title={<Space><KeyRound size={17} />客户端访问凭据</Space>}>
-          {localIssuance ? (
-            createdSecret ? (
-              <Space direction="vertical" style={{ width: "100%" }}>
-                <label htmlFor="created-device-key">设备密钥（仅显示一次）</label>
-                <Input id="created-device-key" value={createdSecret} readOnly />
-                <Button onClick={() => setCreatedSecret("")}>完成</Button>
-              </Space>
-            ) : (
-              <form className="account-key-form" onSubmit={(event) => {
-                event.preventDefault();
-                void createKey();
-              }}>
-                <label htmlFor="new-device-name">设备名称</label>
-                <Input id="new-device-name" value={deviceName} onChange={setDeviceName} maxLength={80} disabled={creating} />
-                <Button type="submit" variant="default" loading={creating} disabled={!deviceName.trim()}>创建设备密钥</Button>
-              </form>
-            )
-          ) : !loading ? <p className="management-hint">客户端密钥统一由 GloryNavy_Seat 签发、绑定和吊销。</p> : null}
           <Table<ApiKeyRecord> border={false} columns={columns} data={pagedKeys} loading={loading} noDataElement={localIssuance ? "暂无设备密钥" : "暂无已接入的 Seat 密钥"} pagination={false} rowKey="key_id" />
           {keys.length > ACCOUNT_KEY_PAGE_SIZE ? <Pagination current={page} pageSize={ACCOUNT_KEY_PAGE_SIZE} showTotal total={keys.length} onChange={setPage} /> : null}
         </Card>
-      </section>
+      </div>
       {keyToDelete ? (
         <ConfirmDialog
           title="永久删除密钥"

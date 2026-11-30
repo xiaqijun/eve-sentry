@@ -226,17 +226,8 @@ export function WorkbenchPage() {
   </div>;
   return (
     <div className="sentry-map-workspace">
-      <div className="sentry-map-controls">
-        <section className="sentry-map-metrics" aria-label="态势统计">
-          <MetricValue label="在线监控星系" value={bootstrap && !dataFailed && onlineMonitorNodeCount === 0 ? (
-            <Tooltip trigger={["hover", "focus"]} content="暂无在线监控，暂不能判断星系是否安全">
-              <span className="star-map-coverage-hint" tabIndex={0} aria-label="在线监控星系 0，暂无监控覆盖">0 <small>未覆盖</small></span>
-            </Tooltip>
-          ) : bootstrap ? onlineMonitorNodeCount : "—"} />
-          <MetricValue label="当前有敌星系" value={bootstrap ? hostileSystemNodes.length : "—"} tone={hostileSystemNodes.length > 0 ? "danger" : undefined} />
-          <MetricValue label="当前敌对人数" value={bootstrap ? currentHostileCount : "—"} tone={currentHostileCount > 0 ? "danger" : undefined} />
-          <MetricValue label="更新时间" value={formatClock(bootstrap?.generated_at)} />
-        </section>
+      <header className="sentry-map-controls">
+        <h1 className="sentry-map-title">星图态势</h1>
         <div className="sentry-map-tools" role="group" aria-label="星图工具">
           <Tag color={selected ? "blue" : "gray"}>
             <span>当前定位</span><strong>{selected?.name || "全部星系"}</strong>
@@ -250,7 +241,17 @@ export function WorkbenchPage() {
             setFitSignal((value) => value + 1);
           }}>重置视图</Button>
         </div>
-      </div>
+      </header>
+      <section className="sentry-map-metrics" aria-label="态势统计">
+        <MetricValue label="在线监控星系" value={bootstrap && !dataFailed && onlineMonitorNodeCount === 0 ? (
+          <Tooltip trigger={["hover", "focus"]} content="暂无在线监控，暂不能判断星系是否安全">
+            <span className="star-map-coverage-hint" tabIndex={0} aria-label="在线监控星系 0，暂无监控覆盖">0 <small>未覆盖</small></span>
+          </Tooltip>
+        ) : bootstrap ? onlineMonitorNodeCount : "—"} />
+        <MetricValue label="当前有敌星系" value={bootstrap ? hostileSystemNodes.length : "—"} tone={hostileSystemNodes.length > 0 ? "danger" : undefined} />
+        <MetricValue label="当前敌对人数" value={bootstrap ? currentHostileCount : "—"} tone={currentHostileCount > 0 ? "danger" : undefined} />
+        <MetricValue label="更新时间" value={formatClock(bootstrap?.generated_at)} />
+      </section>
 
       {(graphData.nodes.length > 0 && dataFailed) || (requestedSystem && bootstrap && !requestedId) ? (
         <Alert type={dataFailed ? "error" : "warning"} content={<>
