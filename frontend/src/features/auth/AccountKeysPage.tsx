@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Card, Input, Pagination, Space, Table, Typography } from "@/components/ui";
+import { Button, Card, ConfirmDialog, Input, Pagination, Space, Table, Typography } from "@/components/ui";
 import { Ban, KeyRound, RotateCcw, Trash2 } from "lucide-react";
 
 import {
@@ -11,6 +11,7 @@ import {
 import { useOperationFeedback } from "../../components/operationFeedback";
 import { createMyKey, deleteKey, enableKey, listMyKeys, revokeKey } from "./api";
 import type { ApiKeyRecord } from "./types";
+import { useManagementDialogAction } from "./useManagementDialogAction";
 
 function formatTime(value?: string): string {
   return value ? new Date(value).toLocaleString("zh-CN", { hour12: false }) : "从未";
@@ -34,6 +35,8 @@ export function AccountKeysPage() {
   const [deviceName, setDeviceName] = useState("");
   const [creating, setCreating] = useState(false);
   const [createdSecret, setCreatedSecret] = useState("");
+  const [keyToDelete, setKeyToDelete] = useState<ApiKeyRecord | null>(null);
+  const deletion = useManagementDialogAction();
   const activeKeys = keys.filter((key) => key.status === "active");
   const canEnable = (key: ApiKeyRecord) => [
     "revoked by user",
@@ -64,6 +67,14 @@ export function AccountKeysPage() {
     } catch (reason) {
       feedback.operationError(reason, "密钥操作失败");
     }
+  };
+
+  const confirmDeletion = async () => {
+    if (!keyToDelete) return;
+    setError("");
+    if (!await deletion.submit(() => deleteKey(keyToDelete.key_id), "删除密钥失败")) return;
+    setKeyToDelete(null);
+    await loadKeys().catch((reason) => setError(reason instanceof Error ? reason.message : "设备密钥加载失败"));
   };
 
   const createKey = async () => {
@@ -104,7 +115,7 @@ export function AccountKeysPage() {
         <Space size={4}>
           {key.key_type !== "seat" && key.status === "active" ? <Button aria-label={`吊销 ${key.name}`} icon={<Ban size={14} />} shape="circle" size="xs" title="吊销密钥" variant="ghost" onClick={() => void runKeyAction(() => revokeKey(key.key_id))} /> : null}
           {key.key_type !== "seat" && key.status === "revoked" && canEnable(key) ? <Button aria-label={`重新启用 ${key.name}`} icon={<RotateCcw size={14} />} shape="circle" size="xs" title="重新启用密钥" variant="ghost" onClick={() => void runKeyAction(() => enableKey(key.key_id))} /> : null}
-          {key.key_type !== "seat" && key.status === "revoked" ? <Button aria-label={`删除 ${key.name}`} icon={<Trash2 size={14} />} shape="circle" size="xs" status="danger" title="永久删除密钥" variant="ghost" onClick={() => { if (window.confirm(`确定永久删除密钥“${key.name}”吗？`)) void runKeyAction(() => deleteKey(key.key_id)); }} /> : null}
+          {key.key_type !== "seat" && key.status === "revoked" ? <Button aria-label={`删除 ${key.name}`} icon={<Trash2 size={14} />} shape="circle" size="xs" status="danger" title="永久删除密钥" variant="ghost" onClick={() => setKeyToDelete(key)} /> : null}
         </Space>
       ),
     },
@@ -143,6 +154,17 @@ export function AccountKeysPage() {
           {keys.length > ACCOUNT_KEY_PAGE_SIZE ? <Pagination current={page} pageSize={ACCOUNT_KEY_PAGE_SIZE} showTotal total={keys.length} onChange={setPage} /> : null}
         </Card>
       </section>
+      {keyToDelete ? (
+        <ConfirmDialog
+          title="永久删除密钥"
+          description={`确定永久删除密钥“${keyToDelete.name}”吗？`}
+          confirmLabel="删除"
+          busy={deletion.busy}
+          error={deletion.error}
+          onClose={() => { deletion.setError(""); setKeyToDelete(null); }}
+          onConfirm={() => void confirmDeletion()}
+        />
+      ) : null}
     </div>
   );
 }

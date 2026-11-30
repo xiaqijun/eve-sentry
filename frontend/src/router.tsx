@@ -1,16 +1,17 @@
-import { Button, Card, Space, Typography } from "@/components/ui";
-import { createBrowserRouter, isRouteErrorResponse, Navigate, useRouteError } from "react-router-dom";
-
-import { DashboardPage } from "./features/dashboard/DashboardPage";
-import { WorkbenchPage } from "./features/workbench/WorkbenchPage";
-import { AccountKeysPage } from "./features/auth/AccountKeysPage";
-import { AdminEsiGatewayPage } from "./features/auth/AdminEsiGatewayPage";
-import { AdminClientsPage } from "./features/auth/AdminClientsPage";
-import { AdminUsersPage } from "./features/auth/AdminUsersPage";
-import { AdminSeatIntegrationPage } from "./features/auth/AdminSeatIntegrationPage";
-import { LoginPage } from "./features/auth/LoginPage";
+import { Button, Card, Space, Spin, Typography } from "@/components/ui";
+import { lazy, Suspense } from "react";
+import { createBrowserRouter, isRouteErrorResponse, Link, Navigate, useRouteError } from "react-router-dom";
 import { ProtectedRoute } from "./features/auth/RouteGuards";
 import { ManagementShell } from "./features/shell/ManagementShell";
+
+const DashboardPage = lazy(() => import("./features/dashboard/DashboardPage").then(({ DashboardPage }) => ({ default: DashboardPage })));
+const WorkbenchPage = lazy(() => import("./features/workbench/WorkbenchPage").then(({ WorkbenchPage }) => ({ default: WorkbenchPage })));
+const AccountKeysPage = lazy(() => import("./features/auth/AccountKeysPage").then(({ AccountKeysPage }) => ({ default: AccountKeysPage })));
+const AdminEsiGatewayPage = lazy(() => import("./features/auth/AdminEsiGatewayPage").then(({ AdminEsiGatewayPage }) => ({ default: AdminEsiGatewayPage })));
+const AdminClientsPage = lazy(() => import("./features/auth/AdminClientsPage").then(({ AdminClientsPage }) => ({ default: AdminClientsPage })));
+const AdminUsersPage = lazy(() => import("./features/auth/AdminUsersPage").then(({ AdminUsersPage }) => ({ default: AdminUsersPage })));
+const AdminSeatIntegrationPage = lazy(() => import("./features/auth/AdminSeatIntegrationPage").then(({ AdminSeatIntegrationPage }) => ({ default: AdminSeatIntegrationPage })));
+const LoginPage = lazy(() => import("./features/auth/LoginPage").then(({ LoginPage }) => ({ default: LoginPage })));
 
 function RouteErrorPage() {
   const error = useRouteError();
@@ -22,10 +23,9 @@ function RouteErrorPage() {
       <Card title="页面暂时无法显示">
         <Space direction="vertical" size="medium">
           <Typography.Text type="secondary">{message}</Typography.Text>
-          <Typography.Text type="secondary">错误编号：{String(Date.now()).slice(-6)}</Typography.Text>
           <Space>
             <Button variant="default" onClick={() => window.location.reload()}>重新加载</Button>
-            <Button onClick={() => { window.location.assign("/"); }}>返回工作台</Button>
+            <Button asChild><Link to="/dashboard">返回工作台</Link></Button>
           </Space>
         </Space>
       </Card>
@@ -53,7 +53,7 @@ export const router = createBrowserRouter([
   },
   {
     path: "/login",
-    element: <LoginPage />,
+    element: <Suspense fallback={<main className="sentry-page-loading"><Spin tip="正在加载登录页" /></main>}><LoginPage /></Suspense>,
     errorElement: <RouteErrorPage />,
   },
 ]);

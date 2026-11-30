@@ -1,22 +1,35 @@
 @import "tailwindcss";
+@import "./components/ui/seat/theme.css";
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @theme inline {
-  --color-background: var(--theme-page);
-  --color-foreground: var(--theme-text);
-  --color-card: var(--theme-surface);
-  --color-card-foreground: var(--theme-text);
-  --color-primary: var(--theme-accent);
-  --color-primary-hover: var(--console-link);
-  --color-primary-foreground: var(--theme-accent-text);
-  --color-secondary: var(--theme-surface-raised);
-  --color-secondary-foreground: var(--theme-secondary);
-  --color-muted: var(--theme-surface-raised);
-  --color-muted-foreground: var(--theme-muted);
-  --color-accent: var(--theme-accent-surface);
-  --color-accent-foreground: var(--console-link);
-  --color-border: var(--theme-border);
-  --color-input: var(--theme-input-border);
-  --color-ring: var(--theme-accent);
-  --color-destructive: #b91c1c;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--info-surface);
+  --color-secondary-foreground: var(--primary-hover);
+  --color-muted: var(--surface-muted);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--info-surface);
+  --color-accent-foreground: var(--primary-hover);
+  --color-border: var(--border);
+  --color-input: var(--input-border);
+  --color-ring: var(--primary);
+  --color-destructive: var(--danger-solid);
+}
+
+:root {
+  --background: #f8fafc;
+  --foreground: #0f172a;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --border: #e5e7eb;
+  --muted: #64748b;
+  font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  color: var(--foreground);
+  background: var(--background);
 }

@@ -1,9 +1,12 @@
 export { Button } from "./button";
-export { Descriptions, Pagination, Table, type TableColumnProps } from "./data";
-export { Drawer } from "./dialog";
-export { Field, Input, MultiSelect, Radio, Switch } from "./forms";
-export { Alert, Avatar, Card, Divider, Empty, Grid, Progress, Space, Spin, Statistic, Tag, Tooltip, Typography } from "./presentation";
-export { Modal } from "./seat/dialog";
+export { ActionMenu, ActionMenuItem } from "./seat/action-menu";
+export { Descriptions, Pagination, Table, TableViewport, type TableColumnProps } from "./seat/data";
+export { Drawer } from "./seat/drawer";
+export { Field, Input, MultiSelect, Radio, Switch } from "./seat/forms";
+export { Alert, Avatar, Card, Divider, Empty, Grid, Progress, Space, Spin, Statistic, Tag, Tooltip, Typography } from "./seat/presentation";
+export { ConfirmDialog, Modal } from "./seat/dialog";
 export { FormDialog } from "./seat/form-dialog";
 export { Select } from "./seat/select";
+export { Tabs } from "./seat/tabs";
 export { ToastProvider } from "./seat/toast";
+export { Disclosure, MetricCards, MetricValue, PageHeading, WorkspaceBrand, WorkspaceNavigation } from "./seat/workspace";

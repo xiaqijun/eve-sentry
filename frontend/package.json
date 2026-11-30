@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
-    "build": "tsc --noEmit -p tsconfig.app.json && vite build",
+    "build": "node tooling/sync-seat-ui.mjs --check && tsc --noEmit -p tsconfig.app.json && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "test": "vitest run --environment jsdom --no-cache"
   },

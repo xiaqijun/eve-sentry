@@ -1,4 +1,4 @@
-import { Alert, Avatar, Button, Card, Grid, Statistic, Tag, Typography } from "@/components/ui";
+import { Alert, Avatar, Button, MetricCards, PageHeading, Tag } from "@/components/ui";
 import { RefreshCw as IconRefresh } from "lucide-react";
 
 export function ManagementPageHeader({
@@ -19,21 +19,16 @@ export function ManagementPageHeader({
   extra?: React.ReactNode;
 }) {
   return (
-    <header className="content-page-header account-header ui-page-header">
-      <div className="management-page-heading">
-        {kicker ? <Typography.Text className="content-page-kicker">{kicker}</Typography.Text> : null}
-        <Typography.Title heading={4}>{title}</Typography.Title>
-        {subtitle ? <Typography.Text className="management-page-subtitle" type="secondary">{subtitle}</Typography.Text> : null}
-      </div>
-      <div aria-label="页面操作" className="ui-page-header-actions" role="toolbar">
+    <PageHeading title={title} kicker={kicker} subtitle={subtitle} className="content-page-header" actions={extra || onRefresh ? (
+      <>
         {extra}
         {onRefresh ? (
           <Button icon={<IconRefresh />} loading={loading} variant="outline" onClick={onRefresh}>
             {refreshLabel}
           </Button>
         ) : null}
-      </div>
-    </header>
+      </>
+    ) : null} />
   );
 }
 
@@ -52,20 +47,7 @@ export function ManagementSummary({
   ariaLabel: string;
   items: Array<{ label: string; value: number | string }>;
 }) {
-  const span = items.length === 3 ? 8 : 6;
-  return (
-    <section aria-label={ariaLabel} className="ui-summary-grid">
-      <Grid.Row gutter={16}>
-        {items.map((item) => (
-          <Grid.Col key={item.label} md={span} sm={12} xs={24}>
-            <Card className="ui-summary-card">
-              <Statistic title={item.label} value={item.value} />
-            </Card>
-          </Grid.Col>
-        ))}
-      </Grid.Row>
-    </section>
-  );
+  return <MetricCards label={ariaLabel} items={items} />;
 }
 
 export function AccountStatusTag({ status }: { status: "active" | "disabled" }) {

@@ -147,9 +147,9 @@ describe("AdminEsiGatewayPage", () => {
     const edit = [...container.querySelectorAll("button")].find((button) => button.textContent === "编辑设置");
     expect(edit).toBeDefined();
     await act(async () => edit?.click());
-    expect(container.querySelector("input[type=password]")).toHaveValue("");
-    const form = container.querySelector("input[type=password]")?.closest("form");
+    const form = document.querySelector('form[aria-label="ESI 网关设置"]');
     expect(form).not.toBeNull();
+    expect(form?.querySelector("input[type=password]")).toHaveValue("");
     await act(async () => form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
     expect(apiRequestMock).toHaveBeenLastCalledWith("/api/v1/admin/esi-gateway/settings", {
       method: "POST",

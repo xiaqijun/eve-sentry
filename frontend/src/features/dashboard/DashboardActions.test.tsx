@@ -42,10 +42,11 @@ describe("dashboard direct actions", () => {
     await flush();
     expect(document.body).toHaveTextContent("该节点已不在当前列表中，请关闭后刷新查看");
   });
-  it("keeps duplicate alert detail collapsed with a native summary control", async () => {
+  it("keeps duplicate alert detail collapsed until expanded", async () => {
     await renderPage();
-    expect(container.querySelector("details")).not.toHaveAttribute("open");
-    expect(container.querySelector("details summary")).toHaveTextContent("展开当前告警明细（1 条）");
+    const events = [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("最新告警事件"));
+    expect(events).toHaveAttribute("aria-expanded", "false");
+    expect(events).toHaveTextContent("最新告警事件（1 条）");
     expect(container.querySelector("h1")).toHaveTextContent("工作台");
     expect(container).not.toHaveTextContent("最高威胁度");
   });

@@ -12,6 +12,7 @@ import "./components/ui/ui.css";
 import "./styles.css";
 import "./console-usability.css";
 import "./console-theme.css";
+import "./workspace-layout.css";
 
 const queryClient = new QueryClient();
 

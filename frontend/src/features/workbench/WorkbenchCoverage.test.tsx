@@ -36,11 +36,12 @@ async function openMap() {
 describe("nonblocking coverage status", () => {
   it("keeps zero coverage inside the statistics instead of over the map", async () => {
     await openMap();
-    expect(container.querySelector(".star-map-feedback-banner")).not.toBeInTheDocument();
-    expect(container.querySelector(".star-map-status")).toHaveTextContent("未覆盖");
+    expect(container.querySelector('[role="alert"]')).not.toBeInTheDocument();
+    expect(container.querySelector('[aria-label="态势统计"]')).toHaveTextContent("未覆盖");
     expect(container.querySelector(".star-map-coverage-hint")).toHaveAttribute("tabindex", "0");
     expect(container).not.toHaveTextContent("暂不能判断星系是否安全");
-    expect(container.querySelector(".star-map-selection")).toHaveTextContent("S-KSWL");
+    expect(container.querySelector("#workbench-map-panel")).toHaveTextContent("已选星系");
+    expect(container.querySelector("#workbench-map-panel")).toHaveTextContent("S-KSWL");
   });
   it("still warns about an actual stream failure", async () => {
     await openMap();

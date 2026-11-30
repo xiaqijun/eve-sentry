@@ -1,6 +1,6 @@
-import { FormEvent, useEffect, useRef, useState } from "react";
-import { Avatar, Button, Card, Field, Input, Space, Tag, Typography } from "@/components/ui";
-import { ChevronDown, LockKeyhole, LogOut, ShieldCheck, UserRound } from "lucide-react";
+import { type FormEvent, useRef, useState } from "react";
+import { Avatar, Button, Descriptions, Field, FormDialog, Input, Tag } from "@/components/ui";
+import { LogOut, UserRound } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import { useOperationFeedback } from "../../components/operationFeedback";
@@ -11,32 +11,24 @@ export function AccountMenu() {
   const feedback = useOperationFeedback();
   const { logout, refresh, user } = useAuth();
   const navigate = useNavigate();
-  const containerRef = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const closeOnOutsideClick = (event: MouseEvent) => {
-      if (!containerRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", closeOnOutsideClick);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("mousedown", closeOnOutsideClick);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [open]);
-
   if (!user) return null;
+  const administrator = user.role === "admin";
+
+  const close = () => {
+    setCurrentPassword("");
+    setNewPassword("");
+    setOpen(false);
+  };
 
   const updatePassword = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!administrator || busy) return;
     setBusy(true);
     try {
       await changePassword(currentPassword, newPassword);
@@ -52,6 +44,7 @@ export function AccountMenu() {
   };
 
   const signOut = async () => {
+    if (busy) return;
     setBusy(true);
     try {
       await logout();
@@ -63,58 +56,49 @@ export function AccountMenu() {
   };
 
   return (
-    <div className="management-account-control" ref={containerRef}>
+    <>
       <Button
+        ref={trigger}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label="账号设置"
-        className="management-topbar-user"
+        className="sentry-account-trigger"
         variant="ghost"
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => setOpen(true)}
       >
         <Avatar size={30}>{(user.display_name || user.username).slice(0, 1).toUpperCase()}</Avatar>
-        <span className="management-topbar-user-copy">
+        <span className="sentry-account-name">
           <strong>{user.display_name || user.username}</strong>
-          <small>{user.role === "admin" ? "管理员" : "普通用户"}</small>
         </span>
-        <ChevronDown className="management-account-chevron" size={14} />
       </Button>
 
       {open ? (
-        <Card aria-label="账号设置" className="management-account-popover" role="dialog">
-          <div className="management-account-heading">
+        <FormDialog title="账号设置" close={close} returnFocusRef={trigger} busy={busy} submitLabel="更新密码"
+          className="sentry-account-form" showSubmit={administrator} onSubmit={updatePassword}
+          extraActions={<Button type="button" icon={<LogOut size={15} />} disabled={busy} status="danger" variant="outline"
+            onClick={() => void signOut()}>退出登录</Button>}>
+          <div className="sentry-account-heading">
             <Avatar size={36}><UserRound size={16} /></Avatar>
-            <div>
-              <Typography.Text bold>{user.display_name || user.username}</Typography.Text>
-              <Typography.Text type="secondary">@{user.username}</Typography.Text>
-            </div>
+            <div><strong>{user.display_name || user.username}</strong><small>@{user.username}</small></div>
             <Tag color={user.status === "active" ? "green" : "red"}>{user.status === "active" ? "正常" : "已禁用"}</Tag>
           </div>
-
-          <dl className="management-account-details">
-            <div><dt>账号角色</dt><dd>{user.role === "admin" ? "管理员" : "普通用户"}</dd></div>
-            <div><dt>登录方式</dt><dd>账号密码</dd></div>
-          </dl>
-
-
-          {user.role === "admin" ? (
-            <form className="management-account-password" onSubmit={updatePassword}>
-              <div className="management-account-section-title"><ShieldCheck size={15} /><strong>修改登录密码</strong></div>
+          <Descriptions data={[
+            { label: "账号角色", value: administrator ? "管理员" : "普通用户" },
+            { label: "登录方式", value: "账号密码" },
+          ]} />
+          {administrator ? (
+            <fieldset disabled={busy} className="sentry-password-fields">
+              <legend>修改登录密码</legend>
               <Field label="当前密码">
                 <Input.Password autoComplete="current-password" required value={currentPassword} onChange={setCurrentPassword} />
               </Field>
               <Field label="新密码">
                 <Input.Password autoComplete="new-password" minLength={12} required value={newPassword} onChange={setNewPassword} />
               </Field>
-              <Button type="submit" icon={<LockKeyhole size={14} />} loading={busy} long variant="default">更新密码</Button>
-            </form>
+            </fieldset>
           ) : null}
-
-          <Space direction="vertical" size={0} style={{ width: "100%" }}>
-            <Button className="management-account-logout" icon={<LogOut size={15} />} loading={busy} long status="danger" variant="outline" onClick={() => void signOut()}>退出登录</Button>
-          </Space>
-        </Card>
+        </FormDialog>
       ) : null}
-    </div>
+    </>
   );
 }

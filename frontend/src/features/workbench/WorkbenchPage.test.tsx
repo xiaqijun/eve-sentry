@@ -334,7 +334,7 @@ describe("WorkbenchPage", () => {
     expect(container).not.toHaveTextContent("视图模式：");
     expect(container).not.toHaveTextContent("视图：星图");
     expect(container.querySelector('[aria-label="Fit 星图"]')).toBeInTheDocument();
-    const mapLegend = container.querySelector(".map-legend");
+    const mapLegend = container.querySelector('[role="group"][aria-label="节点状态"]');
     expect(mapLegend).toHaveTextContent("节点状态");
     expect(mapLegend).toHaveTextContent("在线监控");
     expect(mapLegend).toHaveTextContent("实时敌对");

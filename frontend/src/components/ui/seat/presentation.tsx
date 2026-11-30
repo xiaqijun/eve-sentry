@@ -1,10 +1,12 @@
 import { CircleAlert, Info, LoaderCircle, PackageOpen } from "lucide-react";
 import { Tooltip as TooltipPrimitive } from "radix-ui";
 import type { ComponentProps, CSSProperties, ReactElement, ReactNode } from "react";
-import { cn } from "../../lib/utils";
+import { msg } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 import {
   Card as SeatCard, CardAction, CardContent, CardHeader, CardTitle,
-} from "./seat/card";
+} from "./card";
+import "./controls.css";
 
 type ContentProps = { children?: ReactNode; className?: string; style?: CSSProperties };
 
@@ -79,13 +81,13 @@ export function Alert({ type = "info", content, className, ...props }: { content
 
 export function Empty({ description }: { description?: ReactNode }) {
   return <div className="ui-empty grid justify-items-center gap-2 text-sm text-muted-foreground">
-    <PackageOpen aria-hidden="true" size={32} /><div className="ui-empty-description">{description ?? "暂无数据"}</div>
+    <PackageOpen aria-hidden="true" size={32} /><div className="ui-empty-description">{description ?? msg("暂无数据")}</div>
   </div>;
 }
 
 export function Spin({ tip }: { tip?: ReactNode }) {
   return <span className="ui-spin inline-flex items-center gap-2 text-muted-foreground" role="status">
-    <LoaderCircle aria-hidden="true" size={18} className="animate-spin" />{tip ?? <span className="sr-only">加载中</span>}
+    <LoaderCircle aria-hidden="true" size={18} className="animate-spin" />{tip ?? <span className="sr-only">{msg("加载中")}</span>}
   </span>;
 }
 

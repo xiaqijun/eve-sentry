@@ -1,8 +1,11 @@
 import { useRef, type CSSProperties, type ReactNode } from "react";
 import { Dialog as Primitive } from "radix-ui";
 import { X } from "lucide-react";
-import { cn } from "../../lib/utils";
+import { msg } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 import { Button } from "./button";
+import "./dialog.css";
+import "./controls.css";
 
 type DialogProps = {
   open: boolean;
@@ -43,7 +46,9 @@ export function Drawer({ open, title, label, id, children, footer, className, st
           <header className="ui-dialog-header ui-drawer-header">
             {titleContent}
             <Primitive.Close asChild>
-              <Button aria-label="关闭" title="关闭" variant="ghost" size="sm" disabled={busy} icon={<X size={18} />} />
+              <Button type="button" aria-label={msg("关闭")} variant="ghost" size="icon-sm" disabled={busy}>
+                <X size={18} aria-hidden="true" />
+              </Button>
             </Primitive.Close>
           </header>
           <div className="ui-dialog-body ui-drawer-body">{children}</div>

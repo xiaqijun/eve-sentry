@@ -1,8 +1,14 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useState, type Key, type ReactNode } from "react";
-import { cn } from "../../lib/utils";
+import { useState, type ComponentProps, type Key, type ReactNode } from "react";
+import { msg } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { Empty, Spin } from "./presentation";
+import "./controls.css";
+
+export function TableViewport({ className, ...props }: ComponentProps<"div">) {
+  return <div {...props} className={cn("ui-table-container", className)} />;
+}
 
 export type TableColumnProps<Row> = {
   title: ReactNode;
@@ -21,7 +27,7 @@ export function Table<Row extends object>({ columns, data, rowKey, rowClassName,
   const currentPage = Math.min(page, Math.max(1, Math.ceil(data.length / pageSize)));
   const rows = data.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   return <div className={cn("ui-table", className)} data-size={size} aria-busy={loading || undefined}>
-    <div className="ui-table-container" style={{ maxHeight: scroll?.y }}>
+    <TableViewport style={{ maxHeight: scroll?.y }}>
       <table style={{ minWidth: scroll?.x }}>
         <thead><tr>{columns.map((column, index) => <th key={column.dataIndex ?? index} scope="col"
           className="ui-table-th" style={{ width: column.width }}>{column.title}</th>)}</tr></thead>
@@ -43,7 +49,7 @@ export function Table<Row extends object>({ columns, data, rowKey, rowClassName,
           </td></tr> : null}
         </tbody>
       </table>
-    </div>
+    </TableViewport>
     {pagination && data.length > pagination.pageSize ?
       <Pagination current={currentPage} pageSize={pageSize} total={data.length} onChange={setPage} /> : null}
   </div>;
@@ -53,16 +59,16 @@ export function Pagination({ current, pageSize, total, onChange, showTotal, clas
   { current: number; pageSize: number; total: number; onChange: (page: number) => void; showTotal?: boolean; className?: string; }) {
   const last = Math.max(1, Math.ceil(total / pageSize));
   const pages = [...new Set([1, current - 1, current, current + 1, last].filter((page) => page >= 1 && page <= last))].sort((a, b) => a - b);
-  return <nav className={cn("ui-pagination", className)} aria-label="分页">
-    {showTotal ? <span className="text-sm text-muted-foreground">共 {total} 条</span> : null}
-    <Button variant="ghost" size="xs" icon={<ChevronLeft size={16} />} aria-label="上一页" disabled={current <= 1} onClick={() => onChange(current - 1)} />
+  return <nav className={cn("ui-pagination", className)} aria-label={msg("分页")}>
+    {showTotal ? <span className="text-sm text-muted-foreground">{msg("共 {0} 条", total)}</span> : null}
+    <Button type="button" variant="ghost" size="icon-xs" aria-label={msg("上一页")} disabled={current <= 1} onClick={() => onChange(current - 1)}><ChevronLeft size={16} aria-hidden="true" /></Button>
     {pages.map((page, index) => <span key={page} className="inline-flex items-center">
       {index > 0 && page - pages[index - 1] > 1 ? <span aria-hidden="true">…</span> : null}
       <Button className={cn("ui-pagination-item", current === page && "ui-pagination-item-active")}
-        variant={page === current ? "default" : "ghost"} size="xs" aria-current={page === current ? "page" : undefined}
-        aria-label={`第 ${page} 页`} onClick={() => onChange(page)}>{page}</Button>
+        type="button" variant={page === current ? "default" : "ghost"} size="xs" aria-current={page === current ? "page" : undefined}
+        aria-label={msg("第 {0} 页", page)} onClick={() => onChange(page)}>{page}</Button>
     </span>)}
-    <Button variant="ghost" size="xs" icon={<ChevronRight size={16} />} aria-label="下一页" disabled={current >= last} onClick={() => onChange(current + 1)} />
+    <Button type="button" variant="ghost" size="icon-xs" aria-label={msg("下一页")} disabled={current >= last} onClick={() => onChange(current + 1)}><ChevronRight size={16} aria-hidden="true" /></Button>
   </nav>;
 }
 
