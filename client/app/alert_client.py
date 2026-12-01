@@ -6,7 +6,6 @@ import argparse
 import copy
 import json
 import logging
-import math
 import os
 import queue
 import sys
@@ -20,7 +19,7 @@ from uuid import uuid4
 from app.monitoring_scope import allows_remote
 
 from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, QSettings, QSize, QTimer, Qt, QThread, QUrl, pyqtSignal
-from PyQt6.QtGui import QAction, QActionGroup, QBrush, QColor, QPainter, QPainterPath, QPen
+from PyQt6.QtGui import QAction, QActionGroup, QColor, QPainter, QPen
 from PyQt6.QtMultimedia import QSoundEffect
 from PyQt6.QtWidgets import (
     QApplication,
@@ -879,22 +878,6 @@ class LocalStarMapWidget(QWidget):
         self.update()
 
     @staticmethod
-    def _star_path(x: float, y: float, radius: float = 7.0) -> QPainterPath:
-        path = QPainterPath()
-        inner_radius = radius * 0.46
-        for index in range(10):
-            angle = -math.pi / 2 + index * math.pi / 5
-            point_radius = radius if index % 2 == 0 else inner_radius
-            point_x = x + math.cos(angle) * point_radius
-            point_y = y + math.sin(angle) * point_radius
-            if index == 0:
-                path.moveTo(point_x, point_y)
-            else:
-                path.lineTo(point_x, point_y)
-        path.closeSubpath()
-        return path
-
-    @staticmethod
     def _node_annotation(
         system_name: str,
         accounts: list[dict[str, Any]],
@@ -968,10 +951,9 @@ class LocalStarMapWidget(QWidget):
         painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
         colors = self._theme_colors
         background = QColor(colors["canvas"])
-        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setPen(QPen(QColor(colors["map_border"]), 1))
         painter.setBrush(background)
-        painter.drawRoundedRect(self.rect(), 10, 10)
-        painter.fillRect(0, 0, self.width(), min(10, self.height()), background)
+        painter.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 9, 9)
         self._node_tooltips = []
         systems = [
             item
@@ -1006,7 +988,7 @@ class LocalStarMapWidget(QWidget):
         max_x = max(point[0] for point in positions.values())
         min_y = min(point[1] for point in positions.values())
         max_y = max(point[1] for point in positions.values())
-        padding = 18.0
+        padding = 21.0
         raw_width = max_x - min_x
         raw_height = max_y - min_y
         width = max(1.0, raw_width)
@@ -1023,7 +1005,7 @@ class LocalStarMapWidget(QWidget):
             x, y = positions[name]
             return (
                 offset_x + (x - min_x) * scale,
-                offset_y + (max_y - y) * scale,
+                offset_y + (y - min_y) * scale,
             )
 
         painter.setPen(QPen(QColor(colors["map_link"]), 1))
@@ -1033,23 +1015,13 @@ class LocalStarMapWidget(QWidget):
             if source in names and target in names:
                 source_x, source_y = point(source)
                 target_x, target_y = point(target)
-                painter.drawLine(
-                    int(source_x),
-                    int(source_y),
-                    int(target_x),
-                    int(target_y),
-                )
+                painter.drawLine(QPointF(source_x, source_y), QPointF(target_x, target_y))
 
         accounts_by_system: dict[str, list[dict[str, Any]]] = {}
         for account in self._accounts:
             system_key = str(account.get("system_name") or "").strip().casefold()
             if system_key:
                 accounts_by_system.setdefault(system_key, []).append(account)
-        centers = {
-            system_key
-            for system_key, accounts in accounts_by_system.items()
-            if any(bool(item.get("selected", True)) for item in accounts)
-        }
         hostile_counts: dict[str, int] = {}
         unknown_systems = {str(alert.get("system_name") or "").strip().casefold()
                            for alert in self._alerts if alert.get("freshness") == "unknown"}
@@ -1062,7 +1034,7 @@ class LocalStarMapWidget(QWidget):
             except (TypeError, ValueError):
                 count = 0
             hostile_counts[name] = max(hostile_counts.get(name, 0), count)
-        labels: list[tuple[bool, float, float, str]] = []
+        labels: list[tuple[int, float, float, str]] = []
         for name in sorted(names):
             x, y = point(name)
             key = name.casefold()
@@ -1079,79 +1051,48 @@ class LocalStarMapWidget(QWidget):
                 _account_health_status(item) == "offline"
                 for item in accounts_by_system.get(key, [])
             )
-            focused = key in centers
             local_focused = any(
                 bool(item.get("local"))
                 and bool(item.get("selected", True))
                 for item in accounts_by_system.get(key, [])
             )
-            radius = 12 if hostile else 10 if focused else 9 if (monitoring or degraded or offline) else 4
+            center = QPointF(x, y)
+            health_marker = (
+                "map_online" if monitoring else
+                "map_warning" if degraded else
+                "map_offline" if offline else "map_node"
+            )
             if hostile:
-                outer_radius = 11
-                painter.setPen(QPen(QColor(colors["enemy_ring"]), 2))
+                marker = "enemy_core"
+                painter.setPen(QPen(QColor(colors["enemy_ring"]), 1))
                 painter.setBrush(QColor(colors["enemy_fill"]))
-                painter.drawEllipse(
-                    int(x - outer_radius),
-                    int(y - outer_radius),
-                    outer_radius * 2,
-                    outer_radius * 2,
-                )
-            if monitoring and not hostile:
-                inner_radius = 8
-                painter.setPen(QPen(QColor(colors["map_online"]), 2))
-                painter.setBrush(Qt.BrushStyle.NoBrush)
-                painter.drawEllipse(
-                    int(x - inner_radius),
-                    int(y - inner_radius),
-                    inner_radius * 2,
-                    inner_radius * 2,
-                )
-            elif degraded and not hostile:
-                painter.setPen(QPen(QColor(colors["map_warning"]), 2))
-                painter.setBrush(Qt.BrushStyle.NoBrush)
-                painter.drawEllipse(int(x - 8), int(y - 8), 16, 16)
-            elif offline and not hostile:
-                painter.setPen(QPen(QColor(colors["map_offline"]), 2))
-                painter.setBrush(Qt.BrushStyle.NoBrush)
-                painter.drawEllipse(int(x - 8), int(y - 8), 16, 16)
+                painter.drawEllipse(center, 8.0, 8.0)
+            elif local_focused:
+                marker = "map_local"
+            else:
+                marker = health_marker
 
             if local_focused:
-                star_color = QColor(colors["enemy_core"] if hostile else colors["map_local"])
-                painter.setPen(QPen(star_color.darker(120), 1))
-                painter.setBrush(QBrush(star_color))
-                painter.drawPath(self._star_path(x, y))
-            elif hostile:
-                painter.save()
-                painter.translate(x, y)
-                painter.rotate(45)
-                painter.setPen(QPen(QColor(colors["enemy_ring"]), 1))
-                painter.setBrush(QBrush(QColor(colors["enemy_core"])))
-                painter.drawRect(-5, -5, 10, 10)
-                painter.restore()
-            elif monitoring:
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QBrush(QColor(colors["map_online"])))
-                painter.drawEllipse(int(x - 4), int(y - 4), 8, 8)
-            elif degraded:
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QBrush(QColor(colors["map_warning"])))
-                painter.drawEllipse(int(x - 4), int(y - 4), 8, 8)
-            elif offline:
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QBrush(QColor(colors["map_offline"])))
-                painter.drawEllipse(int(x - 4), int(y - 4), 8, 8)
-            else:
-                color = QColor(colors["map_node"])
-                painter.setPen(QPen(color, 1))
-                painter.setBrush(QBrush(color))
-                painter.drawEllipse(int(x - 3), int(y - 3), 6, 6)
+                painter.setPen(QPen(QColor(colors["map_local"]), 1.4))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawEllipse(center, 10.0, 10.0)
+                if not hostile and health_marker != "map_node":
+                    painter.setPen(QPen(QColor(colors[health_marker]), 1.5))
+                    painter.drawEllipse(center, 7.0, 7.0)
+
+            radius = 4.4 if hostile or local_focused else 3.5 if marker != "map_node" else 2.8
+            painter.setPen(QPen(background, 1))
+            painter.setBrush(QColor(colors[marker]))
+            painter.drawEllipse(center, radius, radius)
             if key in unknown_systems:
                 painter.setPen(QColor(colors["map_warning"]))
                 painter.drawText(int(x + 13), int(y + 4), "上次")
             if hostile:
-                labels.append((True, x, y, f"{name} · 敌 {hostile_counts[key]}"))
+                labels.append((0, x, y, f"{name}  ·  敌 {hostile_counts[key]}"))
             elif local_focused:
-                labels.append((False, x, y, name))
+                labels.append((1, x, y, name))
+            elif monitoring or degraded or offline or len(positions) <= 24:
+                labels.append((2, x, y, name))
             if not (local_focused or monitoring or degraded or offline or hostile or key in unknown_systems):
                 continue
 
@@ -1171,15 +1112,15 @@ class LocalStarMapWidget(QWidget):
             )
             self._node_tooltips.append((node_rect, tooltip))
 
-        # Keep the former list's essential details visible on the map.
         font = painter.font()
-        font.setPixelSize(12)
-        painter.setFont(font)
-        metrics = painter.fontMetrics()
+        font.setPixelSize(11)
         occupied = [rect for rect, _ in self._node_tooltips]
-        for hostile, x, y, label in sorted(labels, key=lambda item: not item[0]):
-            width = metrics.horizontalAdvance(label) + 10
-            height = metrics.height() + 4
+        for priority, x, y, label in sorted(labels, key=lambda item: item[0]):
+            font.setBold(priority < 2)
+            painter.setFont(font)
+            metrics = painter.fontMetrics()
+            width = metrics.horizontalAdvance(label) + 12
+            height = metrics.height() + 5
             placements = (
                 (int(x) + 14, int(y) - height // 2),
                 (int(x) - width - 14, int(y) - height // 2),
@@ -1191,10 +1132,14 @@ class LocalStarMapWidget(QWidget):
                 if not self.rect().contains(rect) or any(rect.intersects(item) for item in occupied):
                     continue
                 occupied.append(rect)
-                painter.setPen(QPen(QColor(colors["enemy_border"] if hostile else colors["divider"]), 1))
-                painter.setBrush(QColor(colors["enemy_label"] if hostile else colors["surface"]))
-                painter.drawRoundedRect(rect, 5, 5)
-                painter.setPen(QColor(colors["enemy_text"] if hostile else colors["text"]))
+                if priority < 2:
+                    border = colors["enemy_border"] if priority == 0 else colors["map_local_border"]
+                    fill = colors["enemy_label"] if priority == 0 else colors["map_local_fill"]
+                    painter.setPen(QPen(QColor(border), 1))
+                    painter.setBrush(QColor(fill))
+                    painter.drawRoundedRect(rect, 6, 6)
+                tone = ("enemy_text", "map_local", "secondary")[priority]
+                painter.setPen(QColor(colors[tone]))
                 painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, label)
                 break
 
@@ -1394,15 +1339,22 @@ class AlertOverlay(QWidget):
         root.addWidget(frame)
 
         layout = QVBoxLayout(frame)
-        layout.setContentsMargins(1, 3, 1, 1)
+        layout.setContentsMargins(6, 4, 6, 6)
         layout.setSpacing(0)
 
         toolbar = QWidget(frame)
         toolbar.setMouseTracking(True)
         toolbar.installEventFilter(self)
         header = QHBoxLayout(toolbar)
-        header.setContentsMargins(6, 0, 6, 2)
-        header.setSpacing(5)
+        header.setContentsMargins(4, 0, 3, 4)
+        header.setSpacing(4)
+
+        title = _OverlayToolbarTitle("预警星图", toolbar)
+        title.setObjectName("overlayWindowTitle")
+        title.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        title.setMouseTracking(True)
+        title.installEventFilter(self)
+        header.addWidget(title, 1)
 
         account_button = QPushButton("账号 0/0")
         account_button.setObjectName("mapAccountButton")
@@ -1438,13 +1390,6 @@ class AlertOverlay(QWidget):
         range_controls.addWidget(hops_spinbox)
         header.addWidget(range_control)
 
-        title = _OverlayToolbarTitle("预警星图", toolbar)
-        title.setObjectName("overlayWindowTitle")
-        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        title.setMouseTracking(True)
-        title.installEventFilter(self)
-        header.addWidget(title, 1)
-
         sound_stop_button = QPushButton("停止本轮")
         sound_stop_button.setObjectName("alertSoundStopButton")
         sound_stop_button.setMinimumHeight(25)
@@ -1464,11 +1409,6 @@ class AlertOverlay(QWidget):
         status.addWidget(self._status)
         header.addWidget(status_group)
         layout.addWidget(toolbar)
-
-        divider = QFrame(frame)
-        divider.setObjectName("overlayDivider")
-        divider.setFixedHeight(1)
-        layout.addWidget(divider)
 
         map_widget = LocalStarMapWidget()
         map_widget.setAccessibleName("局部预警星图")

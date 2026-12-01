@@ -11,15 +11,15 @@ from concurrent.futures import Future
 from datetime import datetime, timezone
 from pathlib import Path
 
-from PyQt6.QtCore import QSettings, QThread, QTimer, pyqtSignal
+from PyQt6.QtCore import QSettings, QThread, QTimer, Qt, pyqtSignal
 from PyQt6.QtGui import QAction, QCursor
 from PyQt6.QtWidgets import (
     QApplication,
+    QButtonGroup,
     QComboBox,
     QDialog,
     QFileDialog,
     QFrame,
-    QGridLayout,
     QHeaderView,
     QHBoxLayout,
     QLabel,
@@ -27,6 +27,8 @@ from PyQt6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPushButton,
+    QScrollArea,
+    QStackedWidget,
     QStatusBar,
     QStyle,
     QSystemTrayIcon,
@@ -63,9 +65,13 @@ from app.models.region_prefs import RegionPreferences
 from app.persistent_intel_client import PersistentIntelApiClient
 from app.ui.background_tasks import BackgroundTaskRunner
 from app.ui.reliable_uploads import ReliableUploadManager
+from app.ui.motion import install_pane_transition
 from app.ui.region_selector import RegionSelector, map_rect_between_geometries
 from app.ui.settings import SettingsPanel
-from app.ui.theme import APP_QSS, monitor_button_style, status_card_style
+from app.ui.theme import (
+    add_sidebar_identity, install_window_theme, monitor_button_style,
+    set_label_tone, set_source_icon, status_card_style,
+)
 from app.startup import set_start_with_windows
 from app.updater import ClientUpdater
 from app.version import current_version
@@ -198,14 +204,14 @@ class MultiSelectMenu(QMenu):
 
 
 class MainWindow(QMainWindow):
-    """Top-level window: settings on the left, log on the right, tray icon."""
+    """Monitoring, activity and preferences for the desktop client."""
 
     def __init__(self):
         super().__init__()
         self.setWindowTitle("EVE Sentry")
-        self.setMinimumSize(900, 620)
-        self.resize(980, 680)
-        self.setStyleSheet(APP_QSS)
+        self.setMinimumSize(760, 520)
+        self.resize(1040, 680)
+        install_window_theme(self)
         self._runtime_settings = QSettings("EveSentry", "EVE Sentry Monitor")
         geometry = self._runtime_settings.value("window/geometry")
         if geometry is not None:
@@ -313,13 +319,6 @@ class MainWindow(QMainWindow):
         self._detected_region: dict | None = None
         self._status_cards: dict[str, tuple[QFrame, QLabel, QLabel]] = {}
 
-        central = QWidget()
-        central.setObjectName("appRoot")
-        self.setCentralWidget(central)
-        root = QHBoxLayout(central)
-        root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(0)
-
         self._settings.scan_settings_changed.connect(self._apply_scan_settings)
         self._settings.server_url_changed.connect(self._apply_server_url)
         self._settings.api_key_changed.connect(self._apply_api_key)
@@ -327,191 +326,7 @@ class MainWindow(QMainWindow):
             self._apply_behavior_settings
         )
         self._settings.diagnostics_requested.connect(self._export_diagnostics)
-        self._settings.setFixedWidth(240)
-        root.addWidget(self._settings)
-
-        workspace = QWidget()
-        workspace.setObjectName("workspace")
-        right = QVBoxLayout(workspace)
-        right.setContentsMargins(20, 16, 20, 14)
-        right.setSpacing(10)
-
-        header_row = QHBoxLayout()
-        header_row.setSpacing(8)
-
-        page_title = QLabel("监控中心")
-        page_title.setObjectName("pageTitle")
-        header_row.addWidget(page_title)
-        header_row.addStretch()
-
-        self._connection_label = QLabel(
-            "重连中" if self._intel_client is not None else "未配置"
-        )
-        self._connection_label.setObjectName("authStatus")
-        header_row.addWidget(self._connection_label)
-
-        self._monitor_btn = QPushButton("开始监控")
-        self._monitor_btn.setObjectName("primaryAction")
-        self._monitor_btn.setIcon(
-            self.style().standardIcon(QStyle.StandardPixmap.SP_MediaPlay)
-        )
-        self._monitor_btn.setMinimumSize(132, 38)
-        self._monitor_btn.setToolTip("开始前请先选择在线 EVE 窗口并配置监控区域")
-        self._monitor_btn.setStyleSheet(monitor_button_style(active=False))
-        self._monitor_btn.setCheckable(True)
-        self._monitor_btn.clicked.connect(self._toggle_monitor)
-        header_row.addWidget(self._monitor_btn)
-
-        self._alert_btn = QPushButton("开启预警")
-        self._alert_btn.setObjectName("alertAction")
-        self._alert_btn.setIcon(
-            self.style().standardIcon(QStyle.StandardPixmap.SP_MessageBoxWarning)
-        )
-        self._alert_btn.setMinimumSize(120, 38)
-        self._alert_btn.setToolTip("使用服务端预警；需要先配置服务端地址")
-        self._alert_btn.setStyleSheet(monitor_button_style(active=False))
-        self._alert_btn.setCheckable(True)
-        self._alert_btn.clicked.connect(self._toggle_alert)
-        header_row.addWidget(self._alert_btn)
-        right.addLayout(header_row)
-
-        target_panel = QFrame()
-        target_panel.setObjectName("targetBar")
-        target_layout = QVBoxLayout(target_panel)
-        target_layout.setContentsMargins(12, 9, 12, 9)
-        target_layout.setSpacing(5)
-
-        target_row = QHBoxLayout()
-        target_row.setSpacing(8)
-        target_label = QLabel("目标窗口")
-        target_label.setObjectName("fieldTitle")
-        target_row.addWidget(target_label)
-
-        self._window_combo = QComboBox()
-        self._window_combo.setMinimumHeight(34)
-        self._window_combo.setPlaceholderText("请选择 EVE 窗口")
-        self._window_combo.currentIndexChanged.connect(self._on_window_selected)
-        target_row.addWidget(self._window_combo, 1)
-
-        self._monitor_window_button = QToolButton()
-        self._monitor_window_button.setObjectName("monitorWindowButton")
-        self._monitor_window_button.setMinimumSize(138, 34)
-        self._monitor_window_button.setPopupMode(
-            QToolButton.ToolButtonPopupMode.InstantPopup
-        )
-        self._monitor_window_button.setToolTip(
-            "选择需要独立识别角色、星系和成员列表的 EVE 客户端"
-        )
-        self._monitor_window_menu = MultiSelectMenu(self._monitor_window_button)
-        self._monitor_window_menu.setToolTipsVisible(True)
-        self._monitor_window_button.setMenu(self._monitor_window_menu)
-        self._refresh_monitor_window_button()
-        target_row.addWidget(self._monitor_window_button)
-
-        refresh_btn = QToolButton()
-        refresh_btn.setObjectName("iconButton")
-        refresh_btn.setFixedSize(34, 34)
-        refresh_btn.setIcon(
-            self.style().standardIcon(QStyle.StandardPixmap.SP_BrowserReload)
-        )
-        refresh_btn.setToolTip("刷新窗口")
-        refresh_btn.clicked.connect(self._detect_window)
-        target_row.addWidget(refresh_btn)
-
-        select_btn = QPushButton("选择区域")
-        select_btn.setObjectName("secondaryAction")
-        select_btn.setIcon(
-            self.style().standardIcon(QStyle.StandardPixmap.SP_DesktopIcon)
-        )
-        select_btn.clicked.connect(self._select_region)
-        target_row.addWidget(select_btn)
-        preview_btn = QPushButton("预览")
-        preview_btn.setObjectName("secondaryAction")
-        preview_btn.clicked.connect(self._preview_region)
-        target_row.addWidget(preview_btn)
-        target_layout.addLayout(target_row)
-
-        self._window_label = QLabel("窗口：未检测")
-        self._window_label.setObjectName("targetMeta")
-        target_layout.addWidget(self._window_label)
-        right.addWidget(target_panel)
-
-        status_title = QLabel("运行状态")
-        status_title.setObjectName("sectionTitle")
-        right.addWidget(status_title)
-
-        status_grid = QGridLayout()
-        status_grid.setSpacing(7)
-        status_positions = {
-            "server": (0, 0, 1, 1),
-            "esi": (0, 1, 1, 1),
-            "ocr": (0, 2, 1, 1),
-            "window": (1, 0, 1, 2),
-            "region": (1, 2, 1, 1),
-        }
-        for key, position in status_positions.items():
-            status_grid.addWidget(self._make_status_card(key), *position)
-        for column in range(3):
-            status_grid.setColumnStretch(column, 1)
-        right.addLayout(status_grid)
-
-        table_title = QLabel("窗口状态")
-        table_title.setObjectName("sectionTitle")
-        right.addWidget(table_title)
-        self._window_status_table = QTableWidget(0, 6)
-        self._window_status_table.setHorizontalHeaderLabels(
-            ["角色", "星系", "窗口", "区域", "状态", "最近动作"]
-        )
-        self._window_status_table.setMinimumHeight(112)
-        self._window_status_table.setMaximumHeight(148)
-        self._window_status_table.verticalHeader().setVisible(False)
-        self._window_status_table.verticalHeader().setDefaultSectionSize(30)
-        self._window_status_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-        self._window_status_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self._window_status_table.setAlternatingRowColors(True)
-        self._window_status_table.setShowGrid(False)
-        table_header = self._window_status_table.horizontalHeader()
-        table_header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        table_header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        table_header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        table_header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-        table_header.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
-        table_header.setSectionResizeMode(5, QHeaderView.ResizeMode.Stretch)
-        right.addWidget(self._window_status_table)
-
-        log_header = QHBoxLayout()
-        log_header.setSpacing(6)
-        log_title = QLabel("运行日志")
-        log_title.setObjectName("sectionTitle")
-        log_header.addWidget(log_title)
-        log_header.addStretch()
-
-        clear_btn = QToolButton()
-        clear_btn.setObjectName("iconButton")
-        clear_btn.setFixedSize(30, 30)
-        clear_btn.setIcon(
-            self.style().standardIcon(QStyle.StandardPixmap.SP_DialogDiscardButton)
-        )
-        clear_btn.setToolTip("清空日志")
-        log_header.addWidget(clear_btn)
-        right.addLayout(log_header)
-
-        self._log = QTextEdit()
-        clear_btn.clicked.connect(self._log.clear)
-        self._log.setReadOnly(True)
-        self._log.setObjectName("runtimeLog")
-        self._log.document().setMaximumBlockCount(1500)
-        right.addWidget(self._log, 1)
-
-        root.addWidget(workspace, 1)
-
-        self._status = QStatusBar()
-        self._status.setObjectName("appStatusBar")
-        self.setStatusBar(self._status)
-        self._status_label = QLabel("待机")
-        self._status.addWidget(self._status_label)
-        self._ocr_health_label = QLabel("OCR 未加载")
-        self._status.addPermanentWidget(self._ocr_health_label)
+        self._build_workspace()
         self._ocr_health_timer = QTimer(self)
         self._ocr_health_timer.setInterval(2000)
         self._ocr_health_timer.timeout.connect(self._refresh_ocr_health)
@@ -532,6 +347,257 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, self._auto_start_monitor)
         QTimer.singleShot(350, self._preload_ocr_runtime)
         QTimer.singleShot(1500, self._updater.check)
+
+    def _build_workspace(self) -> None:
+        """Build the window chrome separately from capture and transport startup."""
+        central = QWidget()
+        central.setObjectName("appRoot")
+        self.setCentralWidget(central)
+        root = QHBoxLayout(central)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+
+        sidebar = QFrame()
+        sidebar.setObjectName("sourceSidebar")
+        sidebar.setFixedWidth(180)
+        sources = QVBoxLayout(sidebar)
+        sources.setContentsMargins(12, 20, 12, 14)
+        sources.setSpacing(4)
+        add_sidebar_identity(sources, "监控客户端")
+        sources.addSpacing(22)
+        root.addWidget(sidebar)
+
+        workspace = QWidget()
+        workspace.setObjectName("workspace")
+        column = QVBoxLayout(workspace)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(0)
+        toolbar = QFrame()
+        toolbar.setObjectName("windowToolbar")
+        header_row = QHBoxLayout(toolbar)
+        header_row.setContentsMargins(20, 7, 18, 7)
+        header_row.setSpacing(8)
+        page_title = QLabel()
+        page_title.setObjectName("pageTitle")
+        header_row.addWidget(page_title)
+        header_row.addStretch()
+        column.addWidget(toolbar)
+        self._workspace_pages = QStackedWidget()
+        column.addWidget(self._workspace_pages, 1)
+        root.addWidget(workspace, 1)
+
+        monitor_page = QWidget()
+        right = QVBoxLayout(monitor_page)
+        right.setContentsMargins(0, 0, 0, 0)
+        library = QVBoxLayout()
+        library.setContentsMargins(22, 23, 22, 0)
+        library.setSpacing(12)
+        right.addLayout(library, 1)
+        right.setSpacing(10)
+        activity_page = QWidget()
+        activity = QVBoxLayout(activity_page)
+        activity.setContentsMargins(20, 20, 20, 18)
+        activity.setSpacing(10)
+        preferences = QScrollArea()
+        preferences.setWidgetResizable(True)
+        preferences.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+        self._settings.setMaximumWidth(690)
+        preferences.setWidget(self._settings)
+        for page in (monitor_page, activity_page, preferences):
+            self._workspace_pages.addWidget(page)
+
+        install_pane_transition(self._workspace_pages)
+        navigation = QButtonGroup(sidebar)
+        names = ("监控中心", "运行日志", "偏好设置")
+        for index, name in enumerate(names):
+            if index == 2:
+                sources.addStretch()
+                for key in ("server", "esi", "ocr"):
+                    sources.addWidget(self._make_status_card(key))
+                divider = QFrame()
+                divider.setFixedHeight(1)
+                divider.setObjectName("sidebarDivider")
+                sources.addSpacing(8)
+                sources.addWidget(divider)
+                sources.addSpacing(8)
+            item = QPushButton(name)
+            item.setObjectName("sourceItem")
+            set_source_icon(item, ("monitor", "activity", "preferences")[index])
+            item.setCheckable(True)
+            navigation.addButton(item, index)
+            sources.addWidget(item)
+        navigation.idClicked.connect(self._workspace_pages.setCurrentIndex)
+        self._workspace_pages.currentChanged.connect(lambda index: page_title.setText(names[index]))
+        navigation.button(0).setChecked(True)
+        page_title.setText(names[0])
+
+        self._connection_label = QLabel(
+            "重连中" if self._intel_client is not None else "未配置"
+        )
+        self._connection_label.setObjectName("authStatus")
+        header_row.addWidget(self._connection_label)
+
+        self._monitor_btn = QPushButton("开始监控")
+        self._monitor_btn.setObjectName("primaryAction")
+        self._monitor_btn.setMinimumSize(88, 30)
+        self._monitor_btn.setToolTip("开始前请先选择在线 EVE 窗口并配置监控区域")
+        self._monitor_btn.setStyleSheet(monitor_button_style(active=False))
+        self._monitor_btn.setCheckable(True)
+        self._monitor_btn.clicked.connect(self._toggle_monitor)
+        header_row.addWidget(self._monitor_btn)
+
+        self._alert_btn = QPushButton("开启预警")
+        self._alert_btn.setObjectName("alertAction")
+        self._alert_btn.setMinimumSize(86, 30)
+        self._alert_btn.setToolTip("使用服务端预警；需要先配置服务端地址")
+        self._alert_btn.setStyleSheet(monitor_button_style(active=False))
+        self._alert_btn.setCheckable(True)
+        self._alert_btn.clicked.connect(self._toggle_alert)
+        header_row.addWidget(self._alert_btn)
+
+        target_panel = QFrame()
+        target_panel.setObjectName("targetBar")
+        target_layout = QVBoxLayout(target_panel)
+        target_layout.setContentsMargins(22, 12, 22, 12)
+        target_layout.setSpacing(6)
+
+        target_row = QHBoxLayout()
+        target_row.setSpacing(8)
+        target_label = QLabel("目标窗口")
+        target_label.setObjectName("fieldTitle")
+        target_row.addWidget(target_label)
+
+        self._window_combo = QComboBox()
+        self._window_combo.setMinimumHeight(29)
+        target_label.setBuddy(self._window_combo)
+        self._window_combo.setPlaceholderText("请选择 EVE 窗口")
+        self._window_combo.currentIndexChanged.connect(self._on_window_selected)
+        target_row.addWidget(self._window_combo, 1)
+
+        self._monitor_window_button = QToolButton()
+        self._monitor_window_button.setObjectName("monitorWindowButton")
+        self._monitor_window_button.setMinimumSize(130, 30)
+        self._monitor_window_button.setPopupMode(
+            QToolButton.ToolButtonPopupMode.InstantPopup
+        )
+        self._monitor_window_button.setToolTip(
+            "选择需要独立识别角色、星系和成员列表的 EVE 客户端"
+        )
+        self._monitor_window_menu = MultiSelectMenu(self._monitor_window_button)
+        self._monitor_window_menu.setToolTipsVisible(True)
+        self._monitor_window_button.setMenu(self._monitor_window_menu)
+        self._refresh_monitor_window_button()
+
+        refresh_btn = QToolButton()
+        refresh_btn.setObjectName("iconButton")
+        refresh_btn.setFixedSize(30, 30)
+        refresh_btn.setIcon(
+            self.style().standardIcon(QStyle.StandardPixmap.SP_BrowserReload)
+        )
+        refresh_btn.setToolTip("刷新窗口")
+        refresh_btn.setAccessibleName("刷新窗口")
+        refresh_btn.clicked.connect(self._detect_window)
+        self._window_label = QLabel("窗口：未检测")
+        self._window_label.setObjectName("targetMeta")
+        self._window_label.setWordWrap(True)
+        select_btn = QPushButton("选择区域")
+        select_btn.setObjectName("secondaryAction")
+        select_btn.clicked.connect(self._select_region)
+        target_row.addWidget(select_btn)
+        preview_btn = QPushButton("预览")
+        preview_btn.setObjectName("secondaryAction")
+        preview_btn.clicked.connect(self._preview_region)
+        target_row.addWidget(preview_btn)
+        target_layout.addLayout(target_row)
+        target_layout.addWidget(self._window_label)
+        right.addWidget(target_panel)
+
+        status_title = QLabel("采集状态")
+        status_title.setObjectName("sectionTitle")
+        activity.addWidget(status_title)
+        capture_strip = QHBoxLayout()
+        capture_strip.setSpacing(8)
+        for key in ("window", "region"):
+            capture_strip.addWidget(self._make_status_card(key), 1)
+        activity.addLayout(capture_strip)
+
+        inventory_header = QHBoxLayout()
+        inventory_header.setSpacing(6)
+        table_title = QLabel("窗口状态")
+        table_title.setObjectName("collectionTitle")
+        inventory_header.addWidget(table_title)
+        inventory_header.addStretch()
+        inventory_header.addWidget(self._monitor_window_button)
+        inventory_header.addWidget(refresh_btn)
+        library.addLayout(inventory_header)
+        self._window_status_table = QTableWidget(0, 6)
+        self._window_status_table.setObjectName("sourceTable")
+        self._window_status_table.setHorizontalHeaderLabels(
+            ["角色", "星系", "窗口", "区域", "状态", "最近动作"]
+        )
+        self._window_status_table.setAccessibleName("窗口状态")
+        self._window_status_table.setMinimumHeight(112)
+        self._window_status_table.verticalHeader().setVisible(False)
+        self._window_status_table.verticalHeader().setDefaultSectionSize(40)
+        self._window_status_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self._window_status_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self._window_status_table.setAlternatingRowColors(True)
+        self._window_status_table.setShowGrid(False)
+        table_header = self._window_status_table.horizontalHeader()
+        table_header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        table_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        table_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        table_header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        table_header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        table_header.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+        table_header.setSectionResizeMode(5, QHeaderView.ResizeMode.Stretch)
+        columns = QToolButton()
+        columns.setObjectName("inventoryColumns")
+        columns.setText("显示列")
+        columns.setAccessibleName("窗口状态显示列")
+        columns.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        column_menu = QMenu(columns)
+        for column, caption in ((2, "窗口"), (3, "区域")):
+            self._window_status_table.setColumnHidden(column, True)
+            action = column_menu.addAction(caption)
+            action.setCheckable(True)
+            action.toggled.connect(lambda show, col=column: self._window_status_table.setColumnHidden(col, not show))
+        columns.setMenu(column_menu)
+        inventory_header.addWidget(columns)
+        library.addWidget(self._window_status_table, 1)
+
+        log_header = QHBoxLayout()
+        log_header.setSpacing(6)
+        log_title = QLabel("运行日志")
+        log_title.setObjectName("sectionTitle")
+        log_header.addWidget(log_title)
+        log_header.addStretch()
+
+        clear_btn = QToolButton()
+        clear_btn.setObjectName("iconButton")
+        clear_btn.setFixedSize(30, 30)
+        clear_btn.setIcon(
+            self.style().standardIcon(QStyle.StandardPixmap.SP_DialogDiscardButton)
+        )
+        clear_btn.setToolTip("清空日志")
+        clear_btn.setAccessibleName("清空日志")
+        log_header.addWidget(clear_btn)
+        activity.addLayout(log_header)
+
+        self._log = QTextEdit()
+        clear_btn.clicked.connect(self._log.clear)
+        self._log.setReadOnly(True)
+        self._log.setObjectName("runtimeLog")
+        self._log.document().setMaximumBlockCount(1500)
+        activity.addWidget(self._log, 1)
+
+        self._status = QStatusBar()
+        self._status.setObjectName("appStatusBar")
+        self.setStatusBar(self._status)
+        self._status_label = QLabel("待机")
+        self._status.addWidget(self._status_label)
+        self._ocr_health_label = QLabel("OCR 未加载")
+        self._status.addPermanentWidget(self._ocr_health_label)
 
     def _preload_ocr_runtime(self) -> None:
         """Warm Python OCR imports off the UI thread while keeping models lazy."""
@@ -575,16 +641,21 @@ class MainWindow(QMainWindow):
         }
         frame = QFrame()
         frame.setObjectName(f"status-card-{key}")
-        frame.setMinimumHeight(58)
-        layout = QVBoxLayout(frame)
-        layout.setContentsMargins(11, 7, 10, 7)
-        layout.setSpacing(2)
+        layout = QHBoxLayout(frame)
+        layout.setContentsMargins(6, 3, 4, 3)
+        layout.setSpacing(5)
+        marker = QLabel()
+        marker.setObjectName("statusLight")
+        marker.setFixedSize(6, 6)
         title = QLabel(titles[key])
         title.setObjectName("statusCardTitle")
         value = QLabel("未就绪")
         value.setObjectName("statusCardValue")
         value.setWordWrap(True)
+        layout.addWidget(marker)
         layout.addWidget(title)
+        layout.addStretch()
+        value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         layout.addWidget(value)
         self._status_cards[key] = (frame, title, value)
         self._set_status_card(key, "未就绪", "idle")
@@ -1400,10 +1471,10 @@ class MainWindow(QMainWindow):
             return
         if self._running_workers():
             status_label.setText("监控中")
-            status_label.setStyleSheet("color: #37d6b0; font-weight: bold;")
+            set_label_tone(status_label, "ok")
         elif not windows:
             status_label.setText("等待 EVE 窗口重新出现")
-            status_label.setStyleSheet("color: #f0b35a; font-weight: bold;")
+            set_label_tone(status_label, "warn")
 
     def _schedule_monitor_reconnect(
         self,
@@ -2682,7 +2753,7 @@ class MainWindow(QMainWindow):
         self._monitor_btn.setText("停止监控")
         self._monitor_btn.setStyleSheet(monitor_button_style(active=True))
         self._status_label.setText("监控中")
-        self._status_label.setStyleSheet("color: #37d6b0; font-weight: bold;")
+        set_label_tone(self._status_label, "ok")
         self._log_message(f"已启动 {len(self._workers)} 个 EVE 窗口监控")
         self._heartbeat_last_action = f"monitor_started:{len(self._workers)}"
         self._heartbeat_last_error = ""
@@ -2911,7 +2982,7 @@ class MainWindow(QMainWindow):
         self._monitor_btn.setText("停止监控")
         self._monitor_btn.setStyleSheet(monitor_button_style(active=True))
         self._status_label.setText("监控中")
-        self._status_label.setStyleSheet("color: #37d6b0; font-weight: bold;")
+        set_label_tone(self._status_label, "ok")
         if added or restarted or removed_keys:
             self._log_message(
                 f"监控窗口已增量更新：新增 {added}，停止 {len(removed_keys)}，恢复 {restarted}"
@@ -3264,13 +3335,11 @@ class MainWindow(QMainWindow):
         self._monitor_btn.setStyleSheet(monitor_button_style(active=False))
         if _instance_attr(self, "_stopping_monitor_workers", set()):
             self._status_label.setText("正在停止")
-            self._status_label.setStyleSheet(
-                "color: #f0b35a; font-weight: bold;"
-            )
+            set_label_tone(self._status_label, "warn")
             self._log_message("正在停止监控线程...")
         else:
             self._status_label.setText("已停止")
-            self._status_label.setStyleSheet("color: #888;")
+            set_label_tone(self._status_label, "idle")
             self._log_message("监控已停止")
         self._refresh_status_cards()
 
@@ -3353,7 +3422,7 @@ class MainWindow(QMainWindow):
             self._monitor_btn.setText("停止监控")
             self._monitor_btn.setStyleSheet(monitor_button_style(active=True))
             self._status_label.setText("监控中")
-            self._status_label.setStyleSheet("color: #37d6b0; font-weight: bold;")
+            set_label_tone(self._status_label, "ok")
             self._refresh_status_cards()
             self._refresh_window_status_table()
             return
@@ -3655,16 +3724,14 @@ class MainWindow(QMainWindow):
         """Expose reliable-upload state without overloading monitor status."""
         connection_label = _instance_attr(self, "_connection_label")
         if connection_label is not None:
-            colors = {
-                "online": "#37d6b0",
-                "reconnecting": "#f6c760",
-                "offline_cached": "#f6c760",
-                "authentication_failed": "#ff6b73",
+            tones = {
+                "online": "ok",
+                "reconnecting": "warn",
+                "offline_cached": "warn",
+                "authentication_failed": "danger",
             }
             connection_label.setText(label)
-            connection_label.setStyleSheet(
-                f"color: {colors.get(state, '#a8b1c7')}; font-weight: 600;"
-            )
+            set_label_tone(connection_label, tones.get(state, "idle"))
         previous_state = str(_instance_attr(self, "_last_upload_state", ""))
         self._last_upload_state = state
         if state != previous_state:

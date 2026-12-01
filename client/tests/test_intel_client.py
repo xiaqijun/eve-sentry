@@ -1563,6 +1563,8 @@ def test_local_star_map_does_not_claim_stopped_local_monitor_is_online():
 
 
 def test_local_star_map_visually_distinguishes_online_and_warning_nodes(monkeypatch):
+    from PyQt6.QtCore import QPoint
+
     monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
     from PyQt6.QtWidgets import QApplication
 
@@ -1623,18 +1625,22 @@ def test_local_star_map_visually_distinguishes_online_and_warning_nodes(monkeypa
         app.processEvents()
 
         image = widget.grab().toImage()
-        online_center = image.pixelColor(24, 80)
-        focused_monitor_ring = image.pixelColor(155, 80)
-        focused_marker = image.pixelColor(148, 80)
-        warning_center = image.pixelColor(272, 80)
-        warning_body = image.pixelColor(278, 80)
-        both_center = image.pixelColor(396, 80)
-        both_body = image.pixelColor(402, 80)
+        centers = {
+            tooltip.splitlines()[0].removeprefix("星系："): rect.center() + QPoint(1, 1)
+            for rect, tooltip in widget._node_tooltips
+        }
+        online_center = image.pixelColor(centers["Online"])
+        focused_monitor_ring = image.pixelColor(centers["Focused"] + QPoint(7, 0))
+        focused_marker = image.pixelColor(centers["Focused"])
+        warning_center = image.pixelColor(centers["Warning"])
+        warning_body = image.pixelColor(centers["Warning"] + QPoint(6, 0))
+        both_center = image.pixelColor(centers["Both"])
+        both_body = image.pixelColor(centers["Both"] + QPoint(6, 0))
 
         assert online_center.green() > online_center.red() * 1.5
         assert focused_monitor_ring.green() > focused_monitor_ring.red() * 1.5
-        assert focused_marker.red() > focused_marker.green() * 1.2
-        assert focused_marker.red() > focused_marker.blue() * 1.2
+        assert focused_marker.blue() > focused_marker.green() * 1.2
+        assert focused_marker.blue() > focused_marker.red() * 1.2
         assert warning_center.red() > warning_center.green() * 1.5
         assert warning_body.red() > warning_body.green()
         assert both_center.red() > both_center.green() * 1.5

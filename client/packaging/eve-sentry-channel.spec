@@ -9,6 +9,7 @@ ROOT = Path(SPECPATH).parent
 hiddenimports = ["win32timezone", "PyQt6.sip"]
 datas = [
     (str(ROOT / "resources" / "spin-up.svg"), "resources"),
+    (str(ROOT / "resources" / "workspace"), "resources/workspace"),
     (str(ROOT / "resources" / "spin-down.svg"), "resources"),
 ]
 excludes = [
