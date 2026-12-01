@@ -30,7 +30,8 @@
   container: overview / inline-size;
   --overview-inset: clamp(16px, 1.7vw, 24px);
   --overview-actions-width: 70px;
-  --overview-list-height: clamp(212px, 34dvh, 340px);
+  --overview-panel-height: clamp(224px, calc(50svh - 104px), 480px);
+  --overview-coverage-body-height: clamp(152px, calc(50svh - 199px), 386px);
   --overview-action-fill: color-mix(in srgb, var(--primary) 8%, var(--pane-surface));
   --overview-action-hover: color-mix(in srgb, var(--primary) 15%, var(--pane-surface));
 }
@@ -142,13 +143,20 @@
 .overview-columns {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  align-items: start;
   gap: 16px;
+}
+.overview-columns > section {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  block-size: var(--overview-panel-height);
+  overflow: hidden;
 }
 .overview-systems:only-child { grid-column: 1 / -1; }
 :is(.overview-system-scroll, .overview-timeline, .overview-coverage-list) {
+  min-block-size: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--muted) var(--pane-well);
 }
@@ -169,7 +177,6 @@
   outline: 2px solid var(--primary);
   outline-offset: -2px;
 }
-.overview-system-scroll, .overview-timeline { max-block-size: var(--overview-list-height); }
 .overview-system-columns {
   position: sticky;
   inset-block-start: 0;
@@ -204,7 +211,11 @@
   font-weight: 650;
 }
 .overview-columns h2 svg { flex: none; color: var(--text-secondary); }
-.overview-columns .ui-empty, .overview-initial { padding: 20px var(--overview-inset); }
+.overview-columns .ui-empty, .overview-initial {
+  min-block-size: 0;
+  overflow-y: auto;
+  padding: 20px var(--overview-inset);
+}
 .overview-columns .ui-empty { display: flex; align-items: center; gap: 10px; }
 .overview-columns .ui-empty svg { flex: none; width: 20px; height: 20px; }
 .overview-list, .overview-timeline { list-style: none; margin: 0; padding: 0 var(--overview-inset); }
@@ -340,7 +351,10 @@ body[data-theme] .ui-drawer:has(.overview-roster-list) {
 .overview-coverage .coverage-fold > summary { padding-inline: var(--overview-inset); }
 .overview-coverage .coverage-fold[open] > summary { border-radius: 14px 14px 0 0; }
 .overview-coverage .coverage-warning { color: var(--warning-text); }
-.overview-coverage-list { max-block-size: clamp(300px, 48dvh, 520px); border-radius: 0 0 14px 14px; }
+.overview-coverage-list, .overview-coverage .coverage-fold > .ui-empty {
+  block-size: var(--overview-coverage-body-height);
+}
+.overview-coverage-list { border-radius: 0 0 14px 14px; }
 .overview-coverage-list .ui-table-container { overflow: visible; }
 .overview-coverage-list table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
 .overview-coverage-list .ui-table-th:nth-child(3) { width: 34%; }
@@ -385,33 +399,6 @@ body[data-theme] .overview-coverage-list .ui-table .ui-table-tr:hover .ui-table-
   .overview-coverage-list .ui-table-td .console-data-link { padding-inline: 0; }
   .overview-coverage-list .ui-tag { padding-inline: 5px; white-space: nowrap; }
 }
-@supports selector(details::details-content) {
-  @media (min-width: 1040px) and (min-height: 650px) {
-    .sentry-main:has(.dashboard-page) { block-size: calc(100dvh - 24px); }
-    .sentry-main:has(.dashboard-page) > .sentry-topbar { flex: none; }
-    .sentry-main:has(.dashboard-page) > .management-content { flex: 1; min-block-size: 0; }
-    .management-content > .dashboard-page {
-      display: flex;
-      flex-direction: column;
-      block-size: 100%;
-    }
-    .dashboard-page :is(.overview-board, .overview-coverage, .overview-columns > section) {
-      display: flex;
-      flex-direction: column;
-      min-block-size: 0;
-    }
-    .dashboard-page .overview-coverage { flex-shrink: .75; }
-    .dashboard-page .overview-columns { min-block-size: 0; grid-template-rows: minmax(0, 1fr); }
-    .dashboard-page :is(.overview-summary, .overview-data-warning, .overview-columns h2, .coverage-fold > summary) { flex: none; }
-    .overview-coverage .coverage-fold[open],
-    .overview-coverage .coverage-fold::details-content {
-      display: flex;
-      flex-direction: column;
-      min-block-size: 0;
-    }
-    .overview-coverage .coverage-fold::details-content { flex: 1 1 auto; }
-  }
-}
 @container overview (min-width: 701px) {
   .overview-board { gap: 0; }
   .overview-summary { border-radius: 15px 15px 0 0; box-shadow: none; }
@@ -432,6 +419,8 @@ body[data-theme] .overview-coverage-list .ui-table .ui-table-tr:hover .ui-table-
   }
 }
 @container overview (max-width: 700px) {
+  .overview-board { --overview-panel-height: clamp(192px, 30svh, 252px); }
+  .overview-coverage { --overview-coverage-body-height: clamp(156px, 28svh, 244px); }
   .overview-columns { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }
 @container overview (max-width: 500px) {
@@ -439,6 +428,12 @@ body[data-theme] .overview-coverage-list .ui-table .ui-table-tr:hover .ui-table-
   .overview-context { gap: 4px 10px; }
   .overview-coverage-link { padding-inline: 6px; }
   .overview-system-columns, .overview-system { column-gap: 6px; }
+  .overview-coverage .coverage-fold > summary {
+    grid-template-columns: max-content minmax(0, 1fr) 8px;
+    column-gap: 8px;
+    padding-inline: 12px;
+  }
+  .overview-coverage .coverage-fold > summary > :nth-child(2) { text-align: end; }
 }
 @container overview (max-width: 350px) {
   .overview-metrics { gap: 8px 12px; }
@@ -446,7 +441,6 @@ body[data-theme] .overview-coverage-list .ui-table .ui-table-tr:hover .ui-table-
   .overview-metric-icon { width: 32px; height: 32px; border-radius: 8px; }
 }
 @media (any-pointer: coarse) {
-  .dashboard-page { --overview-list-height: clamp(280px, 35dvh, 340px); }
   .overview-coverage-link, .overview-system .overview-system-map, .overview-event-roster { min-height: 44px; }
   body[data-theme] .overview-timeline .console-data-link { min-height: 44px; }
   .overview-timeline li { row-gap: 0; padding-block: 2px; }
