@@ -19,8 +19,8 @@ from typing import Any, Callable
 from uuid import uuid4
 from app.monitoring_scope import allows_remote
 
-from PyQt6.QtCore import QEvent, QPoint, QRect, QTimer, Qt, QThread, QUrl, pyqtSignal
-from PyQt6.QtGui import QAction, QBrush, QColor, QPainter, QPainterPath, QPen
+from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, QSettings, QSize, QTimer, Qt, QThread, QUrl, pyqtSignal
+from PyQt6.QtGui import QAction, QActionGroup, QBrush, QColor, QPainter, QPainterPath, QPen
 from PyQt6.QtMultimedia import QSoundEffect
 from PyQt6.QtWidgets import (
     QApplication,
@@ -31,6 +31,7 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QSpinBox,
     QStyle,
+    QStyleOptionSpinBox,
     QSystemTrayIcon,
     QToolTip,
     QVBoxLayout,
@@ -48,6 +49,7 @@ from app.channels.local_system import find_latest_local_system
 from app.channels.log_watcher import DEFAULT_CHATLOG_DIR
 from app.engine.capturer import Capturer
 from app.intel_client import MAX_MAP_NEIGHBORHOOD_HOPS, IntelApiClient, IntelApiError
+from app.ui.overlay_theme import OVERLAY_PALETTES, OVERLAY_STYLESHEET
 
 logger = logging.getLogger(__name__)
 
@@ -842,6 +844,8 @@ class MultiSelectMenu(QMenu):
 class LocalStarMapWidget(QWidget):
     """Small, dependency-free renderer for the selected map neighborhood."""
 
+    _theme_colors = OVERLAY_PALETTES["light"]
+
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._payload: dict[str, Any] = {}
@@ -868,6 +872,10 @@ class LocalStarMapWidget(QWidget):
 
     def set_message(self, message: str) -> None:
         self._message = str(message or "")
+        self.update()
+
+    def set_theme_colors(self, colors: dict[str, str]) -> None:
+        self._theme_colors = colors
         self.update()
 
     @staticmethod
@@ -958,7 +966,12 @@ class LocalStarMapWidget(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
-        painter.fillRect(self.rect(), QColor(5, 14, 22, 165))
+        colors = self._theme_colors
+        background = QColor(colors["canvas"])
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(background)
+        painter.drawRoundedRect(self.rect(), 10, 10)
+        painter.fillRect(0, 0, self.width(), min(10, self.height()), background)
         self._node_tooltips = []
         systems = [
             item
@@ -971,7 +984,7 @@ class LocalStarMapWidget(QWidget):
             if isinstance(item, dict)
         ]
         if not systems:
-            painter.setPen(QColor("#93a4b4"))
+            painter.setPen(QColor(colors["secondary"]))
             painter.drawText(
                 self.rect(),
                 Qt.AlignmentFlag.AlignCenter,
@@ -1013,7 +1026,7 @@ class LocalStarMapWidget(QWidget):
                 offset_y + (max_y - y) * scale,
             )
 
-        painter.setPen(QPen(QColor(66, 103, 125, 170), 1))
+        painter.setPen(QPen(QColor(colors["map_link"]), 1))
         for link in links:
             source = str(link.get("from") or "").strip()
             target = str(link.get("to") or "").strip()
@@ -1075,8 +1088,8 @@ class LocalStarMapWidget(QWidget):
             radius = 12 if hostile else 10 if focused else 9 if (monitoring or degraded or offline) else 4
             if hostile:
                 outer_radius = 11
-                painter.setPen(QPen(QColor(255, 107, 115, 225), 2))
-                painter.setBrush(QBrush(QColor(104, 19, 28, 210)))
+                painter.setPen(QPen(QColor(colors["enemy_ring"]), 2))
+                painter.setBrush(QColor(colors["enemy_fill"]))
                 painter.drawEllipse(
                     int(x - outer_radius),
                     int(y - outer_radius),
@@ -1085,7 +1098,7 @@ class LocalStarMapWidget(QWidget):
                 )
             if monitoring and not hostile:
                 inner_radius = 8
-                painter.setPen(QPen(QColor(111, 240, 213, 235), 2))
+                painter.setPen(QPen(QColor(colors["map_online"]), 2))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawEllipse(
                     int(x - inner_radius),
@@ -1094,46 +1107,46 @@ class LocalStarMapWidget(QWidget):
                     inner_radius * 2,
                 )
             elif degraded and not hostile:
-                painter.setPen(QPen(QColor("#f6c760"), 2))
+                painter.setPen(QPen(QColor(colors["map_warning"]), 2))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawEllipse(int(x - 8), int(y - 8), 16, 16)
             elif offline and not hostile:
-                painter.setPen(QPen(QColor("#8b95a5"), 2))
+                painter.setPen(QPen(QColor(colors["map_offline"]), 2))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawEllipse(int(x - 8), int(y - 8), 16, 16)
 
             if local_focused:
-                star_color = QColor("#ff5965") if hostile else QColor("#ffd166")
-                painter.setPen(QPen(star_color.lighter(125), 1))
+                star_color = QColor(colors["enemy_core"] if hostile else colors["map_local"])
+                painter.setPen(QPen(star_color.darker(120), 1))
                 painter.setBrush(QBrush(star_color))
                 painter.drawPath(self._star_path(x, y))
             elif hostile:
                 painter.save()
                 painter.translate(x, y)
                 painter.rotate(45)
-                painter.setPen(QPen(QColor("#ff9aa0"), 1))
-                painter.setBrush(QBrush(QColor("#ff5965")))
+                painter.setPen(QPen(QColor(colors["enemy_ring"]), 1))
+                painter.setBrush(QBrush(QColor(colors["enemy_core"])))
                 painter.drawRect(-5, -5, 10, 10)
                 painter.restore()
             elif monitoring:
                 painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QBrush(QColor("#45d4bd")))
+                painter.setBrush(QBrush(QColor(colors["map_online"])))
                 painter.drawEllipse(int(x - 4), int(y - 4), 8, 8)
             elif degraded:
                 painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QBrush(QColor("#f6c760")))
+                painter.setBrush(QBrush(QColor(colors["map_warning"])))
                 painter.drawEllipse(int(x - 4), int(y - 4), 8, 8)
             elif offline:
                 painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QBrush(QColor("#8b95a5")))
+                painter.setBrush(QBrush(QColor(colors["map_offline"])))
                 painter.drawEllipse(int(x - 4), int(y - 4), 8, 8)
             else:
-                color = QColor("#6d8394")
+                color = QColor(colors["map_node"])
                 painter.setPen(QPen(color, 1))
                 painter.setBrush(QBrush(color))
-                painter.drawEllipse(int(x - 4), int(y - 4), 8, 8)
+                painter.drawEllipse(int(x - 3), int(y - 3), 6, 6)
             if key in unknown_systems:
-                painter.setPen(QColor("#f6c760"))
+                painter.setPen(QColor(colors["map_warning"]))
                 painter.drawText(int(x + 13), int(y + 4), "上次")
             if hostile:
                 labels.append((True, x, y, f"{name} · 敌 {hostile_counts[key]}"))
@@ -1160,22 +1173,28 @@ class LocalStarMapWidget(QWidget):
 
         # Keep the former list's essential details visible on the map.
         font = painter.font()
-        font.setPixelSize(11)
+        font.setPixelSize(12)
         painter.setFont(font)
         metrics = painter.fontMetrics()
         occupied = [rect for rect, _ in self._node_tooltips]
         for hostile, x, y, label in sorted(labels, key=lambda item: not item[0]):
-            width = metrics.horizontalAdvance(label) + 8
+            width = metrics.horizontalAdvance(label) + 10
             height = metrics.height() + 4
-            for left in (int(x) + 13, int(x) - width - 13):
-                rect = QRect(left, int(y) - height // 2, width, height)
+            placements = (
+                (int(x) + 14, int(y) - height // 2),
+                (int(x) - width - 14, int(y) - height // 2),
+                (int(x) - width // 2, int(y) + 14),
+                (int(x) - width // 2, int(y) - height - 14),
+            )
+            for left, top in placements:
+                rect = QRect(left, top, width, height)
                 if not self.rect().contains(rect) or any(rect.intersects(item) for item in occupied):
                     continue
                 occupied.append(rect)
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QColor(12, 26, 37, 240))
-                painter.drawRoundedRect(rect, 3, 3)
-                painter.setPen(QColor("#ffb3b8" if hostile else "#ffe3a0"))
+                painter.setPen(QPen(QColor(colors["enemy_border"] if hostile else colors["divider"]), 1))
+                painter.setBrush(QColor(colors["enemy_label"] if hostile else colors["surface"]))
+                painter.drawRoundedRect(rect, 5, 5)
+                painter.setPen(QColor(colors["enemy_text"] if hostile else colors["text"]))
                 painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, label)
                 break
 
@@ -1273,6 +1292,57 @@ def _forget_sound(sound: QSoundEffect) -> None:
         pass
 
 
+class _OverlayRangeSpinBox(QSpinBox):
+    """Draw the range arrows in the overlay's neutral toolbar palette."""
+
+    _theme_colors = OVERLAY_PALETTES["light"]
+
+    def set_theme_colors(self, colors: dict[str, str]) -> None:
+        self._theme_colors = colors
+        self.update()
+
+    def sizeHint(self) -> QSize:
+        size = super().sizeHint()
+        longest_value = f"{self.textFromValue(self.maximum())}{self.suffix()}"
+        size.setWidth(self.fontMetrics().horizontalAdvance(longest_value) + 24)
+        return size
+
+    def minimumSizeHint(self) -> QSize:
+        return self.sizeHint()
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        option = QStyleOptionSpinBox()
+        self.initStyleOption(option)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        for control, direction, enabled_flag in (
+            (QStyle.SubControl.SC_SpinBoxUp, -1, self.StepEnabledFlag.StepUpEnabled),
+            (QStyle.SubControl.SC_SpinBoxDown, 1, self.StepEnabledFlag.StepDownEnabled),
+        ):
+            rect = self.style().subControlRect(QStyle.ComplexControl.CC_SpinBox, option, control, self)
+            x, y = rect.center().x(), rect.center().y()
+            color = self._theme_colors["secondary" if option.stepEnabled & enabled_flag else "muted"]
+            pen = QPen(QColor(color))
+            pen.setWidthF(1.2)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            painter.setPen(pen)
+            tip = QPointF(x, y + direction * 1.5)
+            painter.drawLine(QPointF(x - 2.5, y - direction), tip)
+            painter.drawLine(tip, QPointF(x + 2.5, y - direction))
+
+
+class _OverlayToolbarTitle(QLabel):
+    """Give toolbar controls priority over the caption in a narrow window."""
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(0, super().minimumSizeHint().height())
+
+    def paintEvent(self, event) -> None:
+        if self.width() >= self.sizeHint().width():
+            super().paintEvent(event)
+
+
 class AlertOverlay(QWidget):
     """Always-on-top compact alert overlay."""
 
@@ -1324,14 +1394,19 @@ class AlertOverlay(QWidget):
         root.addWidget(frame)
 
         layout = QVBoxLayout(frame)
-        layout.setContentsMargins(8, 5, 8, 6)
-        layout.setSpacing(4)
+        layout.setContentsMargins(1, 3, 1, 1)
+        layout.setSpacing(0)
 
-        header = QHBoxLayout()
+        toolbar = QWidget(frame)
+        toolbar.setMouseTracking(True)
+        toolbar.installEventFilter(self)
+        header = QHBoxLayout(toolbar)
+        header.setContentsMargins(6, 0, 6, 2)
         header.setSpacing(5)
 
         account_button = QPushButton("账号 0/0")
         account_button.setObjectName("mapAccountButton")
+        account_button.setAccessibleName("预警账号选择")
         account_button.setMinimumHeight(25)
         account_button.setEnabled(False)
         account_menu = MultiSelectMenu(account_button)
@@ -1344,19 +1419,31 @@ class AlertOverlay(QWidget):
         for label in (range_label, self._status):
             label.setMouseTracking(True)
             label.installEventFilter(self)
-        hops_spinbox = QSpinBox()
+        hops_spinbox = _OverlayRangeSpinBox()
         hops_spinbox.setObjectName("mapHopsSpinBox")
         hops_spinbox.setRange(0, MAX_MAP_NEIGHBORHOOD_HOPS)
         hops_spinbox.setValue(DEFAULT_ALERT_RANGE_HOPS)
         hops_spinbox.setSuffix(" 跳")
-        hops_spinbox.setMinimumHeight(25)
+        hops_spinbox.setMinimumHeight(23)
         hops_spinbox.setAccessibleName("预警范围")
         hops_spinbox.setToolTip("只提醒所选角色指定跳数内的星系，0 跳仅提醒角色所在星系")
         hops_spinbox.valueChanged.connect(lambda _value: self._emit_map_options())
         range_label.setBuddy(hops_spinbox)
-        header.addWidget(range_label)
-        header.addWidget(hops_spinbox)
-        header.addStretch(1)
+        range_control = QFrame(toolbar)
+        range_control.setObjectName("mapRangeControl")
+        range_controls = QHBoxLayout(range_control)
+        range_controls.setContentsMargins(6, 0, 2, 0)
+        range_controls.setSpacing(4)
+        range_controls.addWidget(range_label)
+        range_controls.addWidget(hops_spinbox)
+        header.addWidget(range_control)
+
+        title = _OverlayToolbarTitle("预警星图", toolbar)
+        title.setObjectName("overlayWindowTitle")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        title.setMouseTracking(True)
+        title.installEventFilter(self)
+        header.addWidget(title, 1)
 
         sound_stop_button = QPushButton("停止本轮")
         sound_stop_button.setObjectName("alertSoundStopButton")
@@ -1366,88 +1453,70 @@ class AlertOverlay(QWidget):
         sound_stop_button.hide()
         header.addWidget(sound_stop_button)
         self._status.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        header.addWidget(self._status)
-        layout.addLayout(header)
+        status_group = QWidget(toolbar)
+        status = QHBoxLayout(status_group)
+        status.setContentsMargins(0, 0, 0, 0)
+        status.setSpacing(4)
+        status_dot = QFrame(status_group)
+        status_dot.setObjectName("overlayStatusDot")
+        status_dot.setFixedSize(6, 6)
+        status.addWidget(status_dot)
+        status.addWidget(self._status)
+        header.addWidget(status_group)
+        layout.addWidget(toolbar)
+
+        divider = QFrame(frame)
+        divider.setObjectName("overlayDivider")
+        divider.setFixedHeight(1)
+        layout.addWidget(divider)
 
         map_widget = LocalStarMapWidget()
+        map_widget.setAccessibleName("局部预警星图")
+        map_widget.setMinimumHeight(0)
         layout.addWidget(map_widget, 1)
         self._map_widget = map_widget
         self._account_button = account_button
         self._account_menu = account_menu
         self._sound_stop_button = sound_stop_button
         self._hops_spinbox = hops_spinbox
+        self._status_dot = status_dot
         self.resize(340, 230)
 
-        self.setStyleSheet(
-            """
-            QFrame#overlayFrame {
-                background: rgba(4, 12, 18, 155);
-                border: 1px solid rgba(91, 190, 211, 165);
-                border-radius: 8px;
-            }
-            QLabel#statusLabel {
-                color: #9fb7c3;
-                font-size: 11px;
-                font-weight: 600;
-                padding-left: 4px;
-            }
-            QPushButton {
-                color: #b9d1dd;
-                background: rgba(17, 36, 48, 210);
-                border: 1px solid rgba(92, 213, 238, 100);
-                border-radius: 3px;
-                padding: 1px 5px;
-            }
-            QPushButton:hover {
-                background: rgba(28, 61, 76, 230);
-            }
-            QPushButton#alertSoundStopButton {
-                color: #ffe9e5;
-                background: rgba(104, 39, 39, 220);
-                border: 1px solid rgba(239, 116, 109, 150);
-                padding: 1px 8px;
-            }
-            QPushButton#alertSoundStopButton:hover {
-                background: rgba(139, 49, 48, 235);
-            }
-            QLabel#mapToolbarLabel {
-                color: #91a9b6;
-                font-size: 11px;
-                font-weight: 600;
-            }
-            QPushButton#mapAccountButton {
-                color: #d8edf3;
-                background: rgba(18, 43, 55, 185);
-                border: 1px solid rgba(92, 181, 202, 110);
-                border-radius: 3px;
-                padding: 1px 7px;
-                text-align: left;
-                font-weight: 600;
-            }
-            QPushButton#mapAccountButton:hover {
-                background: rgba(29, 66, 81, 235);
-            }
-            QSpinBox#mapHopsSpinBox {
-                color: #f1fbfd;
-                background: rgba(17, 40, 51, 185);
-                border: 1px solid rgba(91, 181, 202, 120);
-                border-radius: 3px;
-                padding: 0 3px;
-            }
-            QMenu#mapAccountMenu {
-                color: #dce8ef;
-                background: rgba(6, 19, 28, 220);
-                border: 1px solid rgba(92, 213, 238, 80);
-                border-radius: 3px;
-            }
-            QMenu#mapAccountMenu::item {
-                padding: 5px 20px 5px 8px;
-            }
-            QMenu#mapAccountMenu::item:selected {
-                background: rgba(28, 61, 76, 230);
-            }
-            """
-        )
+        self.appearance_menu = QMenu("外观", self)
+        self.appearance_menu.setObjectName("overlayAppearanceMenu")
+        choices = QActionGroup(self.appearance_menu)
+        choices.setExclusive(True)
+        self._appearance_actions: dict[str, QAction] = {}
+        for name, label in (("light", "浅色"), ("dark", "深色")):
+            action = self.appearance_menu.addAction(label)
+            action.setCheckable(True)
+            choices.addAction(action)
+            action.triggered.connect(lambda _checked, appearance=name: self._select_appearance(appearance))
+            self._appearance_actions[name] = action
+
+        for widget in (toolbar, map_widget):
+            widget.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            widget.customContextMenuRequested.connect(
+                lambda point, source=widget: self.appearance_menu.popup(source.mapToGlobal(point))
+            )
+
+        self._status_tone = "idle"
+        self._appearance_settings = QSettings("EveSentry", "EVE Sentry Alert")
+        self._apply_appearance(self._appearance_settings.value("appearance", "light", type=str))
+
+    def _apply_appearance(self, name: str) -> None:
+        self._appearance = name if name in OVERLAY_PALETTES else "light"
+        colors = OVERLAY_PALETTES[self._appearance]
+        self._theme_colors = colors
+        self.setStyleSheet(OVERLAY_STYLESHEET % colors)
+        self._map_widget.set_theme_colors(colors)
+        self._hops_spinbox.set_theme_colors(colors)
+        self._appearance_actions[self._appearance].setChecked(True)
+        self.set_status(self._status.text(), self._status_tone)
+
+    def _select_appearance(self, name: str) -> None:
+        self._apply_appearance(name)
+        self._appearance_settings.setValue("appearance", self._appearance)
 
     def _emit_map_options(self) -> None:
         selected = self._selected_map_account_keys()
@@ -1580,14 +1649,10 @@ class AlertOverlay(QWidget):
             self._map_widget.set_message(message)
 
     def set_status(self, text: str, tone: str = "idle") -> None:
-        color = {
-            "ok": "#6ee7b7",
-            "warn": "#f5c96b",
-            "danger": "#ff8b7f",
-            "idle": "#9fb7c3",
-        }.get(tone, "#9fb7c3")
+        self._status_tone = tone
+        color = self._theme_colors.get(f"status_{tone}", self._theme_colors["status_idle"])
         self._status.setText(text)
-        self._status.setStyleSheet(f"color: {color};")
+        self._status_dot.setStyleSheet(f"background: {color};")
 
     def set_sound_stop_available(self, available: bool) -> None:
         """Show or hide the one-click stop control for continuous alerts."""
@@ -2722,6 +2787,7 @@ class AlertTrayController:
         reconnect_action.triggered.connect(self._restart_worker)
         menu.addAction(reconnect_action)
 
+        menu.addMenu(self.overlay.appearance_menu)
         menu.addSeparator()
 
         quit_action = QAction("Quit")

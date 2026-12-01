@@ -1363,12 +1363,25 @@ def test_alert_overlay_uses_one_toolbar_above_the_map(monkeypatch):
         assert (spin.minimum(), spin.value(), spin.maximum()) == (0, 5, 10)
         assert not overlay.findChildren(QScrollArea)
         assert not overlay.findChildren(QPushButton, "overlayViewButton")
+        assert not overlay.findChildren(QPushButton, "overlayClose")
+        assert not overlay.findChildren(QPushButton, "overlayMinimize")
+        assert not overlay.findChildren(QPushButton, "overlayZoom")
         assert overlay._map_widget.isVisible()
+        title = overlay.findChild(QLabel, "overlayWindowTitle")
+        assert title.text() == "预警星图"
+        map_top = overlay._map_widget.mapTo(overlay, QPoint()).y()
+        assert map_top < 38
+        centers = []
         for widget in (account, range_label, spin, stop, status):
             assert widget.isVisible()
-            assert widget.geometry().bottom() < overlay._map_widget.geometry().top()
-            assert overlay._map_widget.geometry().top() < 40
-        assert status.geometry().right() < overlay.width()
+            centers.append(widget.mapTo(overlay, widget.rect().center()).y())
+            bottom_right = widget.mapTo(overlay, widget.rect().bottomRight())
+            assert bottom_right.y() < map_top
+            assert bottom_right.x() < overlay.width()
+        assert max(centers) - min(centers) <= 2
+        overlay.resize(460, 250)
+        app.processEvents()
+        assert title.width() >= title.sizeHint().width()
 
         overlay._account_menu.popup(QPoint(100, 100))
         app.processEvents()
@@ -1394,6 +1407,53 @@ def test_alert_overlay_uses_one_toolbar_above_the_map(monkeypatch):
         assert overlay.size() == size
     finally:
         overlay.close()
+
+
+def test_alert_overlay_appearance_updates_map_and_is_saved(monkeypatch, tmp_path):
+    from PyQt6.QtCore import QPoint, QSettings
+    from PyQt6.QtGui import QColor
+    from PyQt6.QtWidgets import QApplication
+
+    from app.ui.overlay_theme import OVERLAY_PALETTES
+
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    settings_path = str(tmp_path / "alert.ini")
+    monkeypatch.setattr(
+        "app.alert_client.QSettings",
+        lambda *_: QSettings(settings_path, QSettings.Format.IniFormat),
+    )
+    app = QApplication.instance() or QApplication([])
+    overlay = AlertOverlay()
+    try:
+        overlay.show()
+        app.processEvents()
+        light, dark = overlay.appearance_menu.actions()
+        assert light.isChecked()
+        overlay.set_status("连接异常", "warn")
+        overlay._map_widget.customContextMenuRequested.emit(QPoint(16, 16))
+        assert overlay.appearance_menu.isVisible()
+        overlay.appearance_menu.hide()
+        dark.trigger()
+        app.processEvents()
+
+        palette = OVERLAY_PALETTES["dark"]
+        assert dark.isChecked() and not light.isChecked()
+        assert overlay._status.text() == "连接异常"
+        assert palette["status_warn"] in overlay._status_dot.styleSheet()
+        image = overlay._map_widget.grab().toImage()
+        assert image.pixelColor(12, 12) == QColor(palette["canvas"])
+    finally:
+        overlay.close()
+
+    reopened = AlertOverlay()
+    try:
+        light, dark = reopened.appearance_menu.actions()
+        assert dark.isChecked()
+        light.trigger()
+        assert light.isChecked() and not dark.isChecked()
+        assert QSettings(settings_path, QSettings.Format.IniFormat).value("appearance") == "light"
+    finally:
+        reopened.close()
 
 
 def test_alert_overlay_defaults_all_and_remembers_map_account_selection(monkeypatch):
@@ -1687,6 +1747,28 @@ def test_alert_overlay_resizes_from_visible_side_border(monkeypatch, side, width
         else:
             assert updated.left() == initial.left()
         assert saved_geometries == [overlay.geometry_state()]
+    finally:
+        overlay.close()
+
+
+def test_alert_overlay_map_fits_at_minimum_size(monkeypatch):
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PyQt6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    overlay = AlertOverlay()
+    try:
+        overlay.resize(overlay.minimumSize())
+        overlay.set_sound_stop_available(True)
+        overlay.show()
+        app.processEvents()
+
+        assert overlay.size() == overlay.minimumSize()
+        assert overlay._sound_stop_button.isVisible()
+        star_map = overlay._map_widget
+        assert star_map.height() > 0
+        bottom_right = star_map.mapTo(overlay, star_map.rect().bottomRight())
+        assert overlay.rect().contains(bottom_right)
     finally:
         overlay.close()
 
