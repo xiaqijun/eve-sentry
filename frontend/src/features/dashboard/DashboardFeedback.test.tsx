@@ -47,7 +47,8 @@ describe("dashboard data feedback", () => {
     expect(container.querySelector('[aria-busy="true"]')).toBeInTheDocument();
     expect(container).toHaveTextContent("正在获取监控与敌情数据");
     expect(container).not.toHaveTextContent("当前监控范围内没有敌对");
-    expect(container.querySelector(".threat-total strong")).toHaveTextContent("—");
+    expect(container.querySelector(".overview-metric:first-child dd")).toHaveTextContent("—");
+    expect(container.querySelector(".overview-metric:last-child dd")).toHaveTextContent("—");
     expect(container.querySelector(".coverage-fold")).not.toBeInTheDocument();
   });
 
@@ -65,16 +66,25 @@ describe("dashboard data feedback", () => {
     expect(container).toHaveTextContent("暂无在线监控，暂不能判断星系是否安全");
     expect(container).toHaveTextContent("请先在客户端开启监控");
     expect(container).toHaveTextContent("最近成功获取");
+    expect(container.querySelector('a[href="#coverage"]')).toHaveTextContent("暂无在线监控");
+    expect(container.querySelector(".overview-metric:first-child dd")).toHaveTextContent("—");
     expect(container).not.toHaveTextContent("当前监控范围内没有敌对");
   });
 
   it("labels cached data after refresh failure without discarding the last snapshot", async () => {
-    queryClient.setQueryData(["bootstrap"], emptyBootstrap);
+    const updatedAt = Date.now() - 60_000;
+    queryClient.setQueryData(["bootstrap"], {
+      ...emptyBootstrap,
+      map: {
+        ...emptyBootstrap.map,
+        systems: [{ name: "S-KSWL", system_id: 30003615, x: 100, y: 120, hostile_count: 2 }],
+      },
+    }, { updatedAt });
     fetchBootstrap.mockRejectedValue(new Error("offline"));
     await renderPage();
-    expect(container).toHaveTextContent("以下为上次成功获取的数据，不代表最新态势");
-    expect(container).toHaveTextContent("上次数据");
-    expect(container.querySelector(".threat-total strong")).toHaveTextContent("0");
+    expect(container.querySelector(".overview-data-warning")).toHaveTextContent("刷新失败，当前显示上次数据");
+    expect(container.querySelector(".overview-status time")).toHaveAttribute("datetime", new Date(updatedAt).toISOString());
+    expect(container.querySelector(".overview-metric:first-child dd")).toHaveTextContent("2");
   });
 
   it("supports manual recovery and links to existing pages", async () => {

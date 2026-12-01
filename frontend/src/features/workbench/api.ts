@@ -32,6 +32,7 @@ export async function fetchBootstrap(): Promise<BootstrapPayload> {
     reports: Array.isArray(bootstrap.reports) ? bootstrap.reports : [],
     observations: Array.isArray(bootstrap.observations) ? bootstrap.observations : [],
     active_intel: Array.isArray(bootstrap.active_intel) ? bootstrap.active_intel : [],
+    hostile_personnel: Array.isArray(bootstrap.hostile_personnel) ? bootstrap.hostile_personnel : undefined,
     alerts: Array.isArray(bootstrap.alerts) ? bootstrap.alerts : [],
     clients: {
       count: Number(bootstrap.clients?.count ?? 0),

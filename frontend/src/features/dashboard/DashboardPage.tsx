@@ -1,43 +1,27 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Descriptions, Drawer, Empty, PageHeading, Spin, Table, Tag, Typography, type TableColumnProps } from "@/components/ui";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Alert, Avatar, Button, Descriptions, Drawer, Empty, PageHeading, Spin, Table, Tag, Typography, type TableColumnProps } from "@/components/ui";
 import { RefreshCw as IconRefresh } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
 import {
-  ChevronDown,
+  ChevronRight,
   CircleDot,
+  MapPin,
   MonitorCheck,
-  RadioTower,
-  Radar,
+  Orbit,
   ShieldAlert,
+  TriangleAlert,
+  UserRound,
 } from "lucide-react";
 
-import { fetchBootstrap } from "../workbench/api";
-import {
-  buildTacticalGraph,
-  type TacticalGraphNode,
-} from "../workbench/tacticalGraph";
-import type {
-  AlertItem,
-  BootstrapPayload,
-  VerifiedCharacter,
-} from "../workbench/types";
+import { buildTacticalGraph } from "../workbench/tacticalGraph";
+import type { BootstrapPayload } from "../workbench/types";
 import { deriveClientHealth } from "../clients/clientHealth";
 import { intelFeedback } from "../workbench/intelFeedback";
 import { PilotLink, SnapshotTime, SystemLink } from "./QuickIntelLinks";
-import { WindowToolbar } from "../shell/WindowToolbar";
+import { WindowToolbar, useDesktopWindow } from "../shell/WindowToolbar";
+import { dashboardAlert, mergeDashboardAlerts, type DashboardAlert } from "./dashboardAlerts";
+import { useDashboardLiveData } from "./useDashboardLiveData";
 
 import "./overview.css";
-
-const REFRESH_INTERVAL_MS = 15000;
-
-interface LiveSystemRow {
-  id: string;
-  name: string;
-  hostileCount: number;
-  monitorOnlineCount: number;
-  names: string[];
-  lastSeen?: string;
-}
 
 interface ClientStatusRow {
   id: string;
@@ -56,57 +40,37 @@ function formatTime(value?: string): string {
   return parsed.toLocaleString("zh-CN", { hour12: false });
 }
 
-function latestTime(values: Array<string | undefined>): string | undefined {
-  return values
-    .filter((value): value is string => Boolean(value))
-    .sort((left, right) => new Date(right).getTime() - new Date(left).getTime())[0];
+function AnimatedCount({ value }: { value: number }) {
+  const number = useRef<HTMLSpanElement>(null);
+  const previousValue = useRef(value);
+
+  useLayoutEffect(() => {
+    const previous = previousValue.current;
+    previousValue.current = value;
+    if (previous === value || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const offset = value > previous ? 6 : -6;
+    const animation = number.current?.animate?.(
+      [{ opacity: 0.35, transform: `translateY(${offset}px)` }, { opacity: 1, transform: "translateY(0)" }],
+      { duration: 220, easing: "ease-out" },
+    );
+    return () => animation?.cancel();
+  }, [value]);
+
+  return <span className="overview-count-number" ref={number}>{value}</span>;
 }
 
-function currentRedAlerts(bootstrap: BootstrapPayload): AlertItem[] {
-  return bootstrap.alerts.filter((alert) => alert.classification === "red");
-}
+function PilotPortrait({ id, size }: { id?: number | null; size: number }) {
+  const [loadedId, setLoadedId] = useState<number>();
 
-function liveSystemRows(
-  bootstrap: BootstrapPayload,
-  systemNodes: TacticalGraphNode[],
-): LiveSystemRow[] {
-  const alerts = currentRedAlerts(bootstrap);
-  return systemNodes
-    .filter((node) => node.kind === "system" && node.hostileCount > 0)
-    .map((node) => {
-      const matchingAlerts = alerts.filter((alert) => (
-        (node.systemId !== null && alert.system_id === node.systemId)
-        || String(alert.system_name || "").trim() === node.name
-      ));
-      const characters = matchingAlerts.flatMap(
-        (alert) => alert.verified_characters || [],
-      );
-      const names = [...new Set([
-        ...characters.map((item) => item.name),
-        ...matchingAlerts.flatMap((alert) => alert.names || []),
-      ].map((name) => String(name).trim()).filter(Boolean))];
-      const activeTimes = (bootstrap.active_intel || [])
-        .filter((item) => (
-          item.active !== false
-          && (item.system_id === node.systemId || item.system_name === node.name)
-        ))
-        .map((item) => item.last_seen_at);
-      return {
-        id: node.id,
-        name: node.name,
-        hostileCount: node.hostileCount,
-        monitorOnlineCount: node.monitorOnlineCount,
-        names,
-        lastSeen: latestTime([
-          ...matchingAlerts.map((alert) => alert.created_at),
-          ...activeTimes,
-        ]),
-      };
-    })
-    .sort((left, right) => (
-      right.hostileCount - left.hostileCount
-      || left.name.localeCompare(right.name)
-    ));
+  return <span className="overview-pilot-photo" aria-hidden="true">
+    <Avatar size={size} className="overview-pilot-avatar">
+      <UserRound size={Math.round(size * 0.55)} />
+      {id && <img key={id} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
+        src={`https://images.evetech.net/characters/${id}/portrait?size=64`}
+        data-loaded={id === loadedId} onLoad={() => setLoadedId(id)} />}
+    </Avatar>
+  </span>;
 }
 
 function clientStatusRows(bootstrap: BootstrapPayload): ClientStatusRow[] {
@@ -176,17 +140,16 @@ function coverageStatusTag(status: ClientStatusRow["status"]) {
 }
 
 export function DashboardPage() {
+  const desktop = useDesktopWindow();
   const [detailId, setDetailId] = useState<string | null>(null);
-  const [eventsOpen, setEventsOpen] = useState(false);
+  const [roster, setRoster] = useState<DashboardAlert | null>(null);
   const coverageRef = useRef<HTMLDetailsElement>(null);
   const detailTrigger = useRef<HTMLButtonElement | null>(null);
-  const bootstrapQuery = useQuery({
-    queryKey: ["bootstrap"],
-    queryFn: fetchBootstrap,
-    refetchInterval: REFRESH_INTERVAL_MS,
-    refetchIntervalInBackground: false,
-    refetchOnWindowFocus: true,
-  });
+  const rosterTrigger = useRef<HTMLButtonElement | null>(null);
+  const eventsHeading = useRef<HTMLHeadingElement>(null);
+  const timeline = useRef<HTMLOListElement>(null);
+  const timelineAnchor = useRef<{ key: string; offset: number } | null>(null);
+  const { bootstrapQuery, events, live } = useDashboardLiveData();
   const graphData = useMemo(
     () => bootstrapQuery.data
       ? buildTacticalGraph(bootstrapQuery.data, null, { includeHostileCards: false })
@@ -194,23 +157,33 @@ export function DashboardPage() {
     [bootstrapQuery.data],
   );
   const systemNodes = graphData.nodes.filter((node) => node.kind === "system");
-  const systems = useMemo(
-    () => bootstrapQuery.data ? liveSystemRows(bootstrapQuery.data, systemNodes) : [],
-    [bootstrapQuery.data, systemNodes],
-  );
+  const systems = systemNodes
+    .filter((node) => node.hostileCount > 0)
+    .sort((left, right) => right.hostileCount - left.hostileCount || left.name.localeCompare(right.name));
   const clients = useMemo(
     () => bootstrapQuery.data ? clientStatusRows(bootstrapQuery.data) : [],
     [bootstrapQuery.data],
   );
-  const allHeartbeats = bootstrapQuery.data?.clients?.heartbeats || [];
-  const liveAlerts = (bootstrapQuery.data ? currentRedAlerts(bootstrapQuery.data) : [])
-    .sort((left, right) => (
-      new Date(right.created_at || 0).getTime() - new Date(left.created_at || 0).getTime()
-    ));
+  const liveAlerts = useMemo(() => {
+    const snapshotAlerts = (bootstrapQuery.data?.alerts || []).map(dashboardAlert).filter((item) => item !== null);
+    const scope = bootstrapQuery.data?.monitoring_scope;
+    if (!scope?.enabled) return mergeDashboardAlerts(events, snapshotAlerts);
+    const monitored = new Set(scope.systems.map((system) => system.name.toLowerCase()));
+    const inScope = (alert: DashboardAlert) => monitored.has(alert.systemName.toLowerCase());
+    return mergeDashboardAlerts(events.filter(inScope), snapshotAlerts.filter(inScope));
+  }, [bootstrapQuery.data?.alerts, bootstrapQuery.data?.monitoring_scope, events]);
+  useLayoutEffect(() => {
+    const list = timeline.current;
+    const anchor = timelineAnchor.current;
+    if (!list || !anchor) return;
+    const row = Array.from(list.children).find((item) =>
+      item instanceof HTMLLIElement && item.dataset.alertKey === anchor.key);
+    if (row instanceof HTMLLIElement) list.scrollTop = row.offsetTop - anchor.offset;
+  }, [liveAlerts]);
   const currentHostiles = systemNodes.reduce((sum, node) => sum + node.hostileCount, 0);
   const onlineSystems = systemNodes.filter((node) => node.monitorOnlineCount > 0).length;
-  const abnormalClients = allHeartbeats.filter(
-    (client) => deriveClientHealth(client).isException,
+  const abnormalNodes = clients.filter(
+    (client) => client.status === "warning" || client.status === "offline",
   ).length;
   const coveredSystems = new Set(
     clients.map((client) => client.systemName).filter((name) => name !== "未知星系"),
@@ -230,105 +203,178 @@ export function DashboardPage() {
   }, [hasData]);
   const selectedClient = clients.find((client) => client.id === detailId);
   const snapshotNow = bootstrapQuery.dataUpdatedAt || Date.now();
-  const pilotIds = new Map(liveAlerts.flatMap((alert) => alert.verified_characters || [])
-    .filter((pilot) => pilot.character_id > 0).map((pilot) => [pilot.name, pilot.character_id]));
   const refreshing = bootstrapQuery.isFetching;
-  const updateLabel = bootstrapQuery.isError ? "更新失败"
-    : refreshing ? "正在更新" : "每 15 秒更新";
+  const lastUpdated = hasData ? new Date(bootstrapQuery.dataUpdatedAt) : null;
+  const lastUpdatedISO = lastUpdated?.toISOString();
+  const lastUpdatedLabel = lastUpdated?.toDateString() === new Date().toDateString()
+    ? lastUpdated.toLocaleTimeString("zh-CN", { hour12: false })
+    : formatTime(lastUpdatedISO);
+  const coverageWarning = onlineSystems === 0 || abnormalNodes > 0;
+  const hasThreatCounts = hasData && (currentHostiles > 0 || onlineSystems > 0);
 
-  const alertColumns: TableColumnProps<AlertItem>[] = [
-    { title: "时间", dataIndex: "created_at", width: 110, render: (value?: string) => <SnapshotTime value={value} now={snapshotNow} /> },
-    { title: "星系", dataIndex: "system_name", width: 110, render: (value?: string) => <SystemLink name={value} /> },
-    { title: "已验证人员 · zKill", dataIndex: "verified_characters", render: (value?: VerifiedCharacter[]) => (value || []).length > 0 ? <span className="table-token-list">{(value || []).map((item) => <PilotLink key={item.character_id} name={item.name} id={item.character_id} />)}</span> : "等待身份补全" },
-  ];
   const clientColumns: TableColumnProps<ClientStatusRow>[] = [
-    { title: "监控节点", dataIndex: "nodeLabel", width: 112, render: (value: string, row: ClientStatusRow) => <button className="console-data-link" onClick={(event) => { detailTrigger.current = event.currentTarget; setDetailId(row.id); }} aria-label={`查看${value}详情`}>{value}</button> },
-    { title: "所在星系", dataIndex: "systemName", width: 96, render: (value: string) => <SystemLink name={value} /> },
+    { title: "监控节点", dataIndex: "nodeLabel", render: (value: string, row: ClientStatusRow) => <button className="console-data-link" onClick={(event) => { detailTrigger.current = event.currentTarget; setDetailId(row.id); }} aria-label={`查看${value}详情`}>{value}</button> },
+    { title: "所在星系", dataIndex: "systemName", render: (value: string) => <SystemLink name={value} /> },
     { title: "监控客户端", dataIndex: "clientLabel", render: (value: string) => <Typography.Text ellipsis={{ showTooltip: true }}>{value}</Typography.Text> },
-    { title: "状态", dataIndex: "status", width: 92, render: (value: ClientStatusRow["status"]) => coverageStatusTag(value) },
-    { title: "最后上报", dataIndex: "lastSeen", width: 110, render: (value?: string) => <SnapshotTime value={value} now={snapshotNow} /> },
+    { title: "状态", dataIndex: "status", render: (value: ClientStatusRow["status"]) => coverageStatusTag(value) },
+    { title: "最后上报", dataIndex: "lastSeen", render: (value?: string) => <SnapshotTime value={value} now={snapshotNow} /> },
   ];
 
   return (
     <div className="dashboard-page">
       <WindowToolbar><PageHeading title="工作台" className="dashboard-header" actions={
         <>
-          <Button variant="default" asChild><a href="/">打开星图</a></Button>
           <Button icon={<IconRefresh />} loading={refreshing} variant="outline" onClick={() => void bootstrapQuery.refetch()}>刷新实时数据</Button>
+          <Button variant="default" asChild><a href="/">打开星图</a></Button>
         </>
       } /></WindowToolbar>
-      {bootstrapQuery.isError ? (
-        <Alert type="error" content={hasData
-          ? "刷新失败，以下为上次成功获取的数据，不代表最新态势。请刷新后重试。"
-          : "实时态势数据加载失败，请刷新后重试。"} />
-      ) : null}
-
       <section className="overview-board" aria-label="实时敌情" aria-busy={!hasData && refreshing}>
+        {bootstrapQuery.isError && hasData && <div className="overview-data-warning" role="alert">
+          <TriangleAlert size={16} aria-hidden="true" />
+          刷新失败，当前显示上次数据
+        </div>}
         <header className="overview-summary">
-          <div className="overview-readout threat-total" data-active={hasData && currentHostiles > 0}>
-            <div className="overview-radar"><Radar size={28} strokeWidth={1.5} aria-hidden="true" /></div>
-            <div><span>当前敌对人数</span><strong>{hasData ? currentHostiles : "—"}</strong></div>
+          <div className="overview-metrics" role="group" aria-label="当前敌情统计">
+            <div className="overview-metric" data-active={currentHostiles > 0} title="敌对人数">
+              <span className="overview-metric-icon overview-metric-pilot" aria-hidden="true" />
+              <dl>
+                <dt className="sr-only">敌对人数</dt>
+                <dd>{hasThreatCounts ? <AnimatedCount value={currentHostiles} /> : "—"}</dd>
+              </dl>
+            </div>
+            <div className="overview-metric" title="有敌星系">
+              <span className="overview-metric-icon overview-metric-system" aria-hidden="true" />
+              <dl>
+                <dt className="sr-only">有敌星系</dt>
+                <dd>{hasThreatCounts ? <AnimatedCount value={systems.length} /> : "—"}</dd>
+              </dl>
+            </div>
           </div>
-          <dl className="overview-facts">
-            <div><dt>有敌星系</dt><dd>{hasData ? systems.length : "—"}</dd></div>
-            <div><dt>在线监控星系</dt><dd>{hasData ? onlineSystems : "—"}</dd></div>
-          </dl>
+          <div className="overview-context">
+            {hasData && <a className="overview-coverage-link" href="#coverage" data-warning={coverageWarning} onClick={() => {
+              const coverage = coverageRef.current;
+              if (coverage) {
+                coverage.open = true;
+                coverage.querySelector("summary")?.focus({ preventScroll: true });
+              }
+            }}>
+              {coverageWarning ? <TriangleAlert size={15} aria-hidden="true" /> : <MonitorCheck size={15} aria-hidden="true" />}
+              <span>{onlineSystems === 0 ? "暂无在线监控"
+                : abnormalNodes > 0 ? `${abnormalNodes} 个监控节点异常` : `在线监控 ${onlineSystems} 个星系`}</span>
+              <ChevronRight size={13} aria-hidden="true" />
+            </a>}
+            <div className="overview-status" data-stale={bootstrapQuery.isError}>
+              {hasData && <span className="overview-connection" data-live={live}>{live ? "实时" : "定时刷新"}</span>}
+              {lastUpdated ? (
+                <span title={formatTime(lastUpdatedISO)}>
+                  最近成功获取 <time dateTime={lastUpdatedISO}>{lastUpdatedLabel}</time>
+                </span>
+              ) : <span>{refreshing ? "正在获取数据" : "尚未获取实时数据"}</span>}
+            </div>
+          </div>
         </header>
         <div className="overview-columns">
           <section className="overview-systems" aria-labelledby="live-system-heading">
-            <h2 id="live-system-heading">当前敌对星系</h2>
+            <h2 id="live-system-heading"><CircleDot size={17} aria-hidden="true" />当前敌对星系</h2>
             {!hasData ? (
               <div className="overview-initial">
                 {refreshing ? <div role="status"><Spin /><p>正在获取监控与敌情数据…</p></div>
-                  : <Empty description="数据暂不可用，请点击上方刷新重试" />}
+                  : <Empty description="数据暂不可用，请刷新重试" />}
               </div>
             ) : systems.length ? (
-              <ul className="overview-list">
-                {systems.map((system) => <li className="overview-system" key={system.id}>
-                  <CircleDot className="overview-system-icon" size={21} strokeWidth={1.6} aria-hidden="true" />
-                  <div className="overview-system-info">
-                    <div className="overview-system-title"><SystemLink name={system.name} /><span className="overview-hostiles">{system.hostileCount} 人</span></div>
-                    <div className="overview-pilots">{system.names.length ? system.names.map((name) => <PilotLink key={name} name={name} id={pilotIds.get(name)} />) : "等待身份补全"}</div>
-                  </div>
-                  <div className="overview-system-meta"><SnapshotTime value={system.lastSeen} now={snapshotNow} />
-                    <span><RadioTower size={13} aria-hidden="true" />在线节点 {system.monitorOnlineCount}</span></div>
-                </li>)}
-              </ul>
+              <div className="overview-system-scroll" role="region" aria-label="当前敌对星系列表" tabIndex={0}>
+                <div className="overview-system-columns" aria-hidden="true">
+                  <span>星系</span><span>人数</span><span>操作</span>
+                </div>
+                <ul className="overview-list" role="list">
+                  {systems.map((system) => <li className="overview-system" key={system.id}>
+                    <div className="overview-system-title">
+                      <span className="overview-system-glyph"><Orbit size={16} aria-hidden="true" /></span>
+                      <strong>{system.name}</strong>
+                    </div>
+                    <div className="overview-system-count-cell">
+                      <span className="overview-hostiles"><AnimatedCount value={system.hostileCount} /> 人</span>
+                    </div>
+                    <Button asChild variant="outline" size="sm" className="overview-system-map">
+                      <a href={`/?system=${encodeURIComponent(system.name)}`} aria-label={`在星图查看 ${system.name}`}>
+                        <MapPin size={14} aria-hidden="true" />星图
+                      </a>
+                    </Button>
+                  </li>)}
+                </ul>
+              </div>
             ) : <Empty description={intelFeedback(hasData, bootstrapQuery.isError, onlineSystems)} />}
           </section>
           {hasData && <section className="overview-events" aria-labelledby="live-events-heading">
-            <h2 id="live-events-heading"><button type="button" aria-expanded={eventsOpen} aria-controls="live-event-details"
-              onClick={() => setEventsOpen(!eventsOpen)}><ShieldAlert size={16} aria-hidden="true" />最新告警事件（{liveAlerts.length} 条）<ChevronDown size={15} aria-hidden="true" /></button></h2>
-            {liveAlerts.length ? <>
-              {!eventsOpen && <ol className="overview-timeline">{liveAlerts.slice(0, 3).map((alert) => <li key={alert.id}>
-                <span className="overview-tick" aria-hidden="true" />
-                <div><SystemLink name={alert.system_name} /><span className="overview-event-names">{alert.names?.join("、") || alert.verified_characters?.map((pilot) => pilot.name).join("、") || "等待身份补全"}</span></div>
-                <SnapshotTime value={alert.created_at} now={snapshotNow} />
-              </li>)}</ol>}
-              <div id="live-event-details" hidden={!eventsOpen}>{eventsOpen &&
-                <Table<AlertItem> border={false} columns={alertColumns} data={liveAlerts} pagination={liveAlerts.length > 8 ? { pageSize: 8, size: "mini" } : false} rowKey="id" />
-              }</div>
-            </> : <div id="live-event-details"><Empty description="没有实时敌对告警" /></div>}
+            <h2 id="live-events-heading" ref={eventsHeading} tabIndex={-1}><ShieldAlert size={17} aria-hidden="true" />最新告警事件</h2>
+            {liveAlerts.length ? (
+              <ol className="overview-timeline" ref={timeline} role="list" tabIndex={0} aria-label="最新告警事件列表" onScroll={(event) => {
+                const list = event.currentTarget;
+                const row = list.scrollTop > 0
+                  ? Array.from(list.children).find((item) => item instanceof HTMLLIElement && item.offsetTop + item.offsetHeight > list.scrollTop)
+                  : undefined;
+                timelineAnchor.current = row instanceof HTMLLIElement && row.dataset.alertKey
+                  ? { key: row.dataset.alertKey, offset: row.offsetTop - list.scrollTop }
+                  : null;
+              }}>
+                {liveAlerts.map((alert) => <li key={alert.key} data-alert-key={alert.key}>
+                  <div className="overview-event-title">
+                    <SystemLink name={alert.systemName} />
+                    <span className="overview-event-count" data-active={alert.count !== null && alert.count > 0}>
+                      {alert.count === null ? (alert.pilots.length ? `已识别 ${alert.pilots.length} 人` : "—") : `${alert.count} 人`}
+                    </span>
+                  </div>
+                  <SnapshotTime value={alert.createdAt} now={snapshotNow} />
+                  {alert.pilots.length > 0 ? <button type="button" className="overview-event-roster"
+                    aria-label={`查看 ${alert.systemName} 告警名单，${alert.pilots.length} 人`} onClick={(event) => {
+                      rosterTrigger.current = event.currentTarget;
+                      setRoster(alert);
+                    }}>
+                    <span className="overview-event-pilots">
+                      {alert.pilots.slice(0, 3).map((pilot) => <span className="overview-event-pilot" key={pilot.name}>
+                        <PilotPortrait id={pilot.character_id} size={18} />
+                        <span className="overview-event-pilot-name">{pilot.name}</span>
+                      </span>)}
+                    </span>
+                    {alert.pilots.length > 3 && <span>+{alert.pilots.length - 3}</span>}
+                    <ChevronRight size={13} aria-hidden="true" />
+                  </button> : alert.count !== 0 && <span className="overview-event-empty-roster">暂无名单</span>}
+                </li>)}
+              </ol>
+            ) : <Empty description="没有实时敌对告警" />}
           </section>}
         </div>
-        <footer className="overview-status" role="status">
-          <span data-stale={bootstrapQuery.isError}>{updateLabel}</span>
-          {hasData && bootstrapQuery.isError ? <span>上次数据</span> : null}
-          <span>{hasData ? `最近成功获取：${formatTime(new Date(bootstrapQuery.dataUpdatedAt).toISOString())}` : "尚未获取实时数据"}</span>
-        </footer>
       </section>
       <div className="overview-coverage">
-        {hasData && <details className="console-fold coverage-fold" id="coverage" ref={coverageRef}>
-          <summary>
+        {hasData && <details className="console-fold coverage-fold" ref={coverageRef} open={desktop && clients.length > 0}>
+          <summary id="coverage">
             <span className="fold-title"><MonitorCheck size={16} aria-hidden="true" />监控覆盖</span>
             <span>{clients.length} 个节点 · {coveredSystems} 个星系</span>
-            <span data-alert={abnormalClients > 0}>异常客户端 <b>{abnormalClients}</b></span>
+            {abnormalNodes > 0 && <span className="coverage-warning">异常节点 <b>{abnormalNodes}</b></span>}
           </summary>
           {clients.length > 0 ? (
-            <Table<ClientStatusRow> border={false} columns={clientColumns} data={clients} pagination={clients.length > 8 ? { pageSize: 8, size: "mini" } : false} rowKey="id" scroll={{ x: 620 }} />
+            <div className="overview-coverage-list" role="region" aria-label="监控节点列表" tabIndex={0}>
+              <Table<ClientStatusRow> border={false} columns={clientColumns} data={clients} rowKey="id" />
+            </div>
           ) : <Empty description={<span>尚未收到监控节点覆盖信息<br />请先在客户端开启监控，再刷新查看。</span>} />}
         </details>}
       </div>
+      <Drawer title={roster ? `${roster.systemName} 告警名单` : "告警名单"}
+        open={roster !== null} onClose={() => setRoster(null)} width="min(460px, 94vw)"
+        restoreFocus={() => (rosterTrigger.current?.isConnected ? rosterTrigger.current : eventsHeading.current)?.focus()}>
+        {roster && <>
+          <p className="overview-roster-total">
+            {roster.count !== null && `敌对 ${roster.count} 人`}
+            {roster.count !== roster.pilots.length && <>{roster.count !== null && " · "}名单 {roster.pilots.length} 人</>}
+          </p>
+          <ul className="overview-roster-list">
+            {roster.pilots.map((pilot) => <li key={pilot.name}>
+              <PilotPortrait id={pilot.character_id} size={28} />
+              <PilotLink name={pilot.name} id={pilot.character_id ?? undefined} />
+            </li>)}
+          </ul>
+        </>}
+      </Drawer>
       <Drawer title="监控节点详情" open={detailId !== null} onClose={() => setDetailId(null)}
         restoreFocus={() => detailTrigger.current?.focus()} width="min(460px, 94vw)">
         {selectedClient ? <div className="console-node-detail">

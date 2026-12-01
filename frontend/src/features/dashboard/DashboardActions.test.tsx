@@ -42,12 +42,30 @@ describe("dashboard direct actions", () => {
     await flush();
     expect(document.body).toHaveTextContent("该节点已不在当前列表中，请关闭后刷新查看");
   });
-  it("keeps duplicate alert detail collapsed until expanded", async () => {
+  it("offers the alert roster from its scrolling summary", async () => {
     await renderPage();
-    const events = [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("最新告警事件"));
-    expect(events).toHaveAttribute("aria-expanded", "false");
-    expect(events).toHaveTextContent("最新告警事件（1 条）");
+    const events = container.querySelector(".overview-timeline");
+    expect(events?.querySelector("li")).toHaveTextContent("Alice");
+    expect(events?.querySelector("button")).toHaveAccessibleName("查看 S-KSWL 告警名单，1 人");
     expect(container.querySelector("h1")).toHaveTextContent("工作台");
     expect(container).not.toHaveTextContent("最高威胁度");
+  });
+
+  it("keeps all monitoring nodes in one keyboard-focusable list", async () => {
+    const original = snapshot.clients!.heartbeats[0];
+    const heartbeats = Array.from({ length: 12 }, (_, index) => ({
+      ...original,
+      client_id: `client-${index + 1}`,
+    }));
+    api.fetchBootstrap.mockResolvedValue({
+      ...snapshot,
+      clients: { ...snapshot.clients, heartbeats, count: heartbeats.length },
+    });
+
+    await renderPage();
+    const region = container.querySelector('[aria-label="监控节点列表"]');
+    expect(region).toHaveAttribute("tabindex", "0");
+    expect(region?.querySelectorAll("tbody tr")).toHaveLength(12);
+    expect(region?.querySelector(".ui-pagination")).toBeNull();
   });
 });
