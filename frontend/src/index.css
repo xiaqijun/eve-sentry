@@ -1,5 +1,7 @@
+@layer theme, base, darwin, components, utilities;
+@import "@pikoloo/darwin-ui/styles.css" layer(darwin);
 @import "tailwindcss";
-@import "./components/ui/seat/theme.css";
+@import "./theme.css";
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @theme inline {
@@ -20,16 +22,4 @@
   --color-input: var(--input-border);
   --color-ring: var(--primary);
   --color-destructive: var(--danger-solid);
-}
-
-:root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
-  --border: #e5e7eb;
-  --muted: #64748b;
-  font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
-  color: var(--foreground);
-  background: var(--background);
 }

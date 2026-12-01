@@ -158,7 +158,7 @@
   gap: 10px;
   min-width: 0;
   padding: 12px 0;
-  color: rgb(var(--success-6, 0 180 42));
+  color: var(--success);
   border-bottom: 1px solid var(--color-border-1, #f0f1f2);
 }
 
@@ -167,7 +167,7 @@
 }
 
 .security-impact-item.is-paused {
-  color: rgb(var(--warning-6, 255 125 0));
+  color: var(--warning-text);
 }
 
 .security-links-card nav {
@@ -2302,18 +2302,6 @@ button {
 }
 
 /* Management console layout and component styles. */
-:root {
-  --color-primary-6: 38, 132, 100;
-  --color-primary-5: 52, 153, 116;
-  --color-primary-4: 84, 178, 140;
-  --color-primary-3: 137, 204, 174;
-  --color-primary-2: 196, 230, 216;
-  --color-primary-1: 232, 246, 240;
-  --ui-border-radius-small: 4px;
-  --ui-border-radius-medium: 6px;
-  --ui-border-radius-large: 8px;
-}
-
 body {
   color: var(--color-text-1);
   background: var(--color-fill-2);
@@ -4690,25 +4678,9 @@ body[data-theme="dark"] .ui-drawer-mask {
   }
 }
 
-/* Visual system v2: quiet management console with a focused tactical workspace. */
-:root {
-  color-scheme: light;
-  --color-primary-6: 22, 107, 80;
-  --color-primary-5: 31, 128, 96;
-  --color-primary-4: 58, 153, 119;
-  --color-primary-3: 113, 190, 157;
-  --color-primary-2: 190, 226, 210;
-  --color-primary-1: 231, 245, 239;
-}
-
-body {
-  color: #24302c;
-  background: #f3f5f6;
-}
-
 .ui-management-shell {
-  color: #24302c;
-  background: #f3f5f6;
+  color: var(--foreground);
+  background: var(--background);
 }
 
 .ui-management-sider {

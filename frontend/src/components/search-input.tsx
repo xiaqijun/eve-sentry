@@ -1,1 +1,1 @@
-export { SearchInput } from "./ui/seat/search-input";
+export { SearchInput } from "./ui/primitives/search-input";

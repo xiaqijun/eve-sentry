@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
-import type { ThemePreference } from "@/components/ui/seat/theme-select";
+import type { ThemePreference } from "@/components/ui/primitives/theme-select";
 
 export type ThemeMode = "light" | "dark";
 
@@ -50,10 +50,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
+    document.documentElement.classList.toggle("dark", theme === "dark");
     document.documentElement.style.colorScheme = theme;
     document.body.dataset.theme = theme;
     return () => {
       delete document.documentElement.dataset.theme;
+      document.documentElement.classList.remove("dark");
       document.documentElement.style.colorScheme = "";
       delete document.body.dataset.theme;
     };

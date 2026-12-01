@@ -90,6 +90,38 @@ afterEach(() => {
 });
 
 describe("TacticalStarMap", () => {
+  test("opens hostile details from the location menu without listing the summary as a second system", async () => {
+    const container = document.body.appendChild(document.createElement("div"));
+    const toolbar = document.body.appendChild(document.createElement("span"));
+    const root = createRoot(container);
+    const locate = vi.fn();
+    const select = vi.fn();
+    const hostile = graphData.nodes[1];
+    const data: TacticalGraphData = {
+      ...graphData,
+      nodes: [...graphData.nodes, { ...hostile, id: "summary", kind: "hostile-summary" }],
+    };
+    try {
+      await act(async () => root.render(<TacticalStarMap graphData={data} locationSlot={toolbar}
+        onLocateSystem={locate} onSelectSystem={select} />));
+      const trigger = toolbar.querySelector("button")!;
+      await act(async () => {
+        trigger.focus();
+        trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+      });
+      const items = document.querySelectorAll<HTMLElement>('[role="menuitem"]');
+      expect(items).toHaveLength(2);
+      await act(async () => items[1].click());
+      expect(locate).toHaveBeenCalledWith(hostile.name);
+      expect(select).toHaveBeenCalledWith(hostile.systemId);
+      expect(document.querySelector('[role="dialog"]')).toHaveTextContent("NCG-PW · 敌对详情");
+    } finally {
+      await act(async () => root.unmount());
+      toolbar.remove();
+      container.remove();
+    }
+  });
+
   test("preserves the user zoom when refreshed graph data arrives", async () => {
     vi.useFakeTimers();
     forceGraphMock.zoomToFit.mockClear();

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Avatar, Button, Drawer, Empty, Tag, Tooltip } from "@/components/ui";
-import { ExternalLink } from "lucide-react";
+import { createPortal } from "react-dom";
+import { DropdownMenu } from "radix-ui";
+import { ActionMenuItem, Avatar, Button, Drawer, Empty, Tag, Tooltip } from "@/components/ui";
+import { ChevronDown, ExternalLink, MapPin } from "lucide-react";
 import ForceGraph2D, {
   type ForceGraphMethods,
   type NodeObject,
@@ -25,10 +27,13 @@ interface TacticalStarMapProps {
   focusSystemId?: number;
   fitSignal?: number;
   graphData: TacticalGraphData;
+  locationSlot?: HTMLElement | null;
+  onLocateSystem?: (name: string) => void;
   onSelectSystem: (systemId: number | null) => void;
 }
 
 const HOSTILE_PORTRAIT_SIZE = 48;
+const MAP_FONT_FAMILY = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
 const HOSTILE_CARD_DRAW_SCALE = 0.8;
 const portraitCache = new Map<number, HTMLImageElement>();
 
@@ -52,39 +57,39 @@ const CANVAS_PALETTE: Record<ThemeMode, {
 }> = {
   light: {
     cardBackground: "rgba(255, 255, 255, 0.98)",
-    cardBorder: "#d8e0dc",
-    cardShadow: "rgba(44, 62, 55, 0.16)",
-    mutedText: "#56655f",
-    nodeLabel: "#26342e",
+    cardBorder: "#dedee3",
+    cardShadow: "rgba(32, 32, 35, 0.16)",
+    mutedText: "#52525a",
+    nodeLabel: "#202023",
     nodeStroke: "rgba(255,255,255,0.96)",
-    portraitBackground: "#e8eeeb",
-    portraitBorder: "#d7dfdb",
-    portraitText: "#73817a",
-    quietLabel: "#697771",
-    quietLink: "rgba(91, 112, 119, 0.28)",
+    portraitBackground: "#efeff2",
+    portraitBorder: "#dedee3",
+    portraitText: "#66666e",
+    quietLabel: "#62626b",
+    quietLink: "rgba(96, 96, 105, 0.32)",
     hostileBackground: "#fde8e7",
     hostileForeground: "#b42318",
-    selected: "#176b50",
-    selectedGlow: "rgba(23, 107, 80, 0.08)",
-    text: "#202c27",
+    selected: "#0068ce",
+    selectedGlow: "rgba(0, 104, 206, 0.12)",
+    text: "#202023",
   },
   dark: {
-    cardBackground: "rgba(17, 27, 32, 0.98)",
-    cardBorder: "#35484e",
+    cardBackground: "rgba(39, 39, 43, 0.98)",
+    cardBorder: "#414146",
     cardShadow: "rgba(0, 0, 0, 0.42)",
-    mutedText: "#91a4a3",
-    nodeLabel: "#dce8e4",
-    nodeStroke: "#132026",
-    portraitBackground: "#202e32",
-    portraitBorder: "#3a4d52",
-    portraitText: "#a3b7b4",
-    quietLabel: "#839693",
-    quietLink: "rgba(111, 134, 141, 0.42)",
+    mutedText: "#ababb4",
+    nodeLabel: "#f2f2f5",
+    nodeStroke: "#1b1b1e",
+    portraitBackground: "#323236",
+    portraitBorder: "#414146",
+    portraitText: "#b5b5bd",
+    quietLabel: "#ababb4",
+    quietLink: "rgba(155, 155, 166, 0.42)",
     hostileBackground: "#452326",
     hostileForeground: "#ff8b81",
-    selected: "#4bb486",
-    selectedGlow: "rgba(75, 180, 134, 0.14)",
-    text: "#e5efec",
+    selected: "#83baff",
+    selectedGlow: "rgba(131, 186, 255, 0.16)",
+    text: "#f2f2f5",
   },
 };
 
@@ -195,7 +200,7 @@ function drawHostilePortrait(
     );
   } else {
     context.fillStyle = palette.portraitText;
-    context.font = '700 20px "Segoe UI", "Microsoft YaHei", sans-serif';
+    context.font = `700 20px ${MAP_FONT_FAMILY}`;
     context.textAlign = "center";
     context.textBaseline = "middle";
     context.fillText((intel?.name || "?").slice(0, 1).toUpperCase(), x + 24, y + 24);
@@ -249,13 +254,13 @@ function drawHostileCard(
 
   drawHostilePortrait(intel, context, x + 12, y + 16, theme);
 
-  context.font = '700 12px "Segoe UI", "Microsoft YaHei", sans-serif';
+  context.font = `700 12px ${MAP_FONT_FAMILY}`;
   context.textAlign = "left";
   context.textBaseline = "middle";
   context.fillStyle = palette.text;
   context.fillText(fitCanvasText(context, pilotName, cardWidth - 82), x + 70, y + 18);
 
-  context.font = '500 9px "Segoe UI", "Microsoft YaHei", sans-serif';
+  context.font = `500 9px ${MAP_FONT_FAMILY}`;
   context.textAlign = "left";
   context.fillStyle = palette.mutedText;
   context.fillText(
@@ -271,7 +276,7 @@ function drawHostileCard(
 
   if (extraCount > 0) {
     const badge = `+${extraCount}`;
-    context.font = '700 9px "Segoe UI", "Microsoft YaHei", sans-serif';
+    context.font = `700 9px ${MAP_FONT_FAMILY}`;
     context.textAlign = "center";
     context.fillStyle = palette.hostileBackground;
     context.fillRect(x + cardWidth - 42, y + 47, 30, 18);
@@ -362,7 +367,7 @@ function drawGateLink(
     : isLossHot
       ? "rgba(185, 133, 40, 0.55)"
       : isSelected
-        ? "rgba(23, 107, 80, 0.65)"
+        ? palette.selected
         : palette.quietLink;
   context.lineWidth = isSelected ? 2.2 : isHot || isLossHot ? 1.5 : 1;
   context.stroke();
@@ -400,7 +405,7 @@ function drawNode(
       : "rgba(214, 69, 61, 0.08)";
     context.fill();
     context.strokeStyle = node.isSelected
-      ? "rgba(23, 107, 80, 0.28)"
+      ? palette.selected
       : "rgba(214, 69, 61, 0.24)";
     context.lineWidth = 1;
     context.stroke();
@@ -415,7 +420,7 @@ function drawNode(
   context.stroke();
 
   if (globalScale >= 0.5 || node.hostileCount > 0 || node.isSelected) {
-    context.font = `600 ${fontSize}px "Segoe UI", "Microsoft YaHei", sans-serif`;
+    context.font = `600 ${fontSize}px ${MAP_FONT_FAMILY}`;
     context.textAlign = "center";
     context.textBaseline = "top";
     context.fillStyle = node.isSelected || isActive ? palette.nodeLabel : palette.quietLabel;
@@ -562,10 +567,15 @@ export function TacticalStarMap({
   focusSystemId,
   fitSignal = 0,
   graphData,
+  locationSlot,
+  onLocateSystem,
   onSelectSystem,
 }: TacticalStarMapProps) {
   const { theme } = useTheme();
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const locationTrigger = useRef<HTMLButtonElement | null>(null);
+  const detailFromMenu = useRef(false);
+  const [locationOpen, setLocationOpen] = useState(false);
   const graphRef =
     useRef<ForceGraphMethods<TacticalGraphNode, TacticalGraphLink> | undefined>(undefined);
   const [size, setSize] = useState({ height: 560, width: 900 });
@@ -712,6 +722,10 @@ export function TacticalStarMap({
     (selectedHostileSummary?.hostileCount || 0) - selectedHostiles.length,
   );
   const closeHostileDetail = useCallback(() => setHostileDetailSystemId(null), []);
+  const locationOptions = useMemo(() => locationOpen
+    ? graphData.nodes.filter(node => node.kind !== "hostile-summary").sort((a, b) => a.name.localeCompare(b.name))
+    : [], [graphData.nodes, locationOpen]);
+  const locationName = graphData.nodes.find(node => node.kind !== "hostile-summary" && node.isSelected)?.name ?? "全部星系";
   const selectNode = useCallback((node: TacticalGraphNode) => {
     const systemId = typeof node.systemId === "number" ? node.systemId : null;
     onSelectSystem(systemId);
@@ -739,6 +753,31 @@ export function TacticalStarMap({
       data-testid="tactical-star-map"
       ref={containerRef}
     >
+      {locationSlot && createPortal(
+        <DropdownMenu.Root open={locationOpen} onOpenChange={setLocationOpen}>
+          <DropdownMenu.Trigger ref={locationTrigger} disabled={!hasGraphData}
+            className="ui-btn ui-btn-outline inline-flex items-center gap-2 px-3 py-1"
+            aria-label={`定位星系，当前${locationName}`}>
+            <MapPin size={15} aria-hidden="true" />{locationName}<ChevronDown size={14} aria-hidden="true" />
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content align="start" sideOffset={5} collisionPadding={8} aria-label="定位星系"
+              className="ui-menu-content overflow-y-auto" style={{ maxHeight: "min(22rem, var(--radix-dropdown-menu-content-available-height))" }}
+              onCloseAutoFocus={event => { if (detailFromMenu.current) event.preventDefault(); }}>
+              {locationOptions.map(node => (
+                <ActionMenuItem key={node.id} textValue={node.name} onSelect={() => {
+                  detailFromMenu.current = node.hostileCount > 0 && graphData.nodes.some(
+                    item => item.kind === "hostile-summary" && item.systemId === node.systemId,
+                  );
+                  onLocateSystem?.(node.name);
+                  selectNode(node);
+                }}>
+                  {node.name}{node.hostileCount > 0 && <span className="ms-auto ps-3">{node.hostileCount} 名敌对</span>}
+                </ActionMenuItem>
+              ))}
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>, locationSlot)}
       {graphData.nodes.length === 0 ? (
         <div className="tactical-star-map-empty">{emptyContent}</div>
       ) : null}
@@ -795,6 +834,10 @@ export function TacticalStarMap({
         open={Boolean(selectedHostileSummary)}
         width={440}
         onClose={closeHostileDetail}
+        restoreFocus={detailFromMenu.current ? () => {
+          detailFromMenu.current = false;
+          locationTrigger.current?.focus({ preventScroll: true });
+        } : undefined}
       >
         <div className="hostile-detail-summary">
           <span>当前侦测</span>

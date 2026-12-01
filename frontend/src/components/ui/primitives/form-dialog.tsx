@@ -1,7 +1,7 @@
 import { useId, type FormEventHandler, type ReactNode, type RefObject } from "react";
 import { msg } from "@/lib/i18n";
 import { Modal } from "./dialog";
-import { Button } from "./button";
+import { Button } from "../button";
 
 // Short business forms share the existing Modal and keep actions outside scrolling content.
 export function FormDialog({

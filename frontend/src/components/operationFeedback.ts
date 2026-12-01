@@ -1,4 +1,4 @@
-import { useToast } from "./ui/seat/toast-context";
+import { useToast } from "./ui/primitives/toast-context";
 
 export function useOperationFeedback() {
   const toast = useToast();

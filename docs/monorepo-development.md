@@ -42,10 +42,8 @@ Seat 联调保持两端事实源分离：Sentry 保存主节点监控贡献区�
 ## 组件验证
 
 Web Console 使用 React 19、React Router 7、TanStack Query、TypeScript、Vite 8、Tailwind CSS 4，
-以及基于 Radix UI 的组件。公共组件源码同步自 GloryNavy_Seat，版本记录在
-`frontend/src/components/ui/seat/source.json`。从 `frontend/` 运行
-`node tooling/sync-seat-ui.mjs <SeAT 仓库路径> <已推送的提交>` 更新，追加 `--check` 核对源码。
-构建会运行 `node tooling/sync-seat-ui.mjs --check` 核验仓库内快照，无需下载 SeAT 仓库。
+以及 Darwin UI 和 Radix UI。公共组件在 `frontend/src/components/ui/` 维护，主题在
+`frontend/src/theme.css`。部分基础组件源自 [GloryNavy_Seat 的历史版本](https://github.com/xiaqijun/GloryNavy_Seat/tree/4e3feeadc606987e6834c09cd9c28257cc315f1d)。
 开发和 CI 使用 Node.js 22，执行 `npm ci`、`npm test` 和 `npm run build`。
 
 - 服务端：在仓库根目录运行 `python -m pytest -q tests`，并在 `frontend/` 执行前端测试

@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { Button, Card, Field, Input } from "@/components/ui";
-import { LogIn, ShieldCheck } from "lucide-react";
+import { LogIn, Radar } from "lucide-react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { useOperationFeedback } from "../../components/operationFeedback";
@@ -41,11 +41,10 @@ export function LoginPage() {
       <ThemeToggle className="sentry-login-theme" />
       <Card className="sentry-login-card">
         <header className="sentry-login-heading">
-          <span className="workspace-brand-icon"><ShieldCheck aria-hidden="true" size={22} /></span>
+          <span className="workspace-brand-icon"><Radar aria-hidden="true" size={29} /></span>
           <h1>EVE Sentry</h1>
         </header>
         <form className="sentry-login-form" aria-label="登录" onSubmit={submit}>
-          <h2>账号登录</h2>
           <Field label="用户名">
             <Input name="username" autoComplete="username" required value={username} onChange={setUsername} />
           </Field>

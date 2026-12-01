@@ -45,6 +45,7 @@ describe("ThemeProvider", () => {
 
     expect(container).toHaveTextContent("dark");
     expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+    expect(document.documentElement).toHaveClass("dark");
     expect(document.body).toHaveAttribute("data-theme", "dark");
   });
 
@@ -66,6 +67,7 @@ describe("ThemeProvider", () => {
     await act(async () => buttons.find((button) => button.textContent === "跟随系统" && !button.hasAttribute("role"))?.click());
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("system");
     expect(document.body).toHaveAttribute("data-theme", "light");
+    expect(document.documentElement).not.toHaveClass("dark");
     await act(async () => media.dispatchEvent(Object.assign(new Event("change"), { matches: true })));
     expect(document.body).toHaveAttribute("data-theme", "dark");
   });

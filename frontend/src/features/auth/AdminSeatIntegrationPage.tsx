@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button, Card, Space, Switch, Tag, Typography } from "@/components/ui";
-import { Copy as IconCopy } from "lucide-react";
+import { Copy as IconCopy, Link2 } from "lucide-react";
 import { copyToClipboard } from "../../lib/clipboard";
 
 import { ManagementError, ManagementPageHeader } from "../../components/ManagementPage";
@@ -100,63 +100,67 @@ export function AdminSeatIntegrationPage() {
         extra={<Button disabled={busy} onClick={() => void load()}>刷新状态</Button>}
       />
       <ManagementError error={error} />
-      <div className="seat-connection-state">
-        <span>运行模式</span>
-        {settings ? <Tag color={settings.enabled ? "green" : "gray"}>
-          {settings.enabled ? "SeAT 版" : settings.local_issuance ? "独立版" : "启动配置"}
-        </Tag> : <span>{loading ? "加载中…" : "—"}</span>}
-        {settings?.enabled ? (
-          <Typography.Text type="secondary">
-            {settings.last_authenticated_at
-              ? "最近一次通过服务鉴权：" + new Date(settings.last_authenticated_at).toLocaleString("zh-CN", { hour12: false })
-              : "尚未收到 SeAT 服务鉴权请求"}
-          </Typography.Text>
-        ) : null}
-      </div>
-      <div className="sentry-settings-sheet">
-        <Card className="ui-management-card" title="Sentry 地址">
-          <Space wrap size={4}>
-            <Typography.Text code>{sentryOrigin}</Typography.Text>
-            <Button aria-label="复制地址" title="复制地址" variant="ghost" size="xs" icon={<IconCopy />}
-              onClick={() => void copyAddress()} />
-          </Space>
-        </Card>
-        <Card
-          className="ui-management-card"
-          title="服务令牌"
-          extra={settings && <Tag color={settings.token_copy_available ? "green" : settings.token_configured ? "orange" : "gray"}>
-            {settings.token_copy_available ? "已配置" : settings.token_configured ? "待恢复" : "未配置"}
-          </Tag>}
-        >
-          <Space wrap>
-            {settings?.token_configured && <Typography.Text code aria-label="已隐藏的服务令牌">••••••••</Typography.Text>}
-            <Button variant="default" disabled={busy || !settings?.editable || !settings.token_copy_available}
-              loading={copying} onClick={() => void copyToken()}>
-              复制令牌
-            </Button>
-            <Button disabled={busy || !settings?.editable} onClick={() => void saveToken()}>
-              更新令牌
-            </Button>
-          </Space>
-        </Card>
-      </div>
-      {settings ? <details className="console-fold">
-        <summary><span className="fold-title">配置运行模式</span></summary>
-        <div className="sentry-mode-row">
-          <Space wrap>
-            <Typography.Text>启用 SeAT</Typography.Text>
-            <Switch aria-label="启用 SeAT" checked={enabled} disabled={busy || !settings.editable}
-              onChange={setEnabled} />
-            <Button variant="default" disabled={busy || !canSave} loading={saving} onClick={() => void save()}>
-              保存模式
-            </Button>
-          </Space>
-          {!settings.editable ? <Tag>只读</Tag> : null}
-          {enabled && !settings.token_configured
-            ? <Typography.Text type="warning">请先更新令牌</Typography.Text>
-            : null}
+      <div className="connection-preferences">
+        <div className="connection-identity">
+          <span className="connection-symbol" aria-hidden="true"><Link2 size={30} /></span>
+          <div className="connection-mode">
+            <span>运行模式</span>
+            <h2>{settings ? (settings.enabled ? "SeAT 版" : settings.local_issuance ? "独立版" : "启动配置")
+              : (loading ? "加载中…" : "—")}</h2>
+            {settings?.enabled ? (
+              <Typography.Text type="secondary">
+                {settings.last_authenticated_at
+                  ? "最近一次通过服务鉴权：" + new Date(settings.last_authenticated_at).toLocaleString("zh-CN", { hour12: false })
+                  : "尚未收到 SeAT 服务鉴权请求"}
+              </Typography.Text>
+            ) : null}
+          </div>
         </div>
-      </details> : null}
+        <div className="sentry-settings-sheet">
+          <Card className="ui-management-card" title="Sentry 地址">
+            <Space wrap size={4}>
+              <Typography.Text code>{sentryOrigin}</Typography.Text>
+              <Button aria-label="复制地址" title="复制地址" variant="ghost" size="xs" icon={<IconCopy />}
+                onClick={() => void copyAddress()} />
+            </Space>
+          </Card>
+          <Card
+            className="ui-management-card"
+            title="服务令牌"
+            extra={settings && <Tag color={settings.token_copy_available ? "green" : settings.token_configured ? "orange" : "gray"}>
+              {settings.token_copy_available ? "已配置" : settings.token_configured ? "待恢复" : "未配置"}
+            </Tag>}
+          >
+            <Space wrap>
+              {settings?.token_configured && <Typography.Text code aria-label="已隐藏的服务令牌">••••••••</Typography.Text>}
+              <Button variant="default" disabled={busy || !settings?.editable || !settings.token_copy_available}
+                loading={copying} onClick={() => void copyToken()}>
+                复制令牌
+              </Button>
+              <Button disabled={busy || !settings?.editable} onClick={() => void saveToken()}>
+                更新令牌
+              </Button>
+            </Space>
+          </Card>
+        </div>
+        {settings ? <details className="console-fold">
+          <summary><span className="fold-title">配置运行模式</span></summary>
+          <div className="sentry-mode-row">
+            <Space wrap>
+              <Typography.Text>启用 SeAT</Typography.Text>
+              <Switch aria-label="启用 SeAT" checked={enabled} disabled={busy || !settings.editable}
+                onChange={setEnabled} />
+              <Button variant="default" disabled={busy || !canSave} loading={saving} onClick={() => void save()}>
+                保存模式
+              </Button>
+            </Space>
+            {!settings.editable ? <Tag>只读</Tag> : null}
+            {enabled && !settings.token_configured
+              ? <Typography.Text type="warning">请先更新令牌</Typography.Text>
+              : null}
+          </div>
+        </details> : null}
+      </div>
     </section>
   );
 }

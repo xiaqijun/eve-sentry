@@ -1,0 +1,148 @@
+.seat-integration-page .connection-preferences,
+.admin-esi-gateway-page .settings-browser {
+  width: min(100%, 70rem);
+  margin-inline: 0 auto;
+}
+
+.seat-integration-page .connection-preferences {
+  max-width: 60rem;
+  gap: 18px;
+}
+.seat-integration-page .connection-identity {
+  padding: clamp(18px, 2.4vw, 30px);
+  border: 1px solid var(--pane-line);
+  border-radius: 16px;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--success) 8%, var(--pane-surface)), var(--pane-surface) 70%);
+  box-shadow: var(--pane-shadow);
+}
+.seat-integration-page .connection-mode { gap: 4px; }
+.seat-integration-page .connection-symbol { width: 54px; height: 54px; border-radius: 15px; }
+.seat-integration-page .sentry-settings-sheet {
+  border-color: var(--pane-line);
+  border-radius: 14px;
+  background: var(--pane-surface);
+  box-shadow: var(--pane-shadow);
+}
+.seat-integration-page .sentry-settings-sheet .ui-typography-code {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  background: var(--pane-well);
+}
+.seat-integration-page .connection-preferences > .console-fold {
+  overflow: clip;
+  border-color: var(--pane-line);
+  border-radius: 12px;
+  background: var(--pane-surface);
+}
+.seat-integration-page .console-fold > summary {
+  padding-inline: clamp(16px, 2vw, 26px);
+  border-radius: inherit;
+  background: var(--pane-well);
+}
+.seat-integration-page .console-fold[open] > summary { border-color: var(--pane-line); border-radius: 11px 11px 0 0; }
+@media (hover: hover) {
+  .seat-integration-page .console-fold > summary:hover { background: color-mix(in srgb, var(--foreground) 5%, var(--pane-well)); }
+}
+.seat-integration-page .console-fold > .sentry-mode-row { padding: 16px clamp(16px, 2vw, 26px); }
+
+.admin-esi-gateway-page .settings-browser { gap: 18px; }
+.admin-esi-gateway-page .gateway-section-nav { border: 1px solid var(--pane-line); background: var(--pane-well); }
+.admin-esi-gateway-page .gateway-section-nav a[aria-current] { background: var(--pane-surface); }
+.admin-esi-gateway-page .settings-section-title { margin-bottom: 10px; font-size: 18px; }
+.admin-esi-gateway-page .gateway-section { gap: 16px; }
+body[data-theme] .management-content .admin-esi-gateway-page .ui-management-card {
+  border-color: var(--pane-line);
+  border-radius: 14px;
+  background: var(--pane-surface);
+  box-shadow: var(--pane-shadow);
+}
+.admin-esi-gateway-page .gateway-section .ui-management-card > .ui-card-header {
+  min-height: 48px;
+  padding: 12px clamp(16px, 2vw, 24px);
+  border-bottom-color: var(--pane-line);
+}
+.admin-esi-gateway-page .ui-management-card > .ui-card-body { padding: clamp(16px, 2vw, 24px); }
+.admin-esi-gateway-page #gateway-runtime > .ui-row,
+.admin-esi-gateway-page .sentry-connection-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 16px;
+  margin: 0;
+}
+.admin-esi-gateway-page #gateway-runtime > .ui-row > .ui-col { grid-column: auto; padding: 0; }
+.admin-esi-gateway-page .sentry-connection-panels .ui-descriptions { grid-template-columns: minmax(0, 1fr); }
+.admin-esi-gateway-page #gateway-runtime .ui-descriptions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 22px;
+}
+.admin-esi-gateway-page #gateway-runtime .ui-descriptions-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+}
+.admin-esi-gateway-page #gateway-runtime .ui-descriptions-item > :is(dt, dd) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.admin-esi-gateway-page #gateway-runtime .ui-descriptions-item-label { font-size: 13px; color: var(--text-secondary); }
+.admin-esi-gateway-page #gateway-runtime .ui-descriptions-item-value { color: var(--foreground); font-weight: 550; font-variant-numeric: tabular-nums; }
+.admin-esi-gateway-page .ui-progress {
+  appearance: none;
+  width: 0;
+  min-width: 0;
+  height: 6px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: var(--pane-well);
+  color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--pane-line);
+}
+.admin-esi-gateway-page .ui-progress::-webkit-progress-bar { border-radius: inherit; background: transparent; }
+.admin-esi-gateway-page .ui-progress::-webkit-progress-value { border-radius: inherit; background: var(--primary); }
+.admin-esi-gateway-page .ui-progress::-moz-progress-bar { border-radius: inherit; background: var(--primary); }
+@media (prefers-contrast: more) {
+  .admin-esi-gateway-page .ui-progress { box-shadow: inset 0 0 0 1px var(--input-border); }
+}
+@media (forced-colors: active) {
+  .admin-esi-gateway-page .ui-progress {
+    appearance: auto;
+    height: 8px;
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: Highlight;
+    accent-color: auto;
+    box-shadow: none;
+  }
+  .admin-esi-gateway-page .ui-progress::-webkit-progress-value { background: Highlight; }
+  .admin-esi-gateway-page .ui-progress::-moz-progress-bar { background: Highlight; }
+}
+.admin-esi-gateway-page .gateway-section .management-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  align-items: start;
+  gap: 12px;
+  padding: 16px clamp(16px, 2vw, 24px);
+  border: 1px solid var(--pane-line);
+  border-radius: 12px;
+  background: var(--pane-well);
+}
+.admin-esi-gateway-page .management-facts > div { display: grid; justify-items: start; gap: 3px; }
+.admin-esi-gateway-page .management-facts dd { font-size: 18px; }
+
+@container console (max-width: 760px) {
+  .admin-esi-gateway-page #gateway-runtime > .ui-row,
+  .admin-esi-gateway-page .sentry-connection-panels { grid-template-columns: minmax(0, 1fr); }
+}
+@container console (max-width: 480px) {
+  .seat-integration-page .connection-preferences { gap: 12px; }
+  .seat-integration-page .connection-identity { gap: 12px; padding: 14px; }
+  .seat-integration-page .connection-symbol { width: 42px; height: 42px; border-radius: 12px; }
+  .seat-integration-page .connection-symbol svg { width: 24px; height: 24px; }
+  .admin-esi-gateway-page .gateway-section-nav { width: 100%; }
+  .admin-esi-gateway-page #gateway-runtime .ui-descriptions { column-gap: 12px; }
+}

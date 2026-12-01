@@ -2,7 +2,7 @@ import { msg } from "@/lib/i18n";
 import { useState, type ReactNode, type RefObject } from "react";
 import { AlertDialog, Dialog } from "radix-ui";
 import { X } from "lucide-react";
-import { Button } from "./button";
+import { Button } from "../button";
 import { cn } from "@/lib/utils";
 import "./dialog.css";
 

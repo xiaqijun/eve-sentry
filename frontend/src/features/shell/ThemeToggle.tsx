@@ -1,4 +1,4 @@
-import { ThemeSelect } from "@/components/ui/seat/theme-select";
+import { ThemeSelect } from "@/components/ui/primitives/theme-select";
 
 import { useTheme } from "./ThemeContext";
 

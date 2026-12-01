@@ -5,11 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
-    "build": "node tooling/sync-seat-ui.mjs --check && tsc --noEmit -p tsconfig.app.json && vite build",
+    "build": "tsc --noEmit -p tsconfig.app.json && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "test": "vitest run --environment jsdom --no-cache"
   },
   "dependencies": {
+    "@pikoloo/darwin-ui": "2.1.0",
     "@tanstack/react-query": "5.102.8",
     "lucide-react": "1.45.0",
     "react": "19.2.8",
@@ -27,7 +28,7 @@
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",
     "@vitejs/plugin-react": "6.1.1",
-    "jsdom": "^25.0.1",
+    "jsdom": "27.4.0",
     "typescript": "6.0.2",
     "vite": "8.3.0",
     "vitest": "5.0.0",

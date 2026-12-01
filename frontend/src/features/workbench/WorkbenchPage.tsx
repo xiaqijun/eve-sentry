@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Button, MetricValue, Tag, Tooltip } from "@/components/ui";
+import { Alert, Button, MetricValue, Tooltip } from "@/components/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -9,6 +9,7 @@ import { buildTacticalGraph } from "./tacticalGraph";
 import { TacticalStarMap } from "./TacticalStarMap";
 import { intelFeedback } from "./intelFeedback";
 import { MapSettingsButton } from "./MapSettingsButton";
+import { WindowToolbar } from "../shell/WindowToolbar";
 import type {
   AlertItem,
   BootstrapPayload,
@@ -140,6 +141,7 @@ export function mergeBootstrapStreamUpdate(
 
 export function WorkbenchPage() {
   const [fitSignal, setFitSignal] = useState(0);
+  const [locationSlot, setLocationSlot] = useState<HTMLSpanElement | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedSystem = searchParams.get("system")?.trim() || "";
   const [streamFailed, setStreamFailed] = useState(false);
@@ -226,12 +228,10 @@ export function WorkbenchPage() {
   </div>;
   return (
     <div className="sentry-map-workspace">
-      <header className="sentry-map-controls">
+      <WindowToolbar><header className="sentry-map-controls">
         <h1 className="sentry-map-title">星图态势</h1>
         <div className="sentry-map-tools" role="group" aria-label="星图工具">
-          <Tag color={selected ? "blue" : "gray"}>
-            <span>当前定位</span><strong>{selected?.name || "全部星系"}</strong>
-          </Tag>
+          <span ref={setLocationSlot} />
           <MapSettingsButton />
           <Button aria-label="Fit 星图" size="sm" variant="outline" onClick={() => {
             const next = new URLSearchParams(searchParams);
@@ -241,17 +241,8 @@ export function WorkbenchPage() {
             setFitSignal((value) => value + 1);
           }}>重置视图</Button>
         </div>
-      </header>
-      <section className="sentry-map-metrics" aria-label="态势统计">
-        <MetricValue label="当前敌对人数" value={bootstrap ? currentHostileCount : "—"} tone={currentHostileCount > 0 ? "danger" : undefined} />
-        <MetricValue label="在线监控星系" value={bootstrap && !dataFailed && onlineMonitorNodeCount === 0 ? (
-          <Tooltip trigger={["hover", "focus"]} content="暂无在线监控，暂不能判断星系是否安全">
-            <span className="star-map-coverage-hint" tabIndex={0} aria-label="在线监控星系 0，暂无监控覆盖">0 <small>未覆盖</small></span>
-          </Tooltip>
-        ) : bootstrap ? onlineMonitorNodeCount : "—"} />
-        <MetricValue label="当前有敌星系" value={bootstrap ? hostileSystemNodes.length : "—"} tone={hostileSystemNodes.length > 0 ? "danger" : undefined} />
-        <MetricValue label="更新时间" value={formatClock(bootstrap?.generated_at)} />
-      </section>
+      </header></WindowToolbar>
+
 
       {(graphData.nodes.length > 0 && dataFailed) || (requestedSystem && bootstrap && !requestedId) ? (
         <Alert type={dataFailed ? "error" : "warning"} content={<>
@@ -266,6 +257,12 @@ export function WorkbenchPage() {
           graphData={graphData}
           emptyContent={emptyContent}
           focusSystemId={requestedId}
+          locationSlot={locationSlot}
+          onLocateSystem={name => setSearchParams(previous => {
+            const next = new URLSearchParams(previous);
+            next.set("system", name);
+            return next;
+          }, { replace: true })}
           onSelectSystem={setSelectedSystemId}
         />
         {selected && !dataFailed ? (
@@ -273,17 +270,29 @@ export function WorkbenchPage() {
             <small>{String(selected.region || "未知区域")} · ID {selected.system_id}</small></div>
         ) : null}
       </section>
-      <details className="console-fold sentry-map-legend">
-        <summary><span className="fold-title">节点状态图例</span></summary>
-        <div className="map-legend-items">
-          <span><i className="legend-dot monitor" />在线监控</span>
-          <span><i className="legend-dot danger" />实时敌对</span>
-          <span><i className="legend-dot intel" />活跃情报</span>
-          <span><i className="legend-dot loss" />近 1 小时损失</span>
-          <span><i className="legend-dot selected" />当前选中</span>
-          <small>数字徽标表示敌对人数或损失数</small>
-        </div>
-      </details>
+      <div className="map-status-bar">
+        <section className="sentry-map-metrics" aria-label="态势统计">
+          <MetricValue label="当前敌对人数" value={bootstrap ? currentHostileCount : "—"} tone={currentHostileCount > 0 ? "danger" : undefined} />
+          <MetricValue label="在线监控星系" value={bootstrap && !dataFailed && onlineMonitorNodeCount === 0 ? (
+            <Tooltip trigger={["hover", "focus"]} content="暂无在线监控，暂不能判断星系是否安全">
+              <span className="star-map-coverage-hint" tabIndex={0} aria-label="在线监控星系 0，暂无监控覆盖">0 <small>未覆盖</small></span>
+            </Tooltip>
+          ) : bootstrap ? onlineMonitorNodeCount : "—"} />
+          <MetricValue label="当前有敌星系" value={bootstrap ? hostileSystemNodes.length : "—"} tone={hostileSystemNodes.length > 0 ? "danger" : undefined} />
+          <MetricValue label="更新时间" value={formatClock(bootstrap?.generated_at)} />
+        </section>
+        <details className="console-fold sentry-map-legend">
+          <summary><span className="fold-title">节点状态图例</span></summary>
+          <div className="map-legend-items">
+            <span><i className="legend-dot monitor" />在线监控</span>
+            <span><i className="legend-dot danger" />实时敌对</span>
+            <span><i className="legend-dot intel" />活跃情报</span>
+            <span><i className="legend-dot loss" />近 1 小时损失</span>
+            <span><i className="legend-dot selected" />当前选中</span>
+            <small>数字徽标表示敌对人数或损失数</small>
+          </div>
+        </details>
+      </div>
     </div>
   );
 }
