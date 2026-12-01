@@ -20,8 +20,9 @@ function RouteErrorPage() {
     : error instanceof Error ? error.message : "页面加载失败";
   return (
     <main className="route-error-page">
-      <Card title="页面暂时无法显示">
+      <Card>
         <Space direction="vertical" size="medium">
+          <h1>页面暂时无法显示</h1>
           <Typography.Text type="secondary">{message}</Typography.Text>
           <Space>
             <Button variant="default" onClick={() => window.location.reload()}>重新加载</Button>

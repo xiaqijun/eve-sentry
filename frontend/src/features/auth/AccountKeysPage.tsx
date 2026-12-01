@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
-import { Button, Card, ConfirmDialog, Input, Pagination, Space, Table, Typography } from "@/components/ui";
+import "@/components/records.css";
+import { RecordInspector } from "@/components/RecordInspector";
+import { useEffect, useRef, useState } from "react";
+import { Button, Card, ConfirmDialog, Descriptions, Input, Pagination, Space, Table, Typography } from "@/components/ui";
 import { Ban, KeyRound, RotateCcw, Trash2 } from "lucide-react";
 
 import {
@@ -26,6 +28,8 @@ const KEY_TYPE_LABELS: Record<ApiKeyRecord["key_type"], string> = {
 };
 
 export function AccountKeysPage() {
+  const [selectedKeyId, setSelectedKeyId] = useState<string>();
+  const inspectorTrigger = useRef<HTMLButtonElement>(null);
   const feedback = useOperationFeedback();
   const [keys, setKeys] = useState<ApiKeyRecord[]>([]);
   const [page, setPage] = useState(1);
@@ -37,6 +41,7 @@ export function AccountKeysPage() {
   const [createdSecret, setCreatedSecret] = useState("");
   const [keyToDelete, setKeyToDelete] = useState<ApiKeyRecord | null>(null);
   const deletion = useManagementDialogAction();
+  const selectedKey = keys.find((key) => key.key_id === selectedKeyId);
   const activeKeys = keys.filter((key) => key.status === "active");
   const canEnable = (key: ApiKeyRecord) => [
     "revoked by user",
@@ -100,15 +105,14 @@ export function AccountKeysPage() {
       title: "设备名称",
       dataIndex: "name",
       render: (_: unknown, key: ApiKeyRecord) => (
-        <Space>
-          <span className="ui-key-icon"><KeyRound size={14} /></span>
-          <span className="ui-key-name"><strong>{key.name}</strong><small>{KEY_TYPE_LABELS[key.key_type]}</small></span>
-        </Space>
+        <button type="button" className="console-data-link" aria-label={`查看 ${key.name}`} aria-expanded={selectedKeyId === key.key_id}
+          onClick={(event) => { inspectorTrigger.current = event.currentTarget; setSelectedKeyId(key.key_id); }}>
+          <span className="record-glyph" aria-hidden="true"><KeyRound size={15} /></span><span>{key.name}</span>
+        </button>
       ),
     },
     { title: "密钥前缀", dataIndex: "key_prefix", render: (value: string) => <Typography.Text code>{value}…</Typography.Text> },
     { title: "状态", dataIndex: "status", render: (value: ApiKeyRecord["status"]) => <KeyStatusTag status={value} /> },
-    { title: "最后使用", dataIndex: "last_used_at", render: (value?: string) => formatTime(value) },
     {
       title: "操作",
       render: (_: unknown, key: ApiKeyRecord) => (
@@ -122,41 +126,56 @@ export function AccountKeysPage() {
   ];
 
   return (
-    <div className="account-shell">
+    <div className="account-shell record-workspace">
       <ManagementPageHeader title="设备密钥" />
       <ManagementError error={error} />
-      <div className="sentry-keys-layout">
-        <Card className="account-key-card ui-management-card" title={<Space><KeyRound size={17} />客户端访问凭据</Space>}>
-          <ManagementSummary ariaLabel="密钥摘要" items={[
-            { label: "密钥总数", value: keys.length },
-            { label: "有效密钥", value: activeKeys.length },
-          ]} />
-          <Table<ApiKeyRecord> border={false} columns={columns} data={pagedKeys} loading={loading} noDataElement={localIssuance ? "暂无设备密钥" : "暂无已接入的 Seat 密钥"} pagination={false} rowKey="key_id" />
-          {keys.length > ACCOUNT_KEY_PAGE_SIZE ? <Pagination current={page} pageSize={ACCOUNT_KEY_PAGE_SIZE} showTotal total={keys.length} onChange={setPage} /> : null}
-        </Card>
-        <details className="console-fold">
-          <summary><span className="fold-title">{localIssuance ? "签发设备密钥" : "密钥签发方式"}</span></summary>
-          <div className="sentry-key-controls">
-            {localIssuance ? (
-              createdSecret ? (
-                <Space direction="vertical" style={{ width: "100%" }}>
-                  <label htmlFor="created-device-key">设备密钥（仅显示一次）</label>
-                  <Input id="created-device-key" value={createdSecret} readOnly />
-                  <Button onClick={() => setCreatedSecret("")}>完成</Button>
-                </Space>
-              ) : (
-                <form className="account-key-form" onSubmit={(event) => {
-                  event.preventDefault();
-                  void createKey();
-                }}>
-                  <label htmlFor="new-device-name">设备名称</label>
-                  <Input id="new-device-name" value={deviceName} onChange={setDeviceName} maxLength={80} disabled={creating} />
-                  <Button type="submit" variant="default" loading={creating} disabled={!deviceName.trim()}>创建设备密钥</Button>
-                </form>
-              )
-            ) : !loading ? <p className="management-hint">客户端密钥统一由 GloryNavy_Seat 签发、绑定和吊销。</p> : null}
-          </div>
-        </details>
+      <div className="record-layout">
+        <div className="record-browser">
+          <Card className="account-key-card ui-management-card collection-panel">
+            <div className="collection-command">
+              <h2 className="collection-title"><KeyRound size={17} aria-hidden="true" />客户端访问凭据</h2>
+              <ManagementSummary ariaLabel="密钥摘要" items={[
+                { label: "密钥总数", value: keys.length },
+                { label: "有效密钥", value: activeKeys.length },
+              ]} />
+            </div>
+            <Table<ApiKeyRecord> className="admin-record-table account-record-table" border={false} columns={columns} data={pagedKeys} loading={loading} noDataElement={localIssuance ? "暂无设备密钥" : "暂无已接入的 Seat 密钥"} pagination={false} rowKey="key_id" />
+            {keys.length > ACCOUNT_KEY_PAGE_SIZE ? <Pagination current={page} pageSize={ACCOUNT_KEY_PAGE_SIZE} showTotal total={keys.length} onChange={setPage} /> : null}
+          </Card>
+          <details className="console-fold">
+            <summary><span className="fold-title">{localIssuance ? "签发设备密钥" : "密钥签发方式"}</span></summary>
+            <div className="sentry-key-controls">
+              {localIssuance ? (
+                createdSecret ? (
+                  <Space direction="vertical" style={{ width: "100%" }}>
+                    <label htmlFor="created-device-key">设备密钥（仅显示一次）</label>
+                    <Input id="created-device-key" value={createdSecret} readOnly />
+                    <Button onClick={() => setCreatedSecret("")}>完成</Button>
+                  </Space>
+                ) : (
+                  <form className="account-key-form" onSubmit={(event) => {
+                    event.preventDefault();
+                    void createKey();
+                  }}>
+                    <label htmlFor="new-device-name">设备名称</label>
+                    <Input id="new-device-name" value={deviceName} onChange={setDeviceName} maxLength={80} disabled={creating} />
+                    <Button type="submit" variant="default" loading={creating} disabled={!deviceName.trim()}>创建设备密钥</Button>
+                  </form>
+                )
+              ) : !loading ? <p className="management-hint">客户端密钥统一由 GloryNavy_Seat 签发、绑定和吊销。</p> : null}
+            </div>
+          </details>
+        </div>
+        <RecordInspector label="密钥详情" title={selectedKey?.name || "密钥详情"} recordId={selectedKey?.key_id}
+          trigger={inspectorTrigger} onClose={() => setSelectedKeyId(undefined)}>
+          {selectedKey && <Descriptions column={1} size="small" data={[
+            { label: "设备名称", value: selectedKey.name },
+            { label: "类型", value: KEY_TYPE_LABELS[selectedKey.key_type] },
+            { label: "密钥前缀", value: <code>{selectedKey.key_prefix}…</code> },
+            { label: "状态", value: <KeyStatusTag status={selectedKey.status} /> },
+            { label: "最后使用", value: formatTime(selectedKey.last_used_at) },
+          ]} />}
+        </RecordInspector>
       </div>
       {keyToDelete ? (
         <ConfirmDialog

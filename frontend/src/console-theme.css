@@ -13,8 +13,6 @@
   --theme-accent-text: var(--primary-foreground);
   --theme-accent-surface: var(--info-surface);
   --theme-accent-border: var(--info-border);
-  --theme-radius: 8px;
-  --theme-card-shadow: 0 1px 2px rgb(15 23 42 / 6%);
   --ui-success: var(--success);
   --ui-success-surface: var(--success-surface);
   --ui-warning: var(--warning-text);
@@ -22,8 +20,6 @@
   --ui-danger: var(--destructive);
   --ui-danger-surface: var(--danger-surface);
 }
-
-:root[data-theme="dark"] { --theme-card-shadow: 0 1px 2px rgb(0 0 0 / 16%); }
 
 body,
 body[data-theme="dark"] {
@@ -46,18 +42,6 @@ body[data-theme="dark"] {
   font-family: inherit;
   color: var(--theme-text);
   background: var(--theme-page);
-}
-
-body {
-  --primary-5: 29, 78, 216;
-  --primary-6: 37, 99, 235;
-  --primary-7: 30, 64, 175;
-}
-
-body[data-theme="dark"] {
-  --primary-5: 147, 197, 253;
-  --primary-6: 96, 165, 250;
-  --primary-7: 191, 219, 254;
 }
 
 body[data-theme] :is(.ui-input, .ui-input-inner-wrapper) {

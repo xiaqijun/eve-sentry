@@ -1,10 +1,11 @@
+import { Input as DarwinInput } from "@pikoloo/darwin-ui/input";
 import { ChevronDown, Eye, EyeOff } from "lucide-react";
 import { Popover, Switch as SwitchPrimitive } from "radix-ui";
 import { cloneElement, createContext, useContext, useId, useState } from "react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { msg } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { SearchInput as SeatSearchInput } from "@/components/search-input";
+import { SearchInput as SearchField } from "./search-input";
 import "./controls.css";
 
 type InputProps = Omit<ComponentProps<"input">, "onChange"> & {
@@ -13,15 +14,18 @@ type InputProps = Omit<ComponentProps<"input">, "onChange"> & {
   allowClear?: boolean;
 };
 
-function TextInput({ className, onChange, allowClear, ...props }: InputProps) {
-  return <input {...props} className={cn("ui-input", className)}
+function TextInput({ className, onChange, ...props }: Omit<ComponentProps<typeof DarwinInput>, "onChange"> & {
+  onChange?: (value: string) => void;
+}) {
+  return <DarwinInput {...props} className={cn("ui-input", className)}
     onChange={onChange ? (event) => onChange(event.currentTarget.value) : undefined} />;
 }
 
-function Password({ className, ...props }: InputProps) {
+function Password({ className, onChange, allowClear, ...props }: InputProps) {
   const [visible, setVisible] = useState(false);
   return <div className={cn("ui-input-inner-wrapper", className)}>
-    <TextInput {...props} type={visible ? "text" : "password"} />
+    <input {...props} className="ui-input" type={visible ? "text" : "password"}
+      onChange={onChange ? (event) => onChange(event.currentTarget.value) : undefined} />
     <button type="button" disabled={props.disabled} aria-label={visible ? msg("隐藏密码") : msg("显示密码")} aria-pressed={visible}
       className="ui-input-action" onClick={() => setVisible((value) => !value)}>
       {visible ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -30,7 +34,7 @@ function Password({ className, ...props }: InputProps) {
 }
 
 function SearchInput({ allowClear, value, onChange, className, ...props }: InputProps) {
-  return <SeatSearchInput {...props} role="searchbox" className={cn("ui-input", className, !allowClear && "search-without-clear")}
+  return <SearchField {...props} role="searchbox" className={cn("ui-input", className, !allowClear && "search-without-clear")}
     value={String(value ?? "")} onChange={(event) => onChange?.(event.currentTarget.value)} onClear={() => onChange?.("")} />;
 }
 
@@ -70,7 +74,7 @@ export function MultiSelect<Value extends string | number>({ id, label, value, o
     </Popover.Trigger>
     <Popover.Portal>
       <Popover.Content className="ui-multi-select" align="start" sideOffset={4} collisionPadding={8} aria-label={label}>
-        <SeatSearchInput role="searchbox" aria-label={msg("搜索{0}", label)} placeholder={msg("搜索")} value={search}
+        <SearchField role="searchbox" aria-label={msg("搜索{0}", label)} placeholder={msg("搜索")} value={search}
           onChange={(event) => setSearch(event.currentTarget.value)} onClear={() => setSearch("")} />
         <div className="ui-multi-options">
           {visible.map((option) => <label key={option.value} className="ui-select-option">

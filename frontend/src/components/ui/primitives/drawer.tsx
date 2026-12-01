@@ -3,7 +3,7 @@ import { Dialog as Primitive } from "radix-ui";
 import { X } from "lucide-react";
 import { msg } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { Button } from "./button";
+import { Button } from "../button";
 import "./dialog.css";
 import "./controls.css";
 

@@ -258,11 +258,15 @@ describe("split management pages", () => {
     expect(apiMocks.createMyKey).toHaveBeenCalledTimes(1);
     expect(apiMocks.createMyKey).toHaveBeenCalledWith("本地监控端");
     expect(container.querySelector("#created-device-key")).toHaveValue("test-only-secret");
-    expect(container).toHaveTextContent("独立版客户端");
     const done = [...container.querySelectorAll("button")].find((button) => button.textContent === "完成");
     await act(async () => done!.click());
     expect(container.querySelector("#created-device-key")).toBeNull();
     expect(container).toHaveTextContent("本地监控端");
+    const name = container.querySelector<HTMLButtonElement>('[aria-label="查看 本地监控端"]')!;
+    await act(async () => name.click());
+    const detail = document.querySelector('[aria-label="密钥详情"]');
+    expect(detail).toHaveTextContent("独立版客户端");
+    expect(detail).toHaveTextContent("最后使用");
   });
 
   it("allows manually revoked keys to be enabled or deleted", async () => {

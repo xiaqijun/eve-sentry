@@ -101,13 +101,19 @@
   align-items: center;
   border-radius: 999px;
   padding: 2px;
-  background: var(--input-border);
-  transition: background-color 150ms ease;
+  background: var(--switch-track);
+  transition: background-color var(--motion-control) var(--motion-ease);
 }
 .ui-switch[data-state="checked"] { background: var(--primary); }
 .ui-switch:disabled { opacity: 0.55; }
-.ui-switch-thumb { width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform 150ms ease; }
-.ui-switch-thumb[data-state="checked"] { transform: translateX(16px); }
+.ui-switch-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform var(--motion-control) var(--motion-ease);
+}
+.ui-switch-thumb[data-state="checked"] { background: var(--primary-foreground); transform: translateX(16px); }
 .ui-tabs-list { display: flex; gap: 6px; margin-bottom: 14px; border-bottom: 1px solid var(--border); }
 .ui-tabs-tab { padding: 8px 12px; color: var(--muted); }
 .ui-tabs-tab[data-state="active"] { border-bottom: 2px solid var(--primary); color: var(--primary-hover); }

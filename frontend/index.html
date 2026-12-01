@@ -3,10 +3,26 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>EVE Sentry Workbench</title>
+    <meta name="color-scheme" content="light dark" />
+    <title>EVE Sentry</title>
+    <script>
+      {
+        const root = document.documentElement;
+        let appearance = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        try {
+          const saved = localStorage.getItem("eve-sentry-theme");
+          if (saved === "light" || saved === "dark") appearance = saved;
+        } catch {
+          // Storage may be unavailable in an embedded browser.
+        }
+        root.dataset.theme = appearance;
+        root.classList.toggle("dark", appearance === "dark");
+        root.style.colorScheme = appearance;
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
-  </html>
+</html>

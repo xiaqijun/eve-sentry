@@ -1,8 +1,9 @@
+import { Table as DarwinTable, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from "@pikoloo/darwin-ui/table";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState, type ComponentProps, type Key, type ReactNode } from "react";
 import { msg } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { Button } from "./button";
+import { Button } from "../button";
 import { Empty, Spin } from "./presentation";
 import "./controls.css";
 
@@ -25,34 +26,41 @@ export function Table<Row extends object>({ columns, data, rowKey, rowClassName,
   const [page, setPage] = useState(1);
   const pageSize = pagination ? pagination.pageSize : data.length || 1;
   const currentPage = Math.min(page, Math.max(1, Math.ceil(data.length / pageSize)));
-  const rows = data.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  return <div className={cn("ui-table", className)} data-size={size} aria-busy={loading || undefined}>
-    <TableViewport style={{ maxHeight: scroll?.y }}>
-      <table style={{ minWidth: scroll?.x }}>
-        <thead><tr>{columns.map((column, index) => <th key={column.dataIndex ?? index} scope="col"
-          className="ui-table-th" style={{ width: column.width }}>{column.title}</th>)}</tr></thead>
-        <tbody>
-          {rows.map((row, index) => {
-            const values = row as Record<string, Row[keyof Row]>;
-            const key = typeof rowKey === "function" ? rowKey(row) : String(values[rowKey]);
-            return <tr className={cn("ui-table-tr", rowClassName?.(row))} key={key}>
-              {columns.map((column, columnIndex) => {
-                const value = column.dataIndex == null ? undefined : values[column.dataIndex];
-                return <td className="ui-table-td" key={column.dataIndex ?? columnIndex}>
-                  {column.render ? column.render(value, row, index) : value == null ? "—" : String(value)}
-                </td>;
+  const rows = pagination ? data.slice((currentPage - 1) * pageSize, currentPage * pageSize) : data;
+  return (
+    <div className={cn("ui-table darwin-data-table", className)} data-size={size} aria-busy={loading || undefined}>
+      <TableViewport style={{ maxHeight: scroll?.y }}>
+        <div style={{ minWidth: scroll?.x }}>
+          <DarwinTable>
+            <TableHead><tr>{columns.map((column, index) => (
+              <TableHeaderCell scope="col" key={column.dataIndex ?? index} className="ui-table-th" style={{ width: column.width }}>
+                {column.title}
+              </TableHeaderCell>
+            ))}</tr></TableHead>
+            <TableBody>
+              {rows.map((row, index) => {
+                const values = row as Record<string, Row[keyof Row]>;
+                const key = typeof rowKey === "function" ? rowKey(row) : String(values[rowKey]);
+                return <TableRow key={key} className={cn("ui-table-tr", rowClassName?.(row))}>
+                  {columns.map((column, columnIndex) => {
+                    const value = column.dataIndex == null ? undefined : values[column.dataIndex];
+                    return <TableCell key={column.dataIndex ?? columnIndex} className="ui-table-td">
+                      {column.render ? column.render(value, row, index) : value == null ? "—" : String(value)}
+                    </TableCell>;
+                  })}
+                </TableRow>;
               })}
-            </tr>;
-          })}
-          {rows.length === 0 ? <tr><td colSpan={columns.length} className="ui-table-td">
-            {loading ? <Spin /> : <Empty description={noDataElement} />}
-          </td></tr> : null}
-        </tbody>
-      </table>
-    </TableViewport>
-    {pagination && data.length > pagination.pageSize ?
-      <Pagination current={currentPage} pageSize={pageSize} total={data.length} onChange={setPage} /> : null}
-  </div>;
+              {!rows.length && <tr><TableCell colSpan={columns.length} className="ui-table-td">
+                {loading ? <Spin /> : <Empty description={noDataElement} />}
+              </TableCell></tr>}
+            </TableBody>
+          </DarwinTable>
+        </div>
+      </TableViewport>
+      {pagination && data.length > pageSize &&
+        <Pagination current={currentPage} pageSize={pageSize} total={data.length} onChange={setPage} />}
+    </div>
+  );
 }
 
 export function Pagination({ current, pageSize, total, onChange, showTotal, className }:

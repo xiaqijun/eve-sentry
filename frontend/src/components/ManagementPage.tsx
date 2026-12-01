@@ -1,5 +1,6 @@
 import { Alert, Avatar, Button, PageHeading, Tag } from "@/components/ui";
 import { RefreshCw as IconRefresh } from "lucide-react";
+import { WindowToolbar } from "../features/shell/WindowToolbar";
 
 export function ManagementPageHeader({
   title,
@@ -19,7 +20,7 @@ export function ManagementPageHeader({
   extra?: React.ReactNode;
 }) {
   return (
-    <PageHeading title={title} kicker={kicker} subtitle={subtitle} className="content-page-header" actions={extra || onRefresh ? (
+    <WindowToolbar><PageHeading title={title} kicker={kicker} subtitle={subtitle} className="content-page-header" actions={extra || onRefresh ? (
       <>
         {extra}
         {onRefresh ? (
@@ -28,7 +29,7 @@ export function ManagementPageHeader({
           </Button>
         ) : null}
       </>
-    ) : null} />
+    ) : null} /></WindowToolbar>
   );
 }
 

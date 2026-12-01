@@ -3,9 +3,8 @@ import { Tooltip as TooltipPrimitive } from "radix-ui";
 import type { ComponentProps, CSSProperties, ReactElement, ReactNode } from "react";
 import { msg } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import {
-  Card as SeatCard, CardAction, CardContent, CardHeader, CardTitle,
-} from "./card";
+import { Badge, type BadgeVariant } from "@pikoloo/darwin-ui/badge";
+import { Card as Surface, CardContent, CardHeader, CardTitle } from "@pikoloo/darwin-ui/card";
 import "./controls.css";
 
 type ContentProps = { children?: ReactNode; className?: string; style?: CSSProperties };
@@ -13,17 +12,16 @@ type ContentProps = { children?: ReactNode; className?: string; style?: CSSPrope
 export function Card({ title, extra, loading, children, className, ...props }:
   Omit<ComponentProps<"div">, "title"> & { title?: ReactNode; extra?: ReactNode; loading?: boolean }) {
   return (
-    <SeatCard className={cn("ui-card gap-0 py-0", className)} aria-busy={loading || undefined} {...props}>
+    <Surface className={cn("ui-card", className)} aria-busy={loading || undefined} {...props}>
       {title != null || extra != null ? (
-        <CardHeader className="ui-card-header flex min-w-0 items-center justify-between gap-3 border-b border-border p-4">
-          <CardTitle className="ui-card-header-title min-w-0">{title}</CardTitle>
-          {extra != null ? <CardAction className="ui-card-extra self-center">{extra}</CardAction> : null}
+        <CardHeader className="ui-card-header flex-row items-center justify-between gap-3 space-y-0 border-b p-4">
+          {typeof title === "string" ? <CardTitle className="ui-card-header-title min-w-0">{title}</CardTitle> :
+            <div className="ui-card-header-title min-w-0">{title}</div>}
+          {extra != null && <div className="ui-card-extra">{extra}</div>}
         </CardHeader>
       ) : null}
-      <CardContent className="ui-card-body min-w-0 p-4">
-        {loading && !children ? <Spin /> : children}
-      </CardContent>
-    </SeatCard>
+      <CardContent className="ui-card-body min-w-0 p-4">{loading && !children ? <Spin /> : children}</CardContent>
+    </Surface>
   );
 }
 
@@ -62,8 +60,13 @@ function Title({ heading = 2, className, ...props }: ContentProps & { heading?: 
 
 export const Typography = { Text, Paragraph, Title };
 
-export function Tag({ color = "gray", className, children }: ContentProps & { color?: string }) {
-  return <span className={cn("ui-tag inline-flex items-center rounded-md px-2 py-1 text-xs", className)} data-tone={color}>{children}</span>;
+const badgeVariants: Record<string, BadgeVariant> = {
+  red: "destructive", green: "success", orange: "warning", gold: "warning", blue: "info", cyan: "info",
+};
+
+export function Tag({ color = "gray", className, children, style }: ContentProps & { color?: string }) {
+  return <Badge variant={badgeVariants[color] ?? "secondary"} className={cn("ui-tag", className)}
+    data-tone={color} style={style}>{children}</Badge>;
 }
 
 export function Avatar({ size = 32, children, className }: ContentProps & { size?: number }) {
