@@ -88,6 +88,17 @@ export interface VerifiedCharacter {
   zkill?: ZkillStats;
 }
 
+export interface HostilePerson {
+  name: string;
+  character_id?: number | null;
+}
+
+export interface HostileRoster {
+  system_name: string;
+  system_id?: number | null;
+  personnel: HostilePerson[];
+}
+
 export interface ZkillStats {
   source?: "zkillboard" | string;
   character_id?: number;
@@ -164,6 +175,7 @@ export interface BootstrapPayload {
   reports: ReportItem[];
   observations?: ObservationItem[];
   active_intel?: ActiveIntelItem[];
+  hostile_personnel?: HostileRoster[];
   alerts: AlertItem[];
   clients: ClientsPayload;
   config: ConfigPayload | null;

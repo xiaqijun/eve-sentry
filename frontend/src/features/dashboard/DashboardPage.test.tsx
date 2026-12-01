@@ -44,10 +44,16 @@ describe("DashboardPage", () => {
         summary: {},
       },
       reports: [],
+      hostile_personnel: [{
+        system_name: "S-KSWL",
+        system_id: 30003615,
+        personnel: [{ name: "Alice", character_id: 101 }],
+      }],
       alerts: [{
         id: "live-alert",
         system_name: "S-KSWL",
         system_id: 30003615,
+        hostile_count: 7,
         names: ["Alice", "Bob", "Carol", "Dave", "Eve Long Name"],
         verified_characters: [
           {
@@ -112,11 +118,13 @@ describe("DashboardPage", () => {
     });
 
     expect(container).toHaveTextContent("工作台");
-    expect(container).toHaveTextContent("在线监控星系");
-    expect(container).toHaveTextContent("当前敌对人数");
+    expect(container.querySelector('a[href="#coverage"]')).toHaveTextContent(/在线监控 \d+ 个星系/);
+    expect(container.querySelector(".overview-metric:first-child dt")).toHaveTextContent("敌对人数");
+    expect(container.querySelector(".overview-metric:last-child dt")).toHaveTextContent("有敌星系");
     expect(container.querySelector(".coverage-fold")).not.toHaveAttribute("open");
-    expect(container.querySelector(".threat-total strong")).toBeVisible();
-    expect(container).toHaveTextContent("异常客户端");
+    expect(container.querySelector(".overview-metric:first-child dd")).toHaveTextContent("1");
+    expect(container.querySelector(".overview-metric:last-child dd")).toHaveTextContent("1");
+    expect(container).not.toHaveTextContent("监控节点异常");
     expect(container).toHaveTextContent("当前敌对星系");
     expect(container).toHaveTextContent("S-KSWL");
     expect(container).not.toHaveTextContent("威胁度");
@@ -132,8 +140,17 @@ describe("DashboardPage", () => {
     expect(container).not.toHaveTextContent("Scout Two");
     expect(container).toHaveTextContent("Kedama");
     expect(container).toHaveTextContent("监控中");
-    expect(container).toHaveTextContent("Alice");
-    expect(container).toHaveTextContent("Eve Long Name");
+    const systemRow = container.querySelector(".overview-system");
+    expect(systemRow?.querySelector('a[href="/?system=S-KSWL"]')).toHaveAccessibleName("在星图查看 S-KSWL");
+    expect(systemRow?.querySelectorAll("button, a")).toHaveLength(1);
+    expect(systemRow?.querySelector(".overview-hostiles")).toHaveTextContent("1 人");
+    expect(systemRow).not.toHaveTextContent("Alice");
+    expect(container.querySelector(".overview-timeline")).toHaveTextContent("Alice");
+    expect(container.querySelector(".overview-timeline")).not.toHaveTextContent("Eve Long Name");
+    const eventDetails = container.querySelector<HTMLButtonElement>(".overview-event-roster");
+    await act(async () => eventDetails?.click());
+    expect(document.body.querySelector('[role="dialog"] .overview-roster-total')).toHaveTextContent("敌对 7 人 · 名单 5 人");
+    expect(document.body.querySelector('[role="dialog"] a[href="https://zkillboard.com/character/105/"]')).toHaveTextContent("Eve Long Name");
     expect(container).toHaveTextContent("监控客户端 · 不应被省略的完整名称 · 1.0.19");
     expect(container).not.toHaveTextContent("预警端不属于监控覆盖");
 
