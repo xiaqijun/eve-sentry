@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Alert, Avatar, Button, Descriptions, Drawer, Empty, PageHeading, Spin, Table, Tag, Typography, type TableColumnProps } from "@/components/ui";
+import { Alert, Avatar, Button, Descriptions, Drawer, Empty, Spin, Table, Tag, Typography, type TableColumnProps } from "@/components/ui";
 import { RefreshCw as IconRefresh } from "lucide-react";
 import {
   ChevronRight,
@@ -209,7 +209,6 @@ export function DashboardPage() {
   const lastUpdatedLabel = lastUpdated?.toDateString() === new Date().toDateString()
     ? lastUpdated.toLocaleTimeString("zh-CN", { hour12: false })
     : formatTime(lastUpdatedISO);
-  const coverageWarning = onlineSystems === 0 || abnormalNodes > 0;
   const hasThreatCounts = hasData && (currentHostiles > 0 || onlineSystems > 0);
 
   const clientColumns: TableColumnProps<ClientStatusRow>[] = [
@@ -220,62 +219,72 @@ export function DashboardPage() {
     { title: "最后上报", dataIndex: "lastSeen", render: (value?: string) => <SnapshotTime value={value} now={snapshotNow} /> },
   ];
 
+  const actions = (
+    <div className="workspace-page-actions dashboard-actions">
+      {hasData && <Button variant="ghost" size="icon" asChild>
+        <a href="#coverage" title="跳到监控覆盖" aria-label="跳到监控覆盖" onClick={() => {
+          const coverage = coverageRef.current;
+          if (coverage) {
+            coverage.open = true;
+            coverage.querySelector("summary")?.focus({ preventScroll: true });
+          }
+        }}>
+          <MonitorCheck size={16} aria-hidden="true" />
+        </a>
+      </Button>}
+      <Button className="dashboard-refresh" icon={<IconRefresh aria-hidden="true" />} loading={refreshing} variant="ghost" size="icon"
+        title="刷新实时数据" aria-label="刷新实时数据" onClick={() => void bootstrapQuery.refetch()}>
+        <span className="sr-only">刷新实时数据</span>
+      </Button>
+      <Button variant="default" asChild><a href="/">打开星图</a></Button>
+    </div>
+  );
+  const status = (
+    <div className="overview-status" data-stale={bootstrapQuery.isError}>
+      {hasData && <span className="overview-connection" data-live={live}>{live ? "实时" : "定时刷新"}</span>}
+      {lastUpdated ? (
+        <span title={formatTime(lastUpdatedISO)}>
+          最近成功获取 <time dateTime={lastUpdatedISO}>{lastUpdatedLabel}</time>
+        </span>
+      ) : <span>{refreshing ? "正在获取数据" : "尚未获取实时数据"}</span>}
+    </div>
+  );
+
   return (
     <div className="dashboard-page">
-      <WindowToolbar><PageHeading title="工作台" className="dashboard-header" actions={
-        <>
-          <Button icon={<IconRefresh />} loading={refreshing} variant="outline" onClick={() => void bootstrapQuery.refetch()}>刷新实时数据</Button>
-          <Button variant="default" asChild><a href="/">打开星图</a></Button>
-        </>
-      } /></WindowToolbar>
+      <WindowToolbar>
+        <header className="workspace-page-heading dashboard-header">
+          <div className="workspace-page-title"><h1>工作台</h1></div>
+          {desktop && <>{status}{actions}</>}
+        </header>
+      </WindowToolbar>
       <section className="overview-board" aria-label="实时敌情" aria-busy={!hasData && refreshing}>
         {bootstrapQuery.isError && hasData && <div className="overview-data-warning" role="alert">
           <TriangleAlert size={16} aria-hidden="true" />
           刷新失败，当前显示上次数据
         </div>}
-        <header className="overview-summary">
-          <div className="overview-metrics" role="group" aria-label="当前敌情统计">
-            <div className="overview-metric" data-active={currentHostiles > 0} title="敌对人数">
-              <span className="overview-metric-icon overview-metric-pilot" aria-hidden="true" />
-              <dl>
-                <dt className="sr-only">敌对人数</dt>
-                <dd>{hasThreatCounts ? <AnimatedCount value={currentHostiles} /> : "—"}</dd>
-              </dl>
-            </div>
-            <div className="overview-metric" title="有敌星系">
-              <span className="overview-metric-icon overview-metric-system" aria-hidden="true" />
-              <dl>
-                <dt className="sr-only">有敌星系</dt>
-                <dd>{hasThreatCounts ? <AnimatedCount value={systems.length} /> : "—"}</dd>
-              </dl>
-            </div>
-          </div>
-          <div className="overview-context">
-            {hasData && <a className="overview-coverage-link" href="#coverage" data-warning={coverageWarning} onClick={() => {
-              const coverage = coverageRef.current;
-              if (coverage) {
-                coverage.open = true;
-                coverage.querySelector("summary")?.focus({ preventScroll: true });
-              }
-            }}>
-              {coverageWarning ? <TriangleAlert size={15} aria-hidden="true" /> : <MonitorCheck size={15} aria-hidden="true" />}
-              <span>{onlineSystems === 0 ? "暂无在线监控"
-                : abnormalNodes > 0 ? `${abnormalNodes} 个监控节点异常` : `在线监控 ${onlineSystems} 个星系`}</span>
-              <ChevronRight size={13} aria-hidden="true" />
-            </a>}
-            <div className="overview-status" data-stale={bootstrapQuery.isError}>
-              {hasData && <span className="overview-connection" data-live={live}>{live ? "实时" : "定时刷新"}</span>}
-              {lastUpdated ? (
-                <span title={formatTime(lastUpdatedISO)}>
-                  最近成功获取 <time dateTime={lastUpdatedISO}>{lastUpdatedLabel}</time>
-                </span>
-              ) : <span>{refreshing ? "正在获取数据" : "尚未获取实时数据"}</span>}
-            </div>
-          </div>
-        </header>
+        {!desktop && <div className="overview-mobile-tools">{status}{actions}</div>}
         <div className="overview-columns">
           <section className="overview-systems" aria-labelledby="live-system-heading">
-            <h2 id="live-system-heading"><CircleDot size={17} aria-hidden="true" />当前敌对星系</h2>
+            <header className="overview-systems-header">
+              <h2 id="live-system-heading"><CircleDot size={17} aria-hidden="true" />当前敌对星系</h2>
+              <div className="overview-metrics" role="group" aria-label="当前敌情统计">
+                <div className="overview-metric" data-active={currentHostiles > 0} title="敌对人数">
+                  <span className="overview-metric-icon overview-metric-pilot" aria-hidden="true" />
+                  <dl>
+                    <dt className="sr-only">敌对人数</dt>
+                    <dd>{hasThreatCounts ? <AnimatedCount value={currentHostiles} /> : "—"}</dd>
+                  </dl>
+                </div>
+                <div className="overview-metric" title="有敌星系">
+                  <span className="overview-metric-icon overview-metric-system" aria-hidden="true" />
+                  <dl>
+                    <dt className="sr-only">有敌星系</dt>
+                    <dd>{hasThreatCounts ? <AnimatedCount value={systems.length} /> : "—"}</dd>
+                  </dl>
+                </div>
+              </div>
+            </header>
             {!hasData ? (
               <div className="overview-initial">
                 {refreshing ? <div role="status"><Spin /><p>正在获取监控与敌情数据…</p></div>
@@ -349,7 +358,11 @@ export function DashboardPage() {
         {hasData && <details className="console-fold coverage-fold" ref={coverageRef} open={desktop && clients.length > 0}>
           <summary id="coverage">
             <span className="fold-title"><MonitorCheck size={16} aria-hidden="true" />监控覆盖</span>
-            <span>{clients.length} 个节点 · {coveredSystems} 个星系</span>
+            <span>{clients.length} 个节点
+              {coveredSystems > 0 && coveredSystems !== onlineSystems && ` · 覆盖 ${coveredSystems} 个星系`} · {onlineSystems > 0
+                ? `在线监控 ${onlineSystems} 个星系`
+                : <span className="coverage-warning">暂无在线监控</span>}
+            </span>
             {abnormalNodes > 0 && <span className="coverage-warning">异常节点 <b>{abnormalNodes}</b></span>}
           </summary>
           {clients.length > 0 ? (
