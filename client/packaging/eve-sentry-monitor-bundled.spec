@@ -69,6 +69,7 @@ hiddenimports += collect_submodules("paddleocr", filter=keep_paddleocr_module)
 datas = [
     (str(ROOT / "resources" / "alert.wav"), "resources"),
     (str(ROOT / "resources" / "spin-up.svg"), "resources"),
+    (str(ROOT / "resources" / "workspace"), "resources/workspace"),
     (str(ROOT / "resources" / "spin-down.svg"), "resources"),
 ]
 datas += collect_model_files()

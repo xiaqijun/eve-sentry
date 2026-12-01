@@ -18,11 +18,11 @@ from PyQt6.QtGui import QCloseEvent, QDesktopServices
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QApplication,
+    QButtonGroup,
     QCheckBox,
     QFileDialog,
     QFormLayout,
     QFrame,
-    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
@@ -33,7 +33,10 @@ from PyQt6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QScrollArea,
+    QSizePolicy,
     QSpinBox,
+    QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -54,8 +57,9 @@ from app.core.heartbeat import (
     summarize_heartbeat_error,
 )
 from app.intel_client import IntelApiClient, IntelApiError, is_valid_api_key
+from app.ui.motion import install_pane_transition
 from app.ui.settings import normalize_server_url, server_url_validation_error
-from app.ui.theme import APP_QSS, monitor_button_style, status_card_style
+from app.ui.theme import add_sidebar_identity, install_window_theme, set_label_tone, set_source_icon
 from app.version import current_version
 
 
@@ -339,9 +343,9 @@ class ChannelClientWindow(QMainWindow):
         self._status_cards: dict[str, tuple[QFrame, QLabel]] = {}
 
         self.setWindowTitle(f"EVE Sentry 预警频道日志客户端 {current_version()}")
-        self.setMinimumSize(880, 650)
-        self.resize(1020, 720)
-        self.setStyleSheet(APP_QSS)
+        self.setMinimumSize(720, 460)
+        self.resize(1040, 660)
+        install_window_theme(self)
         self._build_ui()
         self._apply_config()
         self._refresh_channels()
@@ -350,121 +354,182 @@ class ChannelClientWindow(QMainWindow):
         root = QWidget()
         root.setObjectName("appRoot")
         self.setCentralWidget(root)
-        layout = QVBoxLayout(root)
-        layout.setContentsMargins(20, 16, 20, 16)
-        layout.setSpacing(12)
+        window = QHBoxLayout(root)
+        window.setContentsMargins(0, 0, 0, 0)
+        window.setSpacing(0)
 
-        title_row = QHBoxLayout()
-        title_block = QVBoxLayout()
-        title = QLabel("预警频道日志客户端")
-        title.setObjectName("pageTitle")
-        subtitle = QLabel("只读取已选择的 EVE 聊天日志，并交由服务端解析预警情报")
-        subtitle.setObjectName("targetMeta")
-        title_block.addWidget(title)
-        title_block.addWidget(subtitle)
-        title_row.addLayout(title_block)
-        title_row.addStretch()
+        sidebar = QFrame()
+        sidebar.setObjectName("sourceSidebar")
+        sidebar.setFixedWidth(196)
+        sources = QVBoxLayout(sidebar)
+        sources.setContentsMargins(12, 20, 12, 14)
+        sources.setSpacing(4)
+        add_sidebar_identity(sources, "预警频道日志客户端")
+        sources.addSpacing(22)
+
+        self.pages = QStackedWidget()
+        self.page_title = QLabel()
+        self.page_title.setObjectName("pageTitle")
+        navigation = QButtonGroup(self)
+        self.records_button = QPushButton("监听记录")
+        self.settings_button = QPushButton("监听设置")
+        for index, button in enumerate((self.records_button, self.settings_button)):
+            button.setObjectName("sourceItem")
+            set_source_icon(button, ("activity", "preferences")[index])
+            button.setCheckable(True)
+            navigation.addButton(button, index)
+            sources.addWidget(button)
+        navigation.idClicked.connect(self._show_page)
+        sources.addSpacing(18)
+        divider = QFrame()
+        divider.setObjectName("sidebarDivider")
+        divider.setFixedHeight(1)
+        sources.addWidget(divider)
+        sources.addSpacing(6)
+
+        list_header = QHBoxLayout()
+        channel_label = QLabel("频道")
+        channel_label.setObjectName("fieldLabel")
+        self.refresh_button = QPushButton("刷新")
+        self.refresh_button.clicked.connect(self._refresh_channels)
+        list_header.addWidget(channel_label)
+        list_header.addStretch()
+        list_header.addWidget(self.refresh_button)
+        sources.addLayout(list_header)
+        self.channel_list = QListWidget()
+        self.channel_list.setAccessibleName("监听频道")
+        self.channel_list.setObjectName("channelSources")
+        self.channel_list.setStyleSheet(
+            "QListWidget#channelSources { background: transparent; border: 1px solid transparent; }"
+            "QListWidget#channelSources:focus { border-color: palette(link); }"
+            "QListWidget#channelSources::item { padding: 5px 3px; }"
+        )
+        self.channel_list.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.channel_list.itemChanged.connect(self._update_channel_count)
+        sources.addWidget(self.channel_list, 1)
+        sources.addWidget(self._make_status_card("channels", "已选频道", "0"))
         version = QLabel(f"v{current_version()}")
         version.setObjectName("brandMeta")
-        title_row.addWidget(version)
-        layout.addLayout(title_row)
+        sources.addWidget(version)
+        window.addWidget(sidebar)
 
-        cards = QGridLayout()
-        cards.setHorizontalSpacing(10)
-        for index, (key, label, value) in enumerate(
-            (
-                ("state", "运行状态", "未启动"),
-                ("channels", "已选频道", "0"),
-                ("uploaded", "本次上报", "0"),
-                ("success", "最近同步", "—"),
-            )
+        workspace = QWidget()
+        workspace.setObjectName("workspace")
+        content = QVBoxLayout(workspace)
+        content.setContentsMargins(0, 0, 0, 0)
+        content.setSpacing(0)
+        toolbar = QFrame()
+        toolbar.setObjectName("windowToolbar")
+        actions = QHBoxLayout(toolbar)
+        actions.setContentsMargins(20, 7, 18, 7)
+        actions.addWidget(self.page_title)
+        actions.addStretch()
+        self.start_button = QPushButton("开始监听")
+        self.start_button.setObjectName("primaryAction")
+        self.start_button.clicked.connect(self._start)
+        self.stop_button = QPushButton("停止监听")
+        self.stop_button.clicked.connect(self._stop)
+        self.stop_button.setEnabled(False)
+        self.stop_button.hide()
+        actions.addWidget(self.start_button)
+        actions.addWidget(self.stop_button)
+        content.addWidget(toolbar)
+
+        self.error_label = QLabel()
+        self.error_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.error_label.setWordWrap(True)
+        self.error_label.setMargin(12)
+        self.error_label.hide()
+        content.addWidget(self.error_label)
+        self.pages.addWidget(self._build_event_panel())
+        self.pages.addWidget(self._build_settings_panel())
+        content.addWidget(self.pages, 1)
+
+        footer_bar = QFrame()
+        footer_bar.setObjectName("workspaceFooter")
+        footer = QHBoxLayout(footer_bar)
+        footer.setContentsMargins(22, 10, 22, 10)
+        footer.setSpacing(18)
+        for key, title, value in (
+            ("state", "运行状态", "未启动"),
+            ("uploaded", "本次上报", "0"),
+            ("success", "最近同步", "—"),
         ):
-            cards.addWidget(self._make_status_card(key, label, value), 0, index)
-        layout.addLayout(cards)
+            footer.addWidget(self._make_status_card(key, title, value))
+        footer.addStretch()
+        content.addWidget(footer_bar)
+        window.addWidget(workspace, 1)
 
-        body = QHBoxLayout()
-        body.setSpacing(12)
-        body.addWidget(self._build_settings_panel(), 0)
-        body.addWidget(self._build_event_panel(), 1)
-        layout.addLayout(body, 1)
+        self._show_page(0 if self._config.server_url else 1)
+        install_pane_transition(self.pages)
+
+    def _show_page(self, index: int) -> None:
+        self.pages.setCurrentIndex(index)
+        button = self.settings_button if index == 1 else self.records_button
+        button.setChecked(True)
+        self.page_title.setText(button.text())
 
     def _build_settings_panel(self) -> QWidget:
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
         panel = QWidget()
         panel.setObjectName("settingsPanel")
-        panel.setFixedWidth(330)
+        panel.setMaximumWidth(660)
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(14, 12, 14, 12)
-        layout.setSpacing(10)
+        layout.setContentsMargins(20, 16, 20, 16)
+        layout.setSpacing(16)
 
-        connection_group = QGroupBox("连接配置")
+        connection_group = QGroupBox("服务端连接")
         connection_form = QFormLayout(connection_group)
+        connection_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.server_edit = QLineEdit()
+        self.server_edit.setAccessibleName("服务端地址")
         self.server_edit.setPlaceholderText("https://example.com")
         self.key_edit = QLineEdit()
+        self.key_edit.setAccessibleName("设备密钥")
         self.key_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.key_edit.setPlaceholderText("可留空，或填写 eve_...")
-        connection_form.addRow("服务端", self.server_edit)
+        self.key_edit.setPlaceholderText("eve_…（可选）")
+        connection_form.addRow("服务端地址", self.server_edit)
         connection_form.addRow("设备密钥", self.key_edit)
         layout.addWidget(connection_group)
 
         log_group = QGroupBox("日志来源")
-        log_layout = QVBoxLayout(log_group)
+        log_form = QFormLayout(log_group)
+        log_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         path_row = QHBoxLayout()
         self.log_dir_edit = QLineEdit()
+        self.log_dir_edit.setAccessibleName("日志目录")
         self.log_dir_edit.setReadOnly(True)
-        browse_button = QPushButton("选择")
-        browse_button.clicked.connect(self._browse_log_dir)
+        self.browse_button = QPushButton("选择…")
+        self.browse_button.setAccessibleName("选择日志目录")
+        self.browse_button.clicked.connect(self._browse_log_dir)
         path_row.addWidget(self.log_dir_edit, 1)
-        path_row.addWidget(browse_button)
-        log_layout.addLayout(path_row)
-
-        channel_actions = QHBoxLayout()
-        channel_label = QLabel("选择需要解析的频道")
-        channel_label.setObjectName("fieldLabel")
-        refresh_button = QPushButton("刷新")
-        refresh_button.clicked.connect(self._refresh_channels)
-        channel_actions.addWidget(channel_label)
-        channel_actions.addStretch()
-        channel_actions.addWidget(refresh_button)
-        log_layout.addLayout(channel_actions)
-        self.channel_list = QListWidget()
-        self.channel_list.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
-        self.channel_list.itemChanged.connect(self._update_channel_count)
-        log_layout.addWidget(self.channel_list, 1)
-
-        options = QHBoxLayout()
-        options.addWidget(QLabel("扫描间隔"))
+        path_row.addWidget(self.browse_button)
+        log_form.addRow("日志目录", path_row)
         self.interval_spin = QSpinBox()
         self.interval_spin.setRange(1, 10)
         self.interval_spin.setSuffix(" 秒")
-        options.addWidget(self.interval_spin)
-        options.addStretch()
-        log_layout.addLayout(options)
+        self.interval_spin.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        self.interval_spin.setAccessibleName("扫描间隔")
+        log_form.addRow("扫描间隔", self.interval_spin)
         self.ignore_existing_check = QCheckBox("首次启动忽略已有历史内容")
         self.ignore_existing_check.setToolTip("之后重新启动会从已保存的断点继续，不会漏掉离线期间追加的行")
-        log_layout.addWidget(self.ignore_existing_check)
-        layout.addWidget(log_group, 1)
-
-        action_row = QHBoxLayout()
-        self.start_button = QPushButton("开始监听")
-        self.start_button.setStyleSheet(monitor_button_style(active=False))
-        self.start_button.clicked.connect(self._start)
-        self.stop_button = QPushButton("停止")
-        self.stop_button.setEnabled(False)
-        self.stop_button.clicked.connect(self._stop)
-        action_row.addWidget(self.start_button, 1)
-        action_row.addWidget(self.stop_button)
-        layout.addLayout(action_row)
-        return panel
+        log_form.addRow(self.ignore_existing_check)
+        layout.addWidget(log_group)
+        layout.addStretch()
+        scroll.setWidget(panel)
+        return scroll
 
     def _build_event_panel(self) -> QWidget:
         panel = QWidget()
-        panel.setObjectName("workspace")
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setContentsMargins(22, 23, 22, 8)
+        layout.setSpacing(12)
         title_row = QHBoxLayout()
         title = QLabel("最近解析记录")
-        title.setObjectName("sectionTitle")
+        title.setObjectName("collectionTitle")
         open_button = QPushButton("打开日志目录")
         open_button.clicked.connect(self._open_log_dir)
         title_row.addWidget(title)
@@ -472,37 +537,42 @@ class ChannelClientWindow(QMainWindow):
         title_row.addWidget(open_button)
         layout.addLayout(title_row)
 
-        self.error_label = QLabel("")
-        self.error_label.setWordWrap(True)
-        self.error_label.setVisible(False)
-        layout.addWidget(self.error_label)
-
+        self.event_view = QStackedWidget()
+        empty = QLabel("暂无解析记录")
+        empty.setObjectName("brandMeta")
+        empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.event_view.addWidget(empty)
         self.event_table = QTableWidget(0, 4)
+        self.event_table.setObjectName("sourceTable")
+        self.event_table.setAccessibleName("最近解析记录")
         self.event_table.setHorizontalHeaderLabels(("时间", "频道", "结果", "日志内容"))
         self.event_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.event_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.event_table.setAlternatingRowColors(True)
+        self.event_table.setShowGrid(False)
         self.event_table.verticalHeader().setVisible(False)
+        self.event_table.verticalHeader().setDefaultSectionSize(40)
         header = self.event_table.horizontalHeader()
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        for column, width in enumerate((84, 122, 100)):
+            header.resizeSection(column, width)
         header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
-        layout.addWidget(self.event_table, 1)
+        self.event_view.addWidget(self.event_table)
+        layout.addWidget(self.event_view, 1)
         return panel
 
     def _make_status_card(self, key: str, title: str, value: str) -> QFrame:
         card = QFrame()
-        card.setObjectName("statusCard")
-        card.setStyleSheet(status_card_style("idle"))
-        card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(12, 8, 12, 8)
-        title_label = QLabel(title)
-        title_label.setObjectName("statusCardTitle")
+        row = QHBoxLayout(card)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(6)
+        caption = QLabel(title)
+        caption.setObjectName("fieldLabel")
         value_label = QLabel(value)
-        value_label.setObjectName("statusCardValue")
-        card_layout.addWidget(title_label)
-        card_layout.addWidget(value_label)
+        row.addWidget(caption)
+        row.addWidget(value_label)
+        row.addStretch()
         self._status_cards[key] = (card, value_label)
         return card
 
@@ -608,6 +678,8 @@ class ChannelClientWindow(QMainWindow):
         self.stop_button.setEnabled(False)
 
     def _set_controls_running(self, running: bool) -> None:
+        self.start_button.setVisible(not running)
+        self.stop_button.setVisible(running)
         self.start_button.setEnabled(not running)
         self.stop_button.setEnabled(running)
         self.server_edit.setEnabled(not running)
@@ -616,7 +688,8 @@ class ChannelClientWindow(QMainWindow):
         self.channel_list.setEnabled(not running)
         self.interval_spin.setEnabled(not running)
         self.ignore_existing_check.setEnabled(not running)
-        self.start_button.setStyleSheet(monitor_button_style(active=running))
+        self.browse_button.setEnabled(not running)
+        self.refresh_button.setEnabled(not running)
 
     def _on_status(self, payload: dict[str, Any]) -> None:
         state = str(payload.get("state") or "idle")
@@ -632,13 +705,17 @@ class ChannelClientWindow(QMainWindow):
         self._set_status_card("success", self._display_time(last_success))
         error = str(payload.get("last_error") or "")
         self.error_label.setText(error)
-        self.error_label.setStyleSheet("color: #f0b35a;" if state == "warning" else "color: #e66a76;")
+        set_label_tone(self.error_label, "warn" if state == "warning" else "danger")
         self.error_label.setVisible(bool(error))
 
     def _on_line(self, payload: dict[str, Any]) -> None:
         self.event_table.insertRow(0)
         for column, key in enumerate(("time", "channel", "result", "text")):
-            self.event_table.setItem(0, column, QTableWidgetItem(str(payload.get(key) or "")))
+            text = str(payload.get(key) or "")
+            item = QTableWidgetItem(text)
+            item.setToolTip(text)
+            self.event_table.setItem(0, column, item)
+        self.event_view.setCurrentWidget(self.event_table)
         while self.event_table.rowCount() > MAX_EVENT_ROWS:
             self.event_table.removeRow(self.event_table.rowCount() - 1)
 
@@ -649,9 +726,11 @@ class ChannelClientWindow(QMainWindow):
         self._set_status_card("state", "已停止", "idle")
 
     def _set_status_card(self, key: str, value: str, tone: str = "idle") -> None:
-        card, label = self._status_cards[key]
+        _, label = self._status_cards[key]
         label.setText(value)
-        card.setStyleSheet(status_card_style(tone))
+        if label.property("stateTone") != tone:
+            label.setProperty("stateTone", tone)
+            set_label_tone(label, tone)
 
     @staticmethod
     def _display_time(value: str) -> str:

@@ -2,33 +2,37 @@
 
 OVERLAY_PALETTES = {
     "light": {
-        "frame_top": "#f7f7f6",
-        "frame_bottom": "#ebebe9",
-        "frame_border": "#aaa9a5",
-        "divider": "#d9d8d5",
-        "canvas": "#fcfcfb",
+        "frame_top": "#f7f8fc",
+        "frame_bottom": "#edeff5",
+        "frame_border": "#a8aebb",
+        "divider": "#d8dde7",
+        "canvas": "#fbfcfe",
         "surface": "#ffffff",
-        "button_bottom": "#f4f4f2",
-        "control": "#eeedeb",
-        "control_pressed": "#e6e5e2",
-        "border": "#d1d0cd",
-        "text": "#2b2b28",
-        "secondary": "#53524e",
-        "muted": "#787772",
-        "focus": "#467ac5",
-        "menu": "#fbfbfa",
+        "button_bottom": "#f5f6fa",
+        "control": "#e9edf4",
+        "control_pressed": "#dce5f2",
+        "border": "#ced5e1",
+        "text": "#23252b",
+        "secondary": "#525a69",
+        "muted": "#687184",
+        "focus": "#0068ce",
+        "menu": "#fbfcff",
         "menu_selection": "#deebfc",
         "menu_selection_text": "#173657",
-        "map_link": "#a5a5a2",
-        "map_node": "#838480",
+        "map_link": "#aab4c5",
+        "map_node": "#7f8a9e",
         "map_offline": "#798496",
         "map_online": "#2c7e67",
         "map_warning": "#926221",
-        "map_local": "#b47a23",
+        "map_local": "#0063ba",
+        "map_local_fill": "#e8f2ff",
+        "map_local_border": "#b0d1f6",
+        "map_border": "#d4dbe8",
         "enemy_ring": "#b93048",
-        "enemy_fill": "#fbe2e6",
+        "enemy_fill": "#fbe9ed",
         "enemy_core": "#c43c55",
-        "enemy_label": "#fdebef",
+        "enemy_label": "#fff0f3",
+        "enemy_pressed": "#f2c8d3",
         "enemy_border": "#efc3cc",
         "enemy_text": "#8f253b",
         "status_idle": "#85847e",
@@ -37,33 +41,37 @@ OVERLAY_PALETTES = {
         "status_danger": "#bd3c50",
     },
     "dark": {
-        "frame_top": "#303033",
-        "frame_bottom": "#222225",
-        "frame_border": "#58585d",
-        "divider": "#424248",
-        "canvas": "#18181b",
-        "surface": "#3b3b40",
-        "button_bottom": "#303035",
-        "control": "#29292e",
-        "control_pressed": "#49494f",
-        "border": "#535359",
-        "text": "#f1f1f3",
-        "secondary": "#c9c8cb",
-        "muted": "#9a999f",
-        "focus": "#8ab7fd",
-        "menu": "#28282c",
+        "frame_top": "#31343e",
+        "frame_bottom": "#262933",
+        "frame_border": "#595f70",
+        "divider": "#454a59",
+        "canvas": "#20232c",
+        "surface": "#393e4b",
+        "button_bottom": "#313541",
+        "control": "#2e3340",
+        "control_pressed": "#444e61",
+        "border": "#50596a",
+        "text": "#f1f3fa",
+        "secondary": "#c3cad9",
+        "muted": "#a4aec1",
+        "focus": "#83baff",
+        "menu": "#2d3240",
         "menu_selection": "#344a67",
         "menu_selection_text": "#eef4ff",
-        "map_link": "#73737a",
-        "map_node": "#a0a0a7",
+        "map_link": "#686f84",
+        "map_node": "#9ea8bc",
         "map_offline": "#9297a6",
         "map_online": "#71caa9",
         "map_warning": "#f1c176",
-        "map_local": "#e8b66d",
+        "map_local": "#91c3ff",
+        "map_local_fill": "#2d4361",
+        "map_local_border": "#5279a6",
+        "map_border": "#444b5b",
         "enemy_ring": "#fb859c",
         "enemy_fill": "#542d39",
         "enemy_core": "#dc6680",
         "enemy_label": "#422833",
+        "enemy_pressed": "#69404f",
         "enemy_border": "#815062",
         "enemy_text": "#ffd0da",
         "status_idle": "#9a999f",
@@ -78,11 +86,10 @@ QFrame#overlayFrame {
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
         stop:0 %(frame_top)s, stop:1 %(frame_bottom)s);
     border: 1px solid %(frame_border)s;
-    border-radius: 12px;
+    border-radius: 13px;
 }
-QFrame#overlayDivider { border: none; background: %(divider)s; }
 QFrame#overlayStatusDot { border: none; border-radius: 3px; background: %(status_idle)s; }
-QLabel#overlayWindowTitle { color: %(text)s; font-size: 12px; font-weight: 600; }
+QLabel#overlayWindowTitle { color: %(text)s; font-size: 12px; font-weight: 700; }
 QLabel#statusLabel {
     color: %(secondary)s;
     background: transparent;
@@ -114,9 +121,8 @@ QPushButton#alertSoundStopButton {
     background: %(enemy_label)s;
     border-color: %(enemy_border)s;
 }
-QPushButton#alertSoundStopButton:hover, QPushButton#alertSoundStopButton:pressed {
-    background: %(enemy_fill)s;
-}
+QPushButton#alertSoundStopButton:hover { background: %(enemy_fill)s; }
+QPushButton#alertSoundStopButton:pressed { background: %(enemy_pressed)s; }
 QFrame#mapRangeControl {
     background: %(control)s;
     border: 1px solid %(divider)s;

@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFileDialog,
+    QFormLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -28,6 +29,7 @@ from PyQt6.QtWidgets import (
 from app.channels.log_watcher import DEFAULT_CHATLOG_DIR
 from app.channels.identity_logs import ClientAuthStateStore
 from app.intel_client import INVALID_API_KEY_MESSAGE
+from app.ui.theme import set_label_tone
 from app.version import current_version
 
 
@@ -82,7 +84,7 @@ def default_channel_settings_path() -> Path:
 
 
 class SettingsPanel(QWidget):
-    """Left-side control panel for OCR scan settings."""
+    """Desktop preferences for connection, recognition and alert sounds."""
 
     scan_settings_changed = pyqtSignal()
     server_url_changed = pyqtSignal(str)
@@ -102,41 +104,31 @@ class SettingsPanel(QWidget):
         self._auth_state_store = ClientAuthStateStore()
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 12, 14, 8)
-        layout.setSpacing(5)
+        layout.setContentsMargins(20, 18, 20, 18)
+        layout.setSpacing(12)
 
-        brand = QLabel("EVE SENTRY")
-        brand.setObjectName("brandTitle")
-        layout.addWidget(brand)
-
-        product = QLabel("监控客户端")
-        product.setObjectName("brandMeta")
-        layout.addWidget(product)
-
-        server_group = QGroupBox()
-        server_layout = QVBoxLayout(server_group)
-        server_layout.setContentsMargins(0, 4, 0, 0)
+        server_group = QGroupBox("服务端连接")
+        server_layout = QFormLayout(server_group)
+        server_layout.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        server_layout.setContentsMargins(14, 8, 14, 12)
         server_layout.setSpacing(4)
         server_label = QLabel("服务端")
         server_label.setObjectName("fieldLabel")
-        server_layout.addWidget(server_label)
         self._server_url_edit = QLineEdit(str(config["server_url"]))
-        self._server_url_edit.setFixedSize(
-            SETTINGS_LONG_INPUT_WIDTH,
-            SETTINGS_INPUT_HEIGHT,
-        )
+        self._server_url_edit.setFixedHeight(SETTINGS_INPUT_HEIGHT)
+        self._server_url_edit.setMinimumWidth(SETTINGS_LONG_INPUT_WIDTH)
+        self._server_url_edit.resize(SETTINGS_LONG_INPUT_WIDTH, SETTINGS_INPUT_HEIGHT)
         self._server_url_edit.setPlaceholderText("请输入服务端地址")
         self._server_url_edit.setClearButtonEnabled(True)
         self._server_url_edit.setToolTip("支持 http:// 或 https://；留空可关闭服务端通信")
-        server_layout.addWidget(self._server_url_edit)
+        server_label.setBuddy(self._server_url_edit)
+        server_layout.addRow(server_label, self._server_url_edit)
         key_label = QLabel("设备密钥")
         key_label.setObjectName("fieldLabel")
-        server_layout.addWidget(key_label)
         self._api_key_edit = QLineEdit(self._auth_state_store.api_key())
-        self._api_key_edit.setFixedSize(
-            SETTINGS_LONG_INPUT_WIDTH,
-            SETTINGS_INPUT_HEIGHT,
-        )
+        self._api_key_edit.setFixedHeight(SETTINGS_INPUT_HEIGHT)
+        self._api_key_edit.setMinimumWidth(SETTINGS_LONG_INPUT_WIDTH)
+        self._api_key_edit.resize(SETTINGS_LONG_INPUT_WIDTH, SETTINGS_INPUT_HEIGHT)
         self._api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self._api_key_edit.setPlaceholderText("eve_...")
         self._api_key_edit.setClearButtonEnabled(True)
@@ -151,16 +143,17 @@ class SettingsPanel(QWidget):
         self._api_key_edit.inputRejected.connect(
             lambda: self.set_auth_status(INVALID_API_KEY_MESSAGE, error=True)
         )
-        server_layout.addWidget(self._api_key_edit)
+        key_label.setBuddy(self._api_key_edit)
+        server_layout.addRow(key_label, self._api_key_edit)
         self._auth_status_label = QLabel("未启用认证")
         self._auth_status_label.setObjectName("authStatus")
         self._auth_status_label.setWordWrap(True)
-        server_layout.addWidget(self._auth_status_label)
+        server_layout.addRow(self._auth_status_label)
         layout.addWidget(server_group)
 
-        scan_group = QGroupBox()
+        scan_group = QGroupBox("窗口识别")
         scan_layout = QVBoxLayout(scan_group)
-        scan_layout.setContentsMargins(0, 4, 0, 0)
+        scan_layout.setContentsMargins(14, 8, 14, 12)
         scan_layout.setSpacing(4)
 
         interval_row = QHBoxLayout()
@@ -222,9 +215,9 @@ class SettingsPanel(QWidget):
             checkbox.toggled.connect(self._on_behavior_settings_changed)
         self._behavior_group.hide()
 
-        alert_group = QGroupBox()
+        alert_group = QGroupBox("预警声音")
         alert_layout = QVBoxLayout(alert_group)
-        alert_layout.setContentsMargins(0, 4, 0, 0)
+        alert_layout.setContentsMargins(14, 8, 14, 12)
         alert_layout.setSpacing(4)
         self._alert_sound_check = QCheckBox("告警声音")
         self._alert_sound_check.setChecked(bool(config["alert_sound_enabled"]))
@@ -346,26 +339,29 @@ class SettingsPanel(QWidget):
         )
         layout.addWidget(alert_group)
 
-        version_group = QGroupBox()
+        version_group = QGroupBox("客户端")
         version_layout = QVBoxLayout(version_group)
-        version_layout.setContentsMargins(0, 4, 0, 0)
+        version_layout.setContentsMargins(14, 8, 14, 12)
         version_layout.setSpacing(4)
         self._update_status_label = QLabel(f"当前 v{current_version()}")
         self._update_status_label.setObjectName("authStatus")
         self._update_status_label.setWordWrap(True)
         version_layout.addWidget(self._update_status_label)
-        layout.addStretch()
         layout.addWidget(version_group)
+        release_actions = QHBoxLayout()
 
         self._update_button = QPushButton("检查更新")
         self._update_button.setObjectName("secondaryAction")
         self._update_button.clicked.connect(self.update_requested.emit)
-        layout.addWidget(self._update_button)
+        release_actions.addWidget(self._update_button)
 
         diagnostics_button = QPushButton("导出诊断包")
         diagnostics_button.setObjectName("secondaryAction")
         diagnostics_button.clicked.connect(self.diagnostics_requested.emit)
-        layout.addWidget(diagnostics_button)
+        release_actions.addWidget(diagnostics_button)
+        release_actions.addStretch()
+        version_layout.addLayout(release_actions)
+        layout.addStretch()
 
         self._interval_spin.valueChanged.connect(self._on_scan_settings_changed)
         self._ocr_enabled_check.toggled.connect(self._on_scan_settings_changed)
@@ -437,14 +433,13 @@ class SettingsPanel(QWidget):
         return self._auth_state_store
 
     def set_auth_status(self, message: str, error: bool = False) -> None:
-        color = "#ff6b73" if error else "#37d6b0"
         text = " ".join(str(message or "").split())
         lowered = text.casefold()
         if "illegal header value" in lowered and "bearer" in lowered:
             text = INVALID_API_KEY_MESSAGE
         elif len(text) > MAX_AUTH_STATUS_LENGTH:
             text = f"{text[:MAX_AUTH_STATUS_LENGTH - 3]}..."
-        self._auth_status_label.setStyleSheet(f"color: {color};")
+        set_label_tone(self._auth_status_label, "danger" if error else "ok")
         self._auth_status_label.setText(text)
 
     def set_update_state(
