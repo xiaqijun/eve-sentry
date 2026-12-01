@@ -66,7 +66,7 @@ describe("dashboard data feedback", () => {
     expect(container).toHaveTextContent("暂无在线监控，暂不能判断星系是否安全");
     expect(container).toHaveTextContent("请先在客户端开启监控");
     expect(container).toHaveTextContent("最近成功获取");
-    expect(container.querySelector('a[href="#coverage"]')).toHaveTextContent("暂无在线监控");
+    expect(container.querySelector("#coverage")).toHaveTextContent("暂无在线监控");
     expect(container.querySelector(".overview-metric:first-child dd")).toHaveTextContent("—");
     expect(container).not.toHaveTextContent("当前监控范围内没有敌对");
   });

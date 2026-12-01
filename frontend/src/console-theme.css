@@ -64,7 +64,6 @@ body .ui-btn-primary:not(.ui-btn-status-danger, .ui-btn-status-warning, .ui-btn-
   background: var(--console-link);
 }
 
-.management-content .dashboard-page { max-width: 1440px; }
 
 .management-content .dashboard-header h1,
 .management-content .content-page-header .management-page-heading :is(h1, h2, h3, h4) {

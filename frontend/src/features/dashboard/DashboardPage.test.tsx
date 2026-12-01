@@ -118,12 +118,14 @@ describe("DashboardPage", () => {
     });
 
     expect(container).toHaveTextContent("工作台");
-    expect(container.querySelector('a[href="#coverage"]')).toHaveTextContent(/在线监控 \d+ 个星系/);
-    expect(container.querySelector(".overview-metric:first-child dt")).toHaveTextContent("敌对人数");
-    expect(container.querySelector(".overview-metric:last-child dt")).toHaveTextContent("有敌星系");
+    expect(container.querySelector('a[href="#coverage"]')).toHaveAccessibleName("跳到监控覆盖");
+    expect(container.querySelector(".dashboard-header .overview-metrics")).toBeNull();
+    expect(container.querySelector("#coverage")).toHaveTextContent(/在线监控 \d+ 个星系/);
+    expect(container.querySelector(".overview-systems-header .overview-metric:first-child dt")).toHaveTextContent("敌对人数");
+    expect(container.querySelector(".overview-systems-header .overview-metric:last-child dt")).toHaveTextContent("有敌星系");
     expect(container.querySelector(".coverage-fold")).not.toHaveAttribute("open");
-    expect(container.querySelector(".overview-metric:first-child dd")).toHaveTextContent("1");
-    expect(container.querySelector(".overview-metric:last-child dd")).toHaveTextContent("1");
+    expect(container.querySelector(".overview-systems-header .overview-metric:first-child dd")).toHaveTextContent("1");
+    expect(container.querySelector(".overview-systems-header .overview-metric:last-child dd")).toHaveTextContent("1");
     expect(container).not.toHaveTextContent("监控节点异常");
     expect(container).toHaveTextContent("当前敌对星系");
     expect(container).toHaveTextContent("S-KSWL");
@@ -131,7 +133,7 @@ describe("DashboardPage", () => {
     expect(container).toHaveTextContent("最新告警事件");
     expect(container).not.toHaveTextContent("级别");
     expect(container).toHaveTextContent("监控覆盖");
-    expect(container).toHaveTextContent("2 个节点 · 2 个星系");
+    expect(container.querySelector("#coverage")).toHaveTextContent("2 个节点");
     expect(container).toHaveTextContent("监控节点");
     expect(container).toHaveTextContent("所在星系");
     expect(container).toHaveTextContent("监控节点 1");
