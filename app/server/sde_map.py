@@ -226,7 +226,9 @@ class SdeMapImporter:
             return []
 
         try:
-            payload = yaml.safe_load(path.read_text(encoding="utf-8"))
+            loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+            with path.open(encoding="utf-8") as stream:
+                payload = yaml.load(stream, Loader=loader)
         except OSError as exc:
             raise SdeImportError(f"failed to read {path}: {exc}") from exc
         except Exception as exc:
@@ -399,6 +401,7 @@ class SdeMapImporter:
             region_name = region_name_by_id.get(region_id or 0, "") or "Unknown region"
             x, y = projected[system_id]
             raw_x, raw_y = self._coordinate_pair(row)
+            flat = row.get("position2D")
             systems.append(
                 {
                     "system_id": system_id,
@@ -409,6 +412,9 @@ class SdeMapImporter:
                     "region_id": region_id,
                     "sde_x": raw_x,
                     "sde_y": raw_y,
+                    "sde_map_position": isinstance(flat, dict) and all(
+                        self._optional_float(flat.get(axis)) is not None for axis in ("x", "y")
+                    ),
                     "security": self._optional_float(
                         row.get("security", row.get("securityStatus"))
                     ),

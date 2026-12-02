@@ -155,6 +155,9 @@ class MapConfigStore:
             }
         )
         self.save()
+        # A successful explicit import can replace legacy leaf files while
+        # preserving the same directory path, version marker and root mtime.
+        self._sde_catalogue = None
         return self.to_dict()
 
     def refresh_from_esi(self, resolver: Any | None) -> dict[str, Any]:

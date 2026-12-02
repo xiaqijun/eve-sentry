@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { act, forwardRef, useImperativeHandle } from "react";
+import { act, forwardRef, useImperativeHandle, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
@@ -102,8 +102,12 @@ describe("TacticalStarMap", () => {
       nodes: [...graphData.nodes, { ...hostile, id: "summary", kind: "hostile-summary" }],
     };
     try {
-      await act(async () => root.render(<TacticalStarMap graphData={data} locationSlot={toolbar}
-        onLocateSystem={locate} onSelectSystem={select} />));
+      function MenuMap() {
+        const [id, setId] = useState<number | null>(null);
+        return <TacticalStarMap graphData={{ ...data, nodes: data.nodes.map(node => ({ ...node, isSelected: node.systemId === id })) }}
+          locationSlot={toolbar} onLocateSystem={locate} onSelectSystem={next => { select(next); setId(next); }} />;
+      }
+      await act(async () => root.render(<MenuMap />));
       const trigger = toolbar.querySelector("button")!;
       await act(async () => {
         trigger.focus();
@@ -114,7 +118,8 @@ describe("TacticalStarMap", () => {
       await act(async () => items[1].click());
       expect(locate).toHaveBeenCalledWith(hostile.name);
       expect(select).toHaveBeenCalledWith(hostile.systemId);
-      expect(document.querySelector('[role="dialog"]')).toHaveTextContent("NCG-PW · 敌对详情");
+      expect(container.querySelector("aside")).toHaveAccessibleName("NCG-PW 星系详情");
+      expect(container.querySelector('[data-kind="hostile"]')).toHaveAttribute("aria-pressed", "true");
     } finally {
       await act(async () => root.unmount());
       toolbar.remove();
@@ -264,27 +269,16 @@ describe("TacticalStarMap", () => {
     container.remove();
   });
 
-  test("uses the pre-render hook only to lay out hostile summaries", async () => {
+  test("leaves the graph free of hostile summary callouts", async () => {
     const container = document.createElement("div");
-    document.body.appendChild(container);
     const root = createRoot(container);
-
-    await act(async () => {
-      root.render(
-        <TacticalStarMap graphData={graphData} onSelectSystem={() => {}} />,
-      );
-    });
-
-    const onRenderFramePre = forceGraphMock.latestProps?.onRenderFramePre as Function;
-    const fillRect = vi.fn();
-    expect(onRenderFramePre).toEqual(expect.any(Function));
-    onRenderFramePre({ fillRect } as unknown as CanvasRenderingContext2D, 1);
-    expect(fillRect).not.toHaveBeenCalled();
-
-    await act(async () => {
-      root.unmount();
-    });
-    container.remove();
+    try {
+      await act(async () => root.render(<TacticalStarMap graphData={graphData} onSelectSystem={() => {}} />));
+      expect(forceGraphMock.latestProps?.onRenderFramePre).toBeUndefined();
+      expect(container.querySelector("aside")).toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+    }
   });
 
   test("shows a readable empty state when there are no live hostile targets", async () => {
@@ -319,6 +313,7 @@ describe("TacticalStarMap", () => {
           ? {
               ...node,
               hostileCount: 3,
+              onlinePilots: [{ name: "Iona", characterId: 15, monitoring: true, alerts: true }],
               killCount: 1,
               hasAlerts: true,
               monitorCount: 1,
@@ -355,7 +350,8 @@ describe("TacticalStarMap", () => {
       fill: vi.fn(),
       stroke,
       fillRect: vi.fn(),
-      strokeRect: vi.fn(),
+      strokeText: vi.fn(),
+      roundRect: vi.fn(),
       fillText,
       measureText,
     } as unknown as CanvasRenderingContext2D;
@@ -375,12 +371,10 @@ describe("TacticalStarMap", () => {
       expect.any(Number),
     );
     expect(fillText).toHaveBeenCalledWith("0-UVHJ", expect.any(Number), expect.any(Number));
-    expect(fillText).toHaveBeenCalledWith("3", expect.any(Number), expect.any(Number));
-    expect(fillText).not.toHaveBeenCalledWith("敌:", expect.any(Number), expect.any(Number));
-    expect(fillText).not.toHaveBeenCalledWith("损:", expect.any(Number), expect.any(Number));
-    expect(fillText).not.toHaveBeenCalledWith("1", expect.any(Number), expect.any(Number));
-    expect(strokeColors).toContain("rgba(214, 69, 61, 0.24)");
-    expect(arc.mock.calls.length).toBeGreaterThanOrEqual(5);
+    expect(fillText).toHaveBeenCalledWith("敌 3", expect.any(Number), expect.any(Number));
+    expect(fillText).toHaveBeenCalledWith("1", expect.any(Number), expect.any(Number));
+    expect(strokeColors).toContain("#2167cf");
+    expect(arc).toHaveBeenCalled();
 
     await act(async () => {
       root.unmount();
@@ -388,162 +382,101 @@ describe("TacticalStarMap", () => {
     container.remove();
   });
 
-  test.each(["light", "dark"])("shows identity without ratings in %s hostile details", async (theme) => {
+  test.each(["light", "dark"])("shows live roster counts, identity, and adjacent systems in %s appearance", async theme => {
     window.localStorage.setItem(THEME_STORAGE_KEY, theme);
-    const hostileMembers = [
-      {
-        characterId: 90000001,
-        name: "Pilot One",
-        corporation: "Red Horizon",
-        alliance: "Northern Threat",
-        threatLevel: "high" as const,
-        threatScore: 88,
-      },
-      {
-        characterId: 90000002,
-        name: "Pilot Two",
-        corporation: "Red Horizon",
-        alliance: "Northern Threat",
-        threatLevel: "medium" as const,
-        threatScore: 61,
-      },
-    ];
-    const hostileCard = {
-      ...graphData.nodes[1],
-      id: "hostile-summary:NCG-PW",
-      name: "NCG-PW",
-      kind: "hostile-summary" as const,
-      x: 304,
-      y: 150,
-      fx: 304,
-      fy: 150,
-      hostileAnchorX: 180,
-      hostileAnchorY: 150,
-      hostileCount: 2,
-      threatLevel: "high" as const,
-      threatScore: 88,
-      hostileIntel: hostileMembers[0],
-      hostileMembers,
-    };
-    const hostileGraphData: TacticalGraphData = {
-      nodes: [...graphData.nodes, hostileCard],
-      links: [
-        ...graphData.links,
-        {
-          source: "NCG-PW",
-          target: hostileCard.id,
-          kind: "hostile-intel",
-        },
-      ],
-    };
-    const container = document.createElement("div");
-    document.body.appendChild(container);
+    const container = document.body.appendChild(document.createElement("div"));
     const root = createRoot(container);
+    const choose = vi.fn();
+    const hostile = {
+      ...graphData.nodes[1], isSelected: true, hostileCount: 3, currentHostileKnown: true,
+      onlinePilots: [{ name: "Iona", characterId: null, monitoring: false, alerts: null }],
+      hostileMembers: [{ name: "Pilot One", characterId: 90000001, corporation: "Red Horizon",
+        alliance: "Northern Threat", threatLevel: "high" as const, threatScore: 88 }],
+    };
+    try {
+      await act(async () => root.render(<ThemeProvider><TacticalStarMap
+        graphData={{ ...graphData, nodes: [graphData.nodes[0], hostile] }} onSelectSystem={choose} /></ThemeProvider>));
+      const detail = container.querySelector("aside")!;
+      expect(detail).toHaveAccessibleName("NCG-PW 星系详情");
+      expect(detail.querySelector('[data-kind="hostile"]')).toHaveAccessibleName("敌对 · 3 人");
+      expect(detail.querySelector('[aria-label="2 人待识别"]')).toHaveTextContent("+2待识别");
+      const person = detail.querySelector<HTMLButtonElement>(".system-person")!;
+      expect(person).toHaveTextContent("Pilot One");
+      expect(person.querySelector("img")?.src).toContain("/characters/90000001/portrait");
+      expect(detail.querySelector(".system-online-preview")).toHaveAccessibleName("查看全部 1 名在线角色");
+      await act(async () => person.click());
+      expect(detail.querySelector(".system-online-preview")).toBeNull();
+      expect(detail).toHaveTextContent("Red Horizon");
+      expect(detail).toHaveTextContent("Northern Threat");
+      expect(detail.querySelector("a")).toHaveAttribute("href", "https://zkillboard.com/character/90000001/");
+      await act(async () => person.click());
+      await act(async () => detail.querySelector<HTMLButtonElement>(".system-online-preview")!.click());
+      expect(detail.querySelector('[data-kind="online"]')).toHaveFocus();
+      expect(detail.querySelector(".system-online-preview")).toBeNull();
+      expect(detail).toHaveTextContent("Iona");
+      expect(detail).not.toHaveTextContent("Pilot One");
+      await act(async () => detail.querySelector<HTMLButtonElement>('[aria-label="查看相邻星系 0-UVHJ"]')!.click());
+      expect(choose).toHaveBeenCalledWith(30003615);
+      await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+      expect(choose).toHaveBeenCalledWith(null);
+      expect(document.documentElement.dataset.theme).toBe(theme);
+    } finally {
+      await act(async () => root.unmount());
+      window.localStorage.removeItem(THEME_STORAGE_KEY);
+      container.remove();
+    }
+  });
 
-    await act(async () => {
-      root.render(
-        <ThemeProvider>
-          <TacticalStarMap
-            graphData={hostileGraphData}
-            onSelectSystem={() => {}}
-          />
-        </ThemeProvider>,
-      );
-    });
+  test("shows unknown coverage in the mobile drawer without reporting zero hostiles", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 767px)", addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    const container = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(container);
+    const choose = vi.fn();
+    const current = { ...graphData.nodes[1], isSelected: true, currentHostileKnown: false, hostileCount: 0 };
+    try {
+      await act(async () => root.render(<TacticalStarMap
+        graphData={{ ...graphData, nodes: [graphData.nodes[0], current] }} onSelectSystem={choose} />));
+      const drawer = document.querySelector('[role="dialog"]')!;
+      expect(drawer).toHaveAccessibleName("NCG-PW 星系详情");
+      const choice = drawer.querySelector<HTMLButtonElement>('[data-kind="hostile"]')!;
+      expect(choice).toHaveAccessibleName("敌对 · 未知");
+      await act(async () => choice.click());
+      expect(drawer).toHaveTextContent("暂无敌情数据");
+      await act(async () => drawer.querySelector<HTMLButtonElement>('.ui-drawer-header button')!.click());
+      expect(choose).toHaveBeenCalledWith(null);
+    } finally {
+      await act(async () => root.unmount());
+      container.remove();
+    }
+  });
 
-    const fillText = vi.fn();
-    const fillRect = vi.fn();
-    const strokeRect = vi.fn();
-    const lineTo = vi.fn();
-    const context = {
-      save: vi.fn(),
-      restore: vi.fn(),
-      translate: vi.fn(),
-      scale: vi.fn(),
-      beginPath: vi.fn(),
-      moveTo: vi.fn(),
-      lineTo,
-      arc: vi.fn(),
-      fill: vi.fn(),
-      stroke: vi.fn(),
-      fillRect,
-      strokeRect,
-      fillText,
-      measureText: vi.fn((text: string) => ({ width: text.length * 5 })),
-      setLineDash: vi.fn(),
-    } as unknown as CanvasRenderingContext2D;
-    let drawNode = forceGraphMock.latestProps?.nodeCanvasObject;
-    let drawLink = forceGraphMock.latestProps?.linkCanvasObject;
-    let layoutNodes = forceGraphMock.latestProps?.onRenderFramePre;
-    let onNodeClick = forceGraphMock.latestProps?.onNodeClick as Function;
-
-    expect(drawNode).toEqual(expect.any(Function));
-    expect(layoutNodes).toEqual(expect.any(Function));
-    (layoutNodes as Function)(context, 1);
-    expect(hostileCard.hostileCardHidden).toBe(true);
-
-    await act(async () => {
-      onNodeClick(hostileGraphData.nodes[1]);
-    });
-    drawNode = forceGraphMock.latestProps?.nodeCanvasObject;
-    drawLink = forceGraphMock.latestProps?.linkCanvasObject;
-    layoutNodes = forceGraphMock.latestProps?.onRenderFramePre;
-    onNodeClick = forceGraphMock.latestProps?.onNodeClick as Function;
-    (layoutNodes as Function)(context, 1);
-    expect(hostileCard.hostileCardHidden).toBe(false);
-    expect(document.body).toHaveTextContent("NCG-PW · 敌对详情");
-    expect(document.body).toHaveTextContent("Pilot One");
-    expect(document.body).toHaveTextContent("Pilot Two");
-    expect(document.body).toHaveTextContent("2 名敌对");
-    expect(document.body.querySelector(
-      'a[aria-label="查看 Pilot One 的 zKillboard 战报"]',
-    )).toHaveAttribute(
-      "href",
-      "https://zkillboard.com/character/90000001/",
-    );
-    expect(document.body.querySelector(
-      'a[aria-label="查看 Pilot One 的 zKillboard 战报"]',
-    )).toHaveAttribute("target", "_blank");
-    (drawNode as Function)(hostileCard, context, 1);
-    expect(fillText).toHaveBeenCalledWith("Pilot One", expect.any(Number), expect.any(Number));
-    expect(document.body).not.toHaveTextContent(/高危|严重|中危|低危/);
-    expect(fillText.mock.calls.map((call) => call[0]).join(" ")).not.toMatch(/高危|严重|中危|低危|88/);
-    expect(fillText).toHaveBeenCalledWith("Red Horizon", expect.any(Number), expect.any(Number));
-    expect(fillText).toHaveBeenCalledWith("Northern Threat", expect.any(Number), expect.any(Number));
-    expect(fillText).toHaveBeenCalledWith("+1", expect.any(Number), expect.any(Number));
-    expect(fillRect.mock.calls.length).toBeGreaterThanOrEqual(4);
-    // The retired score track and animated score bar must not be painted.
-    expect(fillRect.mock.calls.some((call) => call[3] === 3)).toBe(false);
-    expect(strokeRect).toHaveBeenCalled();
-    expect(document.documentElement.dataset.theme).toBe(theme);
-
-    (drawLink as Function)(
-      {
-        ...hostileGraphData.links[1],
-        source: graphData.nodes[1],
-        target: hostileCard,
-      },
-      context,
-    );
-    expect(lineTo).toHaveBeenCalledTimes(3);
-
-    (layoutNodes as Function)(context, 0.2);
-    expect(hostileCard.hostileCardHidden).toBe(true);
-
-    (layoutNodes as Function)(context, 1);
-    expect(hostileCard.hostileCardHidden).toBe(false);
-    onNodeClick = forceGraphMock.latestProps?.onNodeClick as Function;
-    await act(async () => {
-      onNodeClick(hostileGraphData.nodes[1]);
-    });
-    layoutNodes = forceGraphMock.latestProps?.onRenderFramePre;
-    (layoutNodes as Function)(context, 1);
-    expect(hostileCard.hostileCardHidden).toBe(false);
-
-    window.localStorage.removeItem(THEME_STORAGE_KEY);
-    await act(async () => {
-      root.unmount();
-    });
-    container.remove();
+  test("keeps the complete roster and live neighbor summaries when the selected system is crowded", async () => {
+    const container = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(container);
+    const choose = vi.fn();
+    const pilots = Array.from({ length: 40 }, (_, index) => ({
+      name: `Pilot ${index + 1}`, characterId: index + 1, monitoring: false, alerts: null,
+    }));
+    const neighbor = { ...graphData.nodes[0], onlinePilots: pilots.slice(0, 2), hostileCount: 1, currentHostileKnown: true };
+    const selected = { ...graphData.nodes[1], onlinePilots: pilots, isSelected: true, hostileCount: 0,
+      neighbors: [{ name: neighbor.name, systemId: neighbor.systemId! }, { name: "Unobserved", systemId: 99 }] };
+    try {
+      await act(async () => root.render(<ThemeProvider><TacticalStarMap
+        graphData={{nodes: [neighbor, selected], links: graphData.links}} onSelectSystem={choose} /></ThemeProvider>));
+      const roster = container.querySelector('[aria-label="在线名单"]')!;
+      expect(roster.querySelectorAll("li")).toHaveLength(40);
+      expect(roster).toHaveTextContent("Pilot 40");
+      const gate = container.querySelector<HTMLButtonElement>('[aria-label="查看相邻星系 0-UVHJ"]')!;
+      expect(gate).toHaveAccessibleDescription("2 人在线，1 名敌对");
+      expect(container.querySelector('[aria-label="查看相邻星系 Unobserved"]')).toHaveAccessibleDescription("0 人在线，敌情未知");
+      expect(roster).not.toContainElement(gate);
+      await act(async () => gate.click());
+      expect(choose).toHaveBeenCalledWith(neighbor.systemId);
+    } finally {
+      await act(async () => root.unmount());
+      container.remove();
+    }
   });
 });

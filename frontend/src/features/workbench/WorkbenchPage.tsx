@@ -3,10 +3,11 @@ import { Alert, Button, MetricValue, Tooltip } from "@/components/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 
-import { connectAlerts, fetchBootstrap } from "./api";
+import { connectAlerts, fetchBootstrap, fetchGateMap } from "./api";
 import { mergeBootstrapStreamUpdate } from "./bootstrapStream";
 import { useWorkbenchStore } from "./store";
-import { buildTacticalGraph } from "./tacticalGraph";
+import { activityNeighborhood, currentMapSystems, indexGates, projectActivityMap } from "./activityMap";
+import type { TacticalGraphNode } from "./tacticalGraph";
 import { TacticalStarMap } from "./TacticalStarMap";
 import { intelFeedback } from "./intelFeedback";
 import { MapSettingsButton } from "./MapSettingsButton";
@@ -14,7 +15,6 @@ import { WindowToolbar } from "../shell/WindowToolbar";
 import type {
   AlertItem,
   BootstrapPayload,
-  MapSystem,
 } from "./types";
 
 import "./map-workspace.css";
@@ -36,20 +36,10 @@ function formatClock(value?: string): string {
   });
 }
 
-function selectedSystem(
-  bootstrap: BootstrapPayload | undefined,
-  selectedSystemId: number | null,
-): MapSystem | null {
-  if (!bootstrap || typeof selectedSystemId !== "number") {
-    return null;
-  }
-  const systems = Array.isArray(bootstrap.map?.systems) ? bootstrap.map.systems : [];
-  return systems.find((item) => item.system_id === selectedSystemId) || null;
-}
-
 export { mergeBootstrapStreamUpdate } from "./bootstrapStream";
 
 export function WorkbenchPage() {
+  const [hops, setHops] = useState(3);
   const [fitSignal, setFitSignal] = useState(0);
   const [locationSlot, setLocationSlot] = useState<HTMLSpanElement | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -69,20 +59,26 @@ export function WorkbenchPage() {
   });
 
   const bootstrap = bootstrapQuery.data;
-  const requestedId = bootstrap?.map.systems.find((system) =>
+  const topology = useQuery({
+    queryKey: ["stargate-topology", bootstrap?.monitoring_scope?.version],
+    queryFn: fetchGateMap, enabled: Boolean(bootstrap), staleTime: 30 * 60_000,
+    placeholderData: previous => previous,
+  });
+  const systems = topology.data?.systems ?? bootstrap?.map.systems;
+  const gates = useMemo(() => indexGates({ systems: systems ?? [], links: topology.data?.links ?? [] }), [systems, topology.data]);
+  const requestedId = systems?.find((system) =>
     system.name.toLowerCase() === requestedSystem.toLowerCase())?.system_id;
   useEffect(() => {
     if (requestedSystem && requestedId) setSelectedSystemId(requestedId);
   }, [requestedSystem, requestedId, setSelectedSystemId]);
-  const selected = selectedSystem(bootstrap, selectedSystemId);
-  const graphData = useMemo(() => {
-    if (!bootstrap) {
-      return { links: [], nodes: [] };
-    }
-    return buildTacticalGraph(bootstrap, selectedSystemId, {
-      includeHostileCards: true,
-    });
-  }, [bootstrap, selectedSystemId]);
+  const dataFailed = bootstrapQuery.isError || streamFailed;
+  const live = useMemo(() => bootstrap ? currentMapSystems(bootstrap, gates) : new Map<string, TacticalGraphNode>(), [bootstrap, gates]);
+  const activeKey = useMemo(() => [...live.values()]
+    .filter(node => node.onlinePilots?.length || node.hostileCount > 0 || node.channelIntelCount > 0)
+    .map(node => node.name).sort().join("\n"), [live]);
+  const area = useMemo(() => activityNeighborhood(gates, activeKey ? activeKey.split("\n") : [], hops), [gates, activeKey, hops]);
+  const graphData = useMemo(() => projectActivityMap(gates, live, area, selectedSystemId, dataFailed),
+    [gates, live, area, selectedSystemId, dataFailed]);
   useEffect(() => {
     if (!bootstrapQuery.isSuccess) {
       return undefined;
@@ -127,10 +123,9 @@ export function WorkbenchPage() {
   const onlineMonitorNodeCount = graphData.nodes.filter((item) =>
     item.kind === "system" && item.monitorOnlineCount > 0,
   ).length;
-  const dataFailed = bootstrapQuery.isError || streamFailed;
   const feedback = intelFeedback(Boolean(bootstrap), dataFailed, onlineMonitorNodeCount);
   const emptyContent = <div className="star-map-empty-feedback" role="status">
-    <p>{feedback}</p>
+    <p>{bootstrap && topology.isPending && (graphData.nodes.length > 0 || requestedSystem) ? "正在加载星门拓扑…" : feedback}</p>
     {bootstrap || dataFailed ? <div className="star-map-empty-actions">
       <Link to="/dashboard#coverage">查看监控覆盖</Link>
       <Button loading={bootstrapQuery.isFetching} onClick={() => void bootstrapQuery.refetch()}>刷新数据</Button>
@@ -142,6 +137,11 @@ export function WorkbenchPage() {
         <h1 className="sentry-map-title">星图态势</h1>
         <div className="sentry-map-tools" role="group" aria-label="星图工具">
           <span ref={setLocationSlot} />
+          <label className="star-jump-control">活动周边
+            <select aria-label="活动周边跳数" value={hops} onChange={event => setHops(Number(event.target.value))}>
+              {[1, 2, 3].map(value => <option value={value} key={value}>{value} 跳</option>)}
+            </select>
+          </label>
           <MapSettingsButton />
           <Button aria-label="Fit 星图" size="sm" variant="outline" onClick={() => {
             const next = new URLSearchParams(searchParams);
@@ -153,6 +153,7 @@ export function WorkbenchPage() {
         </div>
       </header></WindowToolbar>
 
+      {topology.isError ? <Alert type="warning" content="星门拓扑暂不可用，请稍后刷新。" /> : null}
 
       {(graphData.nodes.length > 0 && dataFailed) || (requestedSystem && bootstrap && !requestedId) ? (
         <Alert type={dataFailed ? "error" : "warning"} content={<>
@@ -163,8 +164,9 @@ export function WorkbenchPage() {
 
       <section className="star-map-stage sentry-map-stage" id="workbench-map-panel" aria-label="星图工作区">
         <TacticalStarMap
+          key={topology.data ? "gate-map" : "local-map"}
           fitSignal={fitSignal}
-          graphData={graphData}
+          graphData={topology.isPending ? {nodes: [], links: []} : graphData}
           emptyContent={emptyContent}
           focusSystemId={requestedId}
           locationSlot={locationSlot}
@@ -173,12 +175,17 @@ export function WorkbenchPage() {
             next.set("system", name);
             return next;
           }, { replace: true })}
-          onSelectSystem={setSelectedSystemId}
+          onSelectSystem={id => {
+            setSelectedSystemId(id);
+            if (requestedSystem && id !== requestedId) {
+              setSearchParams(previous => {
+                const next = new URLSearchParams(previous);
+                next.delete("system");
+                return next;
+              }, { replace: true });
+            }
+          }}
         />
-        {selected && !dataFailed ? (
-          <div className="sentry-map-selection"><span>已选星系</span><strong>{selected.name}</strong>
-            <small>{String(selected.region || "未知区域")} · ID {selected.system_id}</small></div>
-        ) : null}
       </section>
       <div className="map-status-bar">
         <section className="sentry-map-metrics" aria-label="态势统计">
@@ -194,12 +201,10 @@ export function WorkbenchPage() {
         <details className="console-fold sentry-map-legend">
           <summary><span className="fold-title">节点状态图例</span></summary>
           <div className="map-legend-items">
-            <span><i className="legend-dot monitor" />在线监控</span>
-            <span><i className="legend-dot danger" />实时敌对</span>
-            <span><i className="legend-dot intel" />活跃情报</span>
-            <span><i className="legend-dot loss" />近 1 小时损失</span>
-            <span><i className="legend-dot selected" />当前选中</span>
-            <small>数字徽标表示敌对人数或损失数</small>
+            <span><i className="activity-legend-pilots" aria-hidden="true">2</i>在线角色</span>
+            <span><i className="activity-legend-ring" aria-hidden="true" />监控中</span>
+            <span><i className="activity-legend-threat" aria-hidden="true">敌 3</i>来敌</span>
+            <span><i className="activity-legend-route" aria-hidden="true" />活动间路径</span>
           </div>
         </details>
       </div>

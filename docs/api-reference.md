@@ -2,6 +2,19 @@
 
 ## 星图监控范围
 
+- 管理台通过已鉴权的 `GET /api/v1/map?view=topology` 读取独立的静态星门图。响应为
+  `{map:{systems:[{system_id,name,region,security,x,y}],links:[{from,to}]}}`，边的两端使用星系名称。
+  跨区域的静态中转星系不因此取得监控资格。当前敌情和已识别名单继续读取 Bootstrap 及 SSE。
+- `monitoring_scope.security_policy="verified_nullsec"` 表示服务器仅接受本地目录确认的零安星系。
+  `enabled` 表示管理员的区域限制开关，高低安与未知安全等级的准入检查始终生效。
+- 监控端心跳可附带 `details.pilot_positions[]`，每次完整替换该设备当前角色位置。
+  每项包含 `character_name`、可空的 `character_id`、`system_name`、可空的 `system_id`、
+  `monitoring` 和可空的 `alerts`。空数组表示设备当前没有可报告的角色。
+  服务端生成 `details.pilot_positions_at` 作为此次位置快照的接收时间，独立判定过期。
+  公开心跳可通过顶层 `pilot_positions_age_seconds` 表示有效位置快照的年龄。
+  同设备后续 OCR 活动不会延长其他角色的位置有效期。
+  缺少该字段的旧版可从有角色标识的有效监控 target 显示在线监控角色。位置报告不产生敌情或预警消费。
+
 - `GET /api/v1/admin/map-settings` 返回 `{settings}`：`enabled`、`version`、`region_ids`、
   `system_ids`、`excluded_system_ids`，以及选择器 `regions:[{id,name}]`、`systems:[{id,name,region_id}]`。
 - `PUT /api/v1/admin/map-settings` 提交布尔值、版本和三组 ID 数组，不传路径或完整拓扑。

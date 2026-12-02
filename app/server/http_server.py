@@ -25,6 +25,7 @@ from app.server.auth import LOCAL_CLIENT_KEY_TYPE
 from app.server.auth_http import AuthHttpMixin
 from app.server.client_status import monitored_system_names
 from app.server.event_cache import ActiveEventSnapshot
+from app.server.state_maintenance import pilot_position_state
 from app.server.intel_store import IntelStore, utc_now_iso
 from app.server.source_authority import (
     source_identity_from_metadata,
@@ -32,7 +33,7 @@ from app.server.source_authority import (
 )
 from app.server.system_state import realtime_event_payload
 from app.server.monitoring_scope import current_scope, in_scope
-from app.server.map_settings import handle_settings, install_scope
+from app.server.map_settings import handle_settings, install_scope, static_topology, sync_catalogue_scope
 from app.server.seat_billing import (
     SEAT_BILLING_PROTOCOL_VERSION,
     SeatBillingError,
@@ -503,7 +504,7 @@ def _next_monitoring_heartbeat_stale_in(client_snapshot: Any) -> float | None:
         if str(heartbeat.get("client_type") or "") != "detector_client":
             continue
         details = heartbeat.get("details")
-        if not isinstance(details, dict) or not bool(details.get("monitoring")):
+        if not isinstance(details, dict) or not (details.get("monitoring") or details.get("pilot_positions")):
             continue
         if str(heartbeat.get("health_status") or "online").strip().casefold() == "removed":
             continue
@@ -521,6 +522,8 @@ def _next_monitoring_heartbeat_stale_in(client_snapshot: Any) -> float | None:
         except (KeyError, TypeError, ValueError):
             continue
         remaining.append(max(0.0, stale_after_seconds - age_seconds))
+        if details.get("pilot_positions") and "pilot_positions_age_seconds" in heartbeat:
+            remaining.append(max(0.0, heartbeat["degraded_after_seconds"] - heartbeat["pilot_positions_age_seconds"]))
 
     if not remaining:
         return None
@@ -932,16 +935,16 @@ def _monitoring_nodes_version(nodes: list[dict[str, Any]]) -> str:
     return hashlib.sha256(encoded).hexdigest()[:16]
 
 
-def _monitoring_snapshot_version(store: Any) -> str:
-    """Return the node lifecycle version without heartbeat timestamps."""
+def _monitoring_snapshot_version(store: Any) -> tuple:
+    """Track node and pilot changes without waking consumers for each heartbeat."""
     heartbeat_snapshot = getattr(store, "heartbeat_snapshot", None)
     if not callable(heartbeat_snapshot):
-        return ""
+        return ()
     try:
         snapshot = heartbeat_snapshot()
     except Exception:
-        return ""
-    return _monitoring_nodes_version(_monitoring_target_state(snapshot))
+        return ()
+    return _monitoring_nodes_version(_monitoring_target_state(snapshot)), pilot_position_state(snapshot)
 
 
 def _presence_state_fingerprint(store: Any, payload: dict[str, Any]) -> tuple:
@@ -1704,7 +1707,7 @@ class IntelRequestHandler(AuthHttpMixin, BaseHTTPRequestHandler):
                 self._send_json({"error": str(exc)}, HTTPStatus.BAD_GATEWAY)
                 return
 
-            self._store().set_map_data(systems, links, allow_unmapped_systems=False)
+            install_scope(self._store(), map_config_store, map_data=(systems, links))
             self._send_json(
                 {
                     "ok": True,
@@ -1788,7 +1791,7 @@ class IntelRequestHandler(AuthHttpMixin, BaseHTTPRequestHandler):
                 self._send_json({"error": str(exc)}, _request_error_status(exc))
                 return
 
-            self._store().set_map_data(systems, links, allow_unmapped_systems=False)
+            install_scope(self._store(), map_config_store, map_data=(systems, links))
             self._send_json(
                 {
                     "ok": True,
@@ -1880,6 +1883,7 @@ class IntelRequestHandler(AuthHttpMixin, BaseHTTPRequestHandler):
             self._handle_seat_client_usage_get(parsed.query)
             return
         if path == f"{API_V1_PREFIX}/admin/map-settings":
+            sync_catalogue_scope(self._store(), self._map_config_store())
             handle_settings(self)
             return
         if path.startswith(f"{API_V1_PREFIX}/ocr/query/"):
@@ -1894,7 +1898,11 @@ class IntelRequestHandler(AuthHttpMixin, BaseHTTPRequestHandler):
             self._send_json({"bootstrap": self._bootstrap_payload()})
             return
         if path == f"{API_V1_PREFIX}/map":
-            self._send_json({"map": self._map_snapshot_payload()})
+            if parse_qs(parsed.query).get("view") == ["topology"]:
+                sync_catalogue_scope(self._store(), self._map_config_store())
+                self._send_json({"map": static_topology(self._map_config_store())})
+            else:
+                self._send_json({"map": self._map_snapshot_payload()})
             return
         if path == f"{API_V1_PREFIX}/map/neighborhood":
             query = parse_qs(parsed.query)
@@ -2897,6 +2905,7 @@ class IntelRequestHandler(AuthHttpMixin, BaseHTTPRequestHandler):
         )
 
     def _bootstrap_payload(self) -> dict[str, Any]:
+        sync_catalogue_scope(self._store(), self._map_config_store())
         snapshot = self._runtime_snapshot()
         clients = self._store().heartbeat_snapshot()
         monitoring_nodes = _monitoring_target_state(clients)
@@ -5307,6 +5316,7 @@ class IntelRequestHandler(AuthHttpMixin, BaseHTTPRequestHandler):
                 "active_intel": payload.get("active_intel"),
                 "alerts": payload.get("alerts"),
                 "hostile_personnel": payload.get("hostile_personnel"),
+                "pilot_positions": pilot_position_state(payload.get("clients")),
                 "monitoring_scope": payload.get("monitoring_scope"),
                 "monitoring_targets": _monitoring_target_state(
                     payload.get("clients")

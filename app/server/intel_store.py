@@ -61,12 +61,14 @@ STALE_HEARTBEAT_STARTUP_GRACE_SECONDS = 45.0
 _DETECTOR_MONITOR_STOPPED_AT_KEY = "_server_monitor_stopped_at"
 _DETECTOR_MONITOR_TARGET_IDS_KEY = "_server_monitor_target_ids"
 _DETECTOR_MISSING_TARGETS_KEY = "_server_missing_targets"
+_PILOT_POSITIONS_RECEIVED_AT_KEY = "_server_pilot_positions_received_at"
 _SEAT_ACCOUNT_ID_KEY = "_server_seat_account_id"
 _SEAT_KEY_ID_KEY = "_server_seat_key_id"
 _DETECTOR_PRIVATE_DETAIL_KEYS = (
     _DETECTOR_MONITOR_STOPPED_AT_KEY,
     _DETECTOR_MONITOR_TARGET_IDS_KEY,
     _DETECTOR_MISSING_TARGETS_KEY,
+    _PILOT_POSITIONS_RECEIVED_AT_KEY,
     _SEAT_ACCOUNT_ID_KEY,
     _SEAT_KEY_ID_KEY,
 )
@@ -2687,8 +2689,11 @@ class IntelStore(PersonnelRoutingMixin):
             raise ValueError("details must be a JSON object")
 
         heartbeat_details = dict(details or {})
+        heartbeat_details.pop("pilot_positions_at", None)
         for private_key in _DETECTOR_PRIVATE_DETAIL_KEYS:
             heartbeat_details.pop(private_key, None)
+        if client_type == "detector_client" and isinstance(heartbeat_details.get("pilot_positions"), list):
+            heartbeat_details[_PILOT_POSITIONS_RECEIVED_AT_KEY] = utc_now_iso()
         seat_account_id = str(payload.get("seat_account_id") or "").strip()
         seat_key_id = str(payload.get("seat_key_id") or "").strip()
         if seat_account_id:
@@ -3146,6 +3151,7 @@ class IntelStore(PersonnelRoutingMixin):
 
     def _heartbeat_view(self, heartbeat: dict[str, Any]) -> dict[str, Any]:
         details = dict(heartbeat.get("details") or {})
+        position_received_at = details.get(_PILOT_POSITIONS_RECEIVED_AT_KEY)
         for private_key in _DETECTOR_PRIVATE_DETAIL_KEYS:
             details.pop(private_key, None)
         item = {
@@ -3186,6 +3192,16 @@ class IntelStore(PersonnelRoutingMixin):
         item["stale_after_seconds"] = offline_after
         item["health_status"] = health_status
         item["online"] = health_status == "online"
+        if isinstance(details.get("pilot_positions"), list):
+            details.pop("pilot_positions_at", None)
+            position_age = self._heartbeat_age_seconds(position_received_at) if position_received_at else None
+            if position_age is None or position_age > degraded_after:
+                # OCR uploads refresh the detector, but only a real window
+                # snapshot can attest to the other pilots on that installation.
+                details["pilot_positions"] = []
+            else:
+                details["pilot_positions_at"] = position_received_at
+                item["pilot_positions_age_seconds"] = position_age
         return scoped_heartbeat(self, item)
 
     def _authoritative_detector_target_ids(

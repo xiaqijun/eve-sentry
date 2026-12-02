@@ -890,22 +890,7 @@ class MainWindow(QMainWindow):
             if _instance_attr(self, "_intel_system_source", "default") == "env"
             else "Unknown"
         )
-        character_ids_by_name: dict[str, int] = {}
-        auth_state_store = getattr(self._settings, "auth_state_store", None)
-        if callable(auth_state_store):
-            state = auth_state_store().load()
-            for identity in state.get("character_identities", []):
-                if not isinstance(identity, dict):
-                    continue
-                character_name = str(
-                    identity.get("character_name") or ""
-                ).strip()
-                try:
-                    character_id = int(identity.get("character_id"))
-                except (TypeError, ValueError):
-                    continue
-                if character_name and character_id > 0:
-                    character_ids_by_name[character_name.casefold()] = character_id
+        character_ids_by_name = _known_character_ids(self._settings)
         targets: list[dict] = []
         for window in windows:
             region_prefs = _instance_attr(self, "_region_prefs")
@@ -3579,6 +3564,50 @@ class MainWindow(QMainWindow):
         self._update_window_status(context, "运行中", f"OCR 名单 {len(names)}")
         self._refresh_status_cards()
 
+    def _pilot_positions(self, monitoring: bool) -> list[dict]:
+        """Report actual open character windows separately from detector targets."""
+        if _instance_attr(self, "_shutdown_in_progress", False):
+            return []
+        windows = _instance_attr(self, "_detected_window_contexts", {})
+        if not windows:
+            return []
+        contexts = _instance_attr(self, "_worker_contexts", {})
+        workers = _instance_attr(self, "_workers", {})
+        location_cache = _instance_attr(self, "_local_system_cache", {})
+        now = time.monotonic()
+        refresh_grace = _instance_attr(self, "_location_refresh_ttl", 5.0)
+        known_ids = _known_character_ids(_instance_attr(self, "_settings"))
+        controller = _instance_attr(self, "_alert_controller")
+        known_alerts: dict[str, bool] = {}
+        if controller is not None:
+            selection = getattr(getattr(controller, "overlay", None), "map_selection", None)
+            if callable(selection):
+                selected = set(selection()[0])
+                for account in getattr(controller, "_local_map_accounts", []):
+                    known_alerts[str(account["character_name"]).casefold()] = account["key"] in selected
+        positions = []
+        for key, window in windows.items():
+            name = str(window.get("character_name") or "").strip()
+            if not name:
+                continue
+            target = contexts.get(key) or {}
+            # An unsuccessful scan invalidates the old UI label. Allow one
+            # scan interval of jitter while a replacement lookup is in flight.
+            expires, detection = location_cache.get(name.casefold(), (0, None))
+            system_name = None
+            if detection is not None and now <= expires + refresh_grace:
+                system_name = detection.system_name
+            active = monitoring and key in workers and target.get("capture_online") is not False
+            positions.append({
+                "character_name": name,
+                "character_id": target.get("character_id") or known_ids.get(name.casefold()),
+                "system_name": system_name or "Unknown",
+                "system_id": None,  # Per-character chat logs carry the system name.
+                "monitoring": active,
+                "alerts": known_alerts.get(name.casefold()) if controller is not None else False,
+            })
+        return positions
+
     def _publish_heartbeat(
         self,
         *,
@@ -3620,6 +3649,7 @@ class MainWindow(QMainWindow):
             host=self._heartbeat_runtime["host"],
             last_success_at=self._heartbeat_last_success_at,
         )
+        details["pilot_positions"] = MainWindow._pilot_positions(self, monitoring)
         if contexts:
             capture_offline_count = sum(
                 1
@@ -4350,6 +4380,24 @@ def _env_float(name: str, default: float, minimum: float = 0.0) -> float:
     except ValueError:
         return default
     return max(minimum, value)
+
+
+def _known_character_ids(settings) -> dict[str, int]:
+    auth_state_store = getattr(settings, "auth_state_store", None)
+    if not callable(auth_state_store):
+        return {}
+    ids: dict[str, int] = {}
+    for identity in auth_state_store().load().get("character_identities", []):
+        if not isinstance(identity, dict):
+            continue
+        name = str(identity.get("character_name") or "").strip()
+        try:
+            character_id = int(identity.get("character_id"))
+        except (TypeError, ValueError):
+            continue
+        if name and character_id > 0:
+            ids[name.casefold()] = character_id
+    return ids
 
 
 def _character_name_from_window_title(title: str) -> str:

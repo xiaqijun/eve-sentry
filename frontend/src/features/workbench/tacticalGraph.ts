@@ -1,4 +1,5 @@
 import type { AlertItem, BootstrapPayload, Level } from "./types";
+import type { OnlinePilot } from "./pilotPresence";
 
 export interface TacticalGraphNode {
   id: string;
@@ -25,6 +26,10 @@ export interface TacticalGraphNode {
   threatScore: number | null;
   hostileIntel?: TacticalHostileIntel;
   hostileMembers?: TacticalHostileIntel[];
+  onlinePilots?: OnlinePilot[];
+  region?: string;
+  currentHostileKnown?: boolean;
+  neighbors?: Array<{ name: string; systemId: number }>;
   hostileAnchorX?: number;
   hostileAnchorY?: number;
   hostileCardHidden?: boolean;
@@ -34,6 +39,7 @@ export interface TacticalGraphLink {
   source: string;
   target: string;
   kind?: "gate" | "hostile-intel";
+  activityRoute?: boolean;
 }
 
 export interface TacticalGraphData {
@@ -415,7 +421,7 @@ function mergeHostileIntel(
   summaries.set(systemName, systemSummaries);
 }
 
-function summarizeHostileIntel(
+export function summarizeHostileIntel(
   bootstrap: BootstrapPayload,
 ): Map<string, TacticalHostileIntel[]> {
   const { byId, byName } = systemLookups(bootstrap);

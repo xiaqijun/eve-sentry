@@ -12,7 +12,7 @@ import type { BootstrapPayload } from "./types";
 import type { TacticalGraphData } from "./tacticalGraph";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const api = vi.hoisted(() => ({ fetchBootstrap: vi.fn(), connectAlerts: vi.fn(), close: vi.fn() }));
+const api = vi.hoisted(() => ({ fetchBootstrap: vi.fn(), fetchGateMap: vi.fn(), connectAlerts: vi.fn(), close: vi.fn() }));
 vi.mock("./api", () => api);
 vi.mock("./TacticalStarMap", () => ({ TacticalStarMap: ({ emptyContent, graphData, focusSystemId }: { emptyContent: ReactNode; graphData: TacticalGraphData; focusSystemId?: number }) =>
   <div data-testid="map" data-focus={focusSystemId}>{graphData.nodes.length === 0 ? emptyContent : "地图"}</div> }));
@@ -31,6 +31,7 @@ beforeEach(() => {
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
   query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   api.fetchBootstrap.mockReset(); api.connectAlerts.mockReset(); api.close.mockReset();
+  api.fetchGateMap.mockImplementation(async () => (await api.fetchBootstrap.mock.results[0].value).map);
   useWorkbenchStore.setState({ selectedSystemId: null });
   api.connectAlerts.mockImplementation((_alert, _since, onError, onBootstrap) => {
     fail = onError; update = onBootstrap; return { close: api.close };

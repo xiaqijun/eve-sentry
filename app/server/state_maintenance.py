@@ -6,6 +6,45 @@ import threading
 logger = logging.getLogger(__name__)
 
 
+def pilot_position_state(snapshot):
+    """Stable public pilot snapshot; normal heartbeat ticks do not change it."""
+    if not isinstance(snapshot, dict):
+        return ()
+    pilots = {}
+    for heartbeat in snapshot.get("heartbeats") or []:
+        if not isinstance(heartbeat, dict) or heartbeat.get("client_type") != "detector_client":
+            continue
+        details = heartbeat.get("details")
+        if heartbeat.get("online") is not True or not isinstance(details, dict):
+            continue
+        positions = details.get("pilot_positions")
+        if not isinstance(positions, list):
+            continue
+        for pilot in positions:
+            if not isinstance(pilot, dict):
+                continue
+            name = str(pilot.get("character_name") or "").strip()
+            key = name.casefold()
+            if not key:
+                continue
+            seen = str(details.get("pilot_positions_at") or heartbeat.get("seen_at") or "")
+            client_id = str(heartbeat.get("client_id") or "")
+            if key in pilots:
+                previous_seen, previous_client = pilots[key][:2]
+                if seen < previous_seen or (seen == previous_seen and client_id >= previous_client):
+                    continue
+            fields = (
+                name,
+                str(pilot.get("character_id") or ""),
+                str(pilot.get("system_name") or ""),
+                str(pilot.get("system_id") or ""),
+                pilot.get("monitoring") is True,
+                pilot.get("alerts") if isinstance(pilot.get("alerts"), bool) else None,
+            )
+            pilots[key] = (seen, client_id, fields)
+    return tuple(pilots[key][2] for key in sorted(pilots))
+
+
 def _monitoring_heartbeat_fingerprint(snapshot):
     """Return the stable node fields used to detect heartbeat transitions."""
     if not isinstance(snapshot, dict):
@@ -50,7 +89,7 @@ def _monitoring_heartbeat_fingerprint(snapshot):
                 tuple(sorted(target_states)),
             )
         )
-    return tuple(sorted(states))
+    return tuple(sorted(states)), pilot_position_state(snapshot)
 
 
 class StateMaintenance:

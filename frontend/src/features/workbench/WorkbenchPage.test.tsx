@@ -94,10 +94,10 @@ const bootstrap: BootstrapPayload = {
     count: 1,
     heartbeats: [{
       client_id: "monitor-1",
-      client_type: "alert_client",
+      client_type: "detector_client",
       online: true,
       system_id: 30003615,
-      details: { monitoring: true },
+      details: { monitoring: true, targets: [{ character_name: "Monitor Pilot", system_id: 30003615 }] },
     }],
     summary: {
       count: 1,
@@ -155,6 +155,7 @@ vi.mock("react-force-graph-2d", () => ({
 vi.mock("./api", () => ({
   connectAlerts: apiMocks.connectAlerts,
   fetchBootstrap: apiMocks.fetchBootstrap,
+  fetchGateMap: async () => bootstrap.map,
 }));
 
 describe("WorkbenchPage", () => {
@@ -337,13 +338,12 @@ describe("WorkbenchPage", () => {
     const mapLegend = container.querySelector("details.sentry-map-legend");
     expect(mapLegend).not.toHaveAttribute("open");
     expect(mapLegend?.querySelector("summary")).toHaveTextContent("节点状态图例");
-    expect(mapLegend).toHaveTextContent("在线监控");
-    expect(mapLegend).toHaveTextContent("实时敌对");
-    expect(mapLegend).toHaveTextContent("活跃情报");
-    expect(mapLegend).toHaveTextContent("近 1 小时损失");
-    expect(mapLegend).toHaveTextContent("当前选中");
-    expect(mapLegend).toHaveTextContent("数字徽标表示敌对人数或损失数");
-    expect(mapLegend?.querySelectorAll(".map-legend-items > span")).toHaveLength(5);
+    expect(mapLegend).toHaveTextContent("在线角色");
+    expect(mapLegend).toHaveTextContent("监控中");
+    expect(mapLegend).toHaveTextContent("来敌");
+    expect(mapLegend).toHaveTextContent("活动间路径");
+    expect(container.querySelector('[aria-label="活动周边跳数"]')).toHaveValue("3");
+    expect(mapLegend?.querySelectorAll(".map-legend-items > span")).toHaveLength(4);
     expect(mapLegend).not.toHaveTextContent("高安全区");
     expect(mapLegend).not.toHaveTextContent("低安全区");
     expect(mapLegend).not.toHaveTextContent("跃迁通道");
