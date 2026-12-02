@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { DropdownMenu } from "radix-ui";
 import { ActionMenuItem } from "@/components/ui";
@@ -19,6 +19,7 @@ import { type ThemeMode, useTheme } from "../shell/ThemeContext";
 interface TacticalStarMapProps {
   emptyContent?: ReactNode;
   focusSystemId?: number;
+  focusArea?: ReadonlySet<string>;
   fitSignal?: number;
   graphData: TacticalGraphData;
   locationSlot?: HTMLElement | null;
@@ -250,6 +251,7 @@ function linkParticleColor(link: TacticalGraphLink): string {
 export function TacticalStarMap({
   emptyContent = "暂无实时敌对目标",
   focusSystemId,
+  focusArea,
   fitSignal = 0,
   graphData,
   locationSlot,
@@ -264,7 +266,6 @@ export function TacticalStarMap({
   const graphRef =
     useRef<ForceGraphMethods<TacticalGraphNode, TacticalGraphLink> | undefined>(undefined);
   const [size, setSize] = useState({ height: 560, width: 900 });
-  const fitAll = useRef(false);
   const previousFitSignal = useRef(fitSignal);
   const previouslyFocused = useRef(false);
   const [motionEnabled, setMotionEnabled] = useState(() => {
@@ -303,20 +304,27 @@ export function TacticalStarMap({
     return () => preference.removeEventListener?.("change", updatePreference);
   }, []);
 
-  const focusedNode = graphData.nodes.find((node) => node.kind === "system" && node.systemId === focusSystemId);
+  const focusedNode = focusSystemId === undefined ? undefined
+    : graphData.nodes.find((node) => node.kind === "system" && node.systemId === focusSystemId);
   const focusX = focusedNode?.x;
   const focusY = focusedNode?.y;
-  const fitGraph = useCallback((duration = 650) => {
-    if (typeof focusX === "number" && typeof focusY === "number") {
-      graphRef.current?.centerAt(focusX, focusY, duration);
-      graphRef.current?.zoom(1.6, duration);
-    } else {
-      const padding = Math.min(96, Math.max(40, (containerRef.current?.clientWidth || 600) * .12));
-      const isActive = (node: TacticalGraphNode) => Boolean(node.onlinePilots?.length || node.hostileCount > 0);
-      const activeOnly = !fitAll.current && graphRef.current?.getGraphBbox?.(isActive);
-      graphRef.current?.zoomToFit(duration, padding, activeOnly ? isActive : undefined);
-    }
-  }, [focusX, focusY]);
+  const fitGraph = useEffectEvent((animate: boolean) => {
+    const graph = graphRef.current;
+    const bounds = graph?.getGraphBbox(node => node.kind !== "hostile-summary" && (!focusArea || focusArea.has(node.name)));
+    if (!graph || !bounds) return;
+    const x = focusX ?? (bounds.x[0] + bounds.x[1]) / 2;
+    const y = focusY ?? (bounds.y[0] + bounds.y[1]) / 2;
+    const width = containerRef.current?.clientWidth || size.width;
+    const height = containerRef.current?.clientHeight || size.height;
+    const padding = Math.min(96, Math.max(24, Math.min(width, height) * .12));
+    const spanX = 2 * Math.max(x - bounds.x[0], bounds.x[1] - x, 1);
+    const spanY = 2 * Math.max(y - bounds.y[0], bounds.y[1] - y, 1);
+    // At natural scale the median stargate connection spans 75 pixels.
+    const zoom = Math.max(.12, Math.min(1, (width - 2 * padding) / spanX, (height - 2 * padding) / spanY));
+    const duration = animate && motionEnabled ? 350 : 0;
+    graph.centerAt(x, y, duration);
+    graph.zoom(zoom, duration);
+  });
   const hasGraphData = graphData.nodes.length > 0;
 
   useEffect(() => {
@@ -344,17 +352,10 @@ export function TacticalStarMap({
     const lostFocus = previouslyFocused.current && focusX === undefined;
     previouslyFocused.current = focusX !== undefined;
     if (lostFocus && !explicitReset) return;
-    if (explicitReset) {
-      fitAll.current = true;
-      previousFitSignal.current = fitSignal;
-    }
-    const quickFit = window.setTimeout(() => fitGraph(0), 80);
-    const settledFit = window.setTimeout(() => fitGraph(motionEnabled ? 650 : 0), 360);
-    return () => {
-      window.clearTimeout(quickFit);
-      window.clearTimeout(settledFit);
-    };
-  }, [fitGraph, fitSignal, focusX, hasGraphData, motionEnabled]);
+    previousFitSignal.current = fitSignal;
+    const timer = window.setTimeout(() => fitGraph(explicitReset || focusX !== undefined), 80);
+    return () => window.clearTimeout(timer);
+  }, [fitSignal, focusSystemId, focusX, focusY, hasGraphData]);
 
   const linkColor = useMemo(() => CANVAS_PALETTE[theme].quietLink, [theme]);
   const animatedNodePainter = useCallback((
