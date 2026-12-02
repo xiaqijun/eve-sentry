@@ -1,0 +1,107 @@
+.sentry-map-controls .sentry-map-tools {
+  gap: 6px;
+}
+.sentry-map-tools .ui-btn {
+  min-height: 34px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.sentry-map-tools [aria-label^="定位星系"] {
+  max-inline-size: min(22ch, 70vw);
+}
+.sentry-workspace .sentry-map-workspace .sentry-map-stage {
+  border-color: var(--pane-line);
+  border-radius: var(--workspace-card-radius, 12px) var(--workspace-card-radius, 12px) 0 0;
+  background-color: var(--pane-surface);
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--text-secondary) 20%, transparent) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+body[data-theme] .sentry-map-stage .tactical-star-map-empty {
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 16px;
+}
+.sentry-map-stage .star-map-empty-feedback {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  max-inline-size: 30rem;
+  text-align: center;
+}
+.star-map-empty-feedback > p { margin: 0; }
+.star-map-empty-feedback .star-map-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+.star-map-empty-actions > :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 4px 12px;
+  border: 1px solid var(--pane-line);
+  border-radius: 8px;
+  background: var(--pane-surface);
+  color: var(--foreground);
+  text-decoration: none;
+}
+.sentry-map-stage .sentry-map-selection {
+  gap: 3px;
+  border-color: var(--pane-line);
+  border-radius: 10px;
+  background: var(--pane-surface);
+  box-shadow: var(--pane-shadow);
+}
+.sentry-map-workspace .map-status-bar {
+  gap: 12px;
+  padding: 6px 12px;
+  border-color: var(--pane-line);
+  border-radius: 0 0 var(--workspace-card-radius, 12px) var(--workspace-card-radius, 12px);
+  background: var(--pane-surface);
+}
+.map-status-bar .sentry-map-metrics .workspace-metric {
+  padding: 4px clamp(8px, 1.4vw, 22px);
+}
+.sentry-map-metrics .workspace-metric-value {
+  font-variant-numeric: tabular-nums;
+}
+.map-status-bar .sentry-map-legend > summary {
+  min-height: 34px;
+  padding: 4px 10px;
+  border: 1px solid var(--pane-line);
+  border-radius: 8px;
+  background: var(--pane-surface);
+}
+.map-status-bar .sentry-map-legend .map-legend-items {
+  display: grid;
+  gap: 8px;
+  border-color: var(--pane-line);
+  border-radius: 10px;
+  background: var(--pane-surface);
+}
+.sentry-map-legend .map-legend-items > span { gap: 8px; }
+.sentry-map-controls button:focus-visible,
+.sentry-map-workspace :is(a, button, summary):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .star-map-empty-actions > :is(a, button):hover,
+  .map-status-bar .sentry-map-legend > summary:hover { background: var(--pane-well); }
+}
+@media (max-width: 600px), (any-pointer: coarse) {
+  .sentry-map-tools .ui-btn,
+  .star-map-empty-actions > :is(a, button),
+  .map-status-bar .sentry-map-legend > summary { min-height: 44px; }
+}
+@media (max-width: 600px) {
+  .map-status-bar .sentry-map-legend { margin-block-start: 6px; }
+  .map-status-bar .sentry-map-legend .map-legend-items {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 10px;
+  }
+  .map-legend-items small { grid-column: 1 / -1; }
+}

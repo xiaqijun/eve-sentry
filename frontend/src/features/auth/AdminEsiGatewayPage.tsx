@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, Card, Descriptions, Grid, Progress, Space, Statistic, Table, Tag, Typography } from "@/components/ui";
-import { Cloud as IconCloud, RefreshCw as IconRefresh } from "lucide-react";
+import { Activity, Archive, Cloud as IconCloud, Database, RefreshCw as IconRefresh, Timer } from "lucide-react";
 
 import {
   ManagementError,
@@ -11,6 +11,7 @@ import { fetchEsiGateway } from "./api";
 import type { EsiGatewayHealth, EsiGatewaySnapshot } from "./types";
 import { PersonnelSettingsPanel } from "./PersonnelSettingsPanel";
 import { EsiAuthPanel } from "./EsiAuthPanel";
+import { GatewayMetricTable } from "./GatewayMetricTable";
 import { EsiGatewaySettingsPanel } from "./EsiGatewaySettingsPanel";
 
 const GATEWAY_SECTIONS = [
@@ -41,6 +42,17 @@ function numberValue(value: unknown): number {
 
 function percentValue(value: unknown): number {
   return Math.round(numberValue(value) * 100);
+}
+
+function measured(value: unknown): number | "—" {
+  if (value === undefined || value === null || value === "") return "—";
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : "—";
+}
+
+function measuredRate(value: unknown): string {
+  const rate = measured(value);
+  return rate === "—" ? rate : `${Math.round(rate * 100)}%`;
 }
 
 function formatUptime(value: unknown): string {
@@ -128,50 +140,52 @@ export function AdminEsiGatewayPage() {
   const resolverTotals = snapshot.resolver_cache?.totals || {};
   const personnelCache = snapshot.resolver_cache?.personnel;
   const archive = snapshot.resolver_cache?.archive;
+  const unknownArchiveMetric = archive ? "未知" : "—";
+  const missingRefreshCount = archive ? 0 : "—";
   const nameNamespaceCache = snapshot.resolver_cache?.namespaces?.name;
   const resolverCacheRows = useMemo(() => Object.entries(snapshot.resolver_cache?.namespaces || {})
     .map(([namespace, values]) => ({
       key: namespace,
       namespace: CACHE_NAMESPACE_LABELS[namespace] || namespace,
-      lookups: numberValue(values.lookups),
-      hits: numberValue(values.hits),
-      misses: numberValue(values.misses),
-      staleHits: numberValue(values.stale_hits),
-      hitRate: `${percentValue(values.hit_rate)}%`,
-      activeEntries: numberValue(values.active_entries),
-      staleEntries: numberValue(values.stale_entries),
+      lookups: measured(values.lookups),
+      hits: measured(values.hits),
+      misses: measured(values.misses),
+      staleHits: measured(values.stale_hits),
+      hitRate: measuredRate(values.hit_rate),
+      activeEntries: measured(values.active_entries),
+      staleEntries: measured(values.stale_entries),
     }))
-    .sort((a, b) => b.lookups - a.lookups), [snapshot.resolver_cache?.namespaces]);
+    .sort((a, b) => numberValue(b.lookups) - numberValue(a.lookups)), [snapshot.resolver_cache?.namespaces]);
   const latencyRows = useMemo(() => Object.entries(
     snapshot.client_metrics.endpoints || snapshot.client_metrics.durations_ms || {},
   )
     .map(([endpoint, values]) => ({
       key: endpoint,
       endpoint,
-      count: numberValue("requests" in values ? values.requests : values.count),
-      hits: numberValue("cache_hits" in values ? values.cache_hits : 0),
-      misses: numberValue("cache_misses" in values ? values.cache_misses : 0),
-      last: numberValue("last_ms" in values
+      count: measured("requests" in values ? values.requests : values.count),
+      hits: measured("cache_hits" in values ? values.cache_hits : undefined),
+      misses: measured("cache_misses" in values ? values.cache_misses : undefined),
+      last: measured("last_ms" in values
         ? values.last_ms
         : "last_latency_ms" in values ? values.last_latency_ms : values.last),
-      p50: numberValue("p50_ms" in values ? values.p50_ms : values.p50),
-      p95: numberValue("p95_ms" in values ? values.p95_ms : values.p95),
+      p50: measured("p50_ms" in values ? values.p50_ms : values.p50),
+      p95: measured("p95_ms" in values ? values.p95_ms : values.p95),
     }))
-    .sort((a, b) => b.count - a.count), [snapshot.client_metrics.endpoints, snapshot.client_metrics.durations_ms]);
+    .sort((a, b) => numberValue(b.count) - numberValue(a.count)), [snapshot.client_metrics.endpoints, snapshot.client_metrics.durations_ms]);
   const upstreamRequestCount = numberValue(health.upstream_requests ?? health.requests);
   const cacheMisses = numberValue(health.cache_misses ?? upstreamRequestCount);
   const cacheRate = percentValue(health.cache_hit_rate);
   const requestRate = numberValue(health.request_rate_per_second);
-  const nameLookups = numberValue(
+  const nameLookups = measured(
     personnelCache?.lookups ?? nameNamespaceCache?.lookups ?? resolverTotals.lookups,
   );
-  const nameHits = numberValue(
+  const nameHits = measured(
     personnelCache?.hits ?? nameNamespaceCache?.hits ?? resolverTotals.hits,
   );
-  const nameMisses = numberValue(
+  const nameMisses = measured(
     personnelCache?.misses ?? nameNamespaceCache?.misses ?? resolverTotals.misses,
   );
-  const nameHitRate = percentValue(
+  const nameHitRate = measuredRate(
     personnelCache?.hit_rate ?? nameNamespaceCache?.hit_rate ?? resolverTotals.hit_rate,
   );
   const resolverEntries = snapshot.resolver_cache?.entries || {};
@@ -193,7 +207,7 @@ export function AdminEsiGatewayPage() {
           ))}
         </nav>
         <div className="settings-detail">
-          <h2 className="settings-section-title">{GATEWAY_SECTIONS.find(section => section.id === activeSection)?.label}</h2>
+          <h2 className="sr-only">{GATEWAY_SECTIONS.find(section => section.id === activeSection)?.label}</h2>
           <section hidden={activeSection !== "gateway-runtime"} id="gateway-runtime" aria-label="运行状态" tabIndex={-1} className="gateway-section">
             <Grid.Row gutter={16}>
               <Grid.Col flex="1" xs={24} md={14}>
@@ -237,7 +251,7 @@ export function AdminEsiGatewayPage() {
                 </Card>
               </Grid.Col>
               <Grid.Col flex="1" xs={24} md={10}>
-                <Card className="ui-management-card" title="延迟与缓存">
+                <Card className="ui-management-card" title={<Space><Timer aria-hidden="true" size={17} /><span>延迟与缓存</span></Space>}>
                   {relayMode || directMode ? <Alert type="info" content={relayMode
                     ? "Relay 不解析 ESI 请求，网关业务缓存命中率与上游请求延迟不适用。业务缓存位于 114。"
                     : "直连模式不使用 Gateway 缓存；业务缓存位于 114。"} /> : (
@@ -269,16 +283,22 @@ export function AdminEsiGatewayPage() {
               { label: "114 名单查询", value: nameLookups },
               { label: "114 缓存命中", value: nameHits },
               { label: "114 缓存未命中", value: nameMisses },
-              { label: "114 名单命中率", value: `${nameHitRate}%` },
+              { label: "114 名单命中率", value: nameHitRate },
               { label: relayMode ? "Relay 已建立连接" : "Gateway 上游请求",
-                value: relayMode ? health.relay?.connected ?? "暂无" : directMode ? "不适用" : upstreamRequestCount },
+                value: relayMode ? health.relay?.connected ?? "暂无" : directMode ? "不适用" : measured(health.upstream_requests ?? health.requests) },
             ]} />
-            <Card
-              className="ui-management-card"
-              title="114 业务缓存"
-              extra={<Typography.Text type="secondary">按单个人员或资料查询统计</Typography.Text>}
-            >
-              <Space direction="vertical" size={18} style={{ width: "100%" }}>
+            <Card className="ui-management-card" title={<Space><Database aria-hidden="true" size={17} /><span>114 业务缓存</span></Space>}>
+              <GatewayMetricTable rows={resolverCacheRows} loading={loading} empty="暂无 114 ESI 缓存记录"
+                name={{ title: "缓存类型", dataIndex: "namespace" }}
+                visible={[{ title: "查询次数", dataIndex: "lookups" }, { title: "命中率", dataIndex: "hitRate" }]}
+                secondary={[
+                  { title: "命中", dataIndex: "hits" }, { title: "未命中", dataIndex: "misses" },
+                  { title: "使用过期值", dataIndex: "staleHits" }, { title: "有效条目", dataIndex: "activeEntries" },
+                  { title: "过期条目", dataIndex: "staleEntries" },
+                ]}
+              />
+              <details className="gateway-fold">
+                <summary>名单缓存统计</summary>
                 <Descriptions
                   border
                   column={3}
@@ -295,75 +315,50 @@ export function AdminEsiGatewayPage() {
                   ]}
                   size="small"
                 />
-                <Table
-                  border={false}
-                  columns={[
-                    { title: "缓存类型", dataIndex: "namespace" },
-                    { title: "查询", dataIndex: "lookups" },
-                    { title: "命中", dataIndex: "hits" },
-                    { title: "未命中", dataIndex: "misses" },
-                    { title: "使用过期值", dataIndex: "staleHits" },
-                    { title: "命中率", dataIndex: "hitRate" },
-                    { title: "有效条目", dataIndex: "activeEntries" },
-                    { title: "过期条目", dataIndex: "staleEntries" },
-                  ]}
-                  data={resolverCacheRows}
-                  loading={loading}
-                  noDataElement="暂无 114 ESI 缓存记录"
-                  pagination={false}
-                  rowKey="key"
-                />
-              </Space>
+              </details>
             </Card>
-            <Card
-              className="ui-management-card"
-              title="114 远端客户端请求"
-              extra={<Typography.Text type="secondary">最近 1000 次调用的分位延迟</Typography.Text>}
-            >
-              <Table
-                border={false}
-                columns={[
-                  { title: "端点", dataIndex: "endpoint" },
-                  { title: "次数", dataIndex: "count" },
-                  { title: "命中", dataIndex: "hits" },
-                  { title: "未命中", dataIndex: "misses" },
-                  { title: "最近 (ms)", dataIndex: "last" },
-                  { title: "P50 (ms)", dataIndex: "p50" },
-                  { title: "P95 (ms)", dataIndex: "p95" },
+            <Card className="ui-management-card" title={<Space><Activity aria-hidden="true" size={17} /><span>114 远端客户端请求</span></Space>}
+              extra={<Typography.Text type="secondary">最近 1000 次调用</Typography.Text>}>
+              <GatewayMetricTable rows={latencyRows} loading={loading} empty="暂无远端 ESI 请求记录"
+                name={{ title: "端点", dataIndex: "endpoint" }}
+                visible={[{ title: "调用次数", dataIndex: "count" }, { title: "P95 (ms)", dataIndex: "p95" }]}
+                secondary={[
+                  { title: "命中", dataIndex: "hits" }, { title: "未命中", dataIndex: "misses" },
+                  { title: "最近 (ms)", dataIndex: "last" }, { title: "P50 (ms)", dataIndex: "p50" },
                 ]}
-                data={latencyRows}
-                loading={loading}
-                noDataElement="暂无远端 ESI 请求记录"
-                pagination={false}
-                rowKey="key"
               />
             </Card>
           </section>
           <section hidden={activeSection !== "gateway-personnel"} id="gateway-personnel" aria-label="人员档案" tabIndex={-1} className="gateway-section">
-            <Card className="ui-management-card" title="全量人员档案">
-              <PersonnelSettingsPanel />
-              {!archive ? <Typography.Text type="secondary">未启用人员档案，或服务端尚未提供指标。</Typography.Text> : (
-                <Space direction="vertical" size={16} style={{ width: "100%" }}>
-                  <Tag color={archive.degraded ? "orange" : "green"}>{archive.degraded ? "刷新退避中，保留成功缓存" : archive.mode === "shadow" ? "影子模式，仍使用旧读取链路" : "档案服务运行中"}</Tag>
-                  <Descriptions border column={{ xs: 1, sm: 2, lg: 3 }} data={[
-                    { label: "长期人员档案", value: archive.profiles ?? "统计中" },
-                    { label: "内存热点", value: archive.hot_profiles ?? "未知" },
-                    { label: "待处理姓名", value: archive.pending_names ?? "未知" },
-                    { label: "后台执行槽", value: archive.background_slots ?? "未知" },
-                    { label: "成功刷新", value: archive.refresh_success ?? 0 },
-                    { label: "刷新失败", value: archive.refresh_errors ?? 0 },
-                    { label: "丢弃迟到结果", value: archive.late_results ?? 0 },
+            <Card className="ui-management-card" title={<Space><Archive aria-hidden="true" size={17} /><span>全量人员档案</span></Space>}>
+              <div className="archive-activity">
+                <div className="archive-state">
+                  {archive
+                    ? <Tag color={archive.degraded ? "orange" : "green"}>{archive.degraded ? "刷新退避中，保留成功缓存" : archive.mode === "shadow" ? "影子模式，仍使用旧读取链路" : "档案服务运行中"}</Tag>
+                    : <Typography.Text type="secondary">未启用人员档案，或服务端尚未提供指标。</Typography.Text>}
+                </div>
+                <Descriptions border column={{ xs: 1, sm: 2, lg: 3 }} data={[
+                  { label: "长期人员档案", value: archive ? archive.profiles ?? "统计中" : "—" },
+                  { label: "内存热点", value: archive?.hot_profiles ?? unknownArchiveMetric },
+                  { label: "待处理姓名", value: archive?.pending_names ?? unknownArchiveMetric },
+                  { label: "后台执行槽", value: archive?.background_slots ?? unknownArchiveMetric },
+                  { label: "成功刷新", value: archive?.refresh_success ?? missingRefreshCount },
+                  { label: "刷新失败", value: archive?.refresh_errors ?? missingRefreshCount },
+                  { label: "丢弃迟到结果", value: archive?.late_results ?? missingRefreshCount },
+                ]} />
+                <Table pagination={false} size="small" rowKey={(row) => `${row.priority}:${row.kind}`}
+                  data={archive?.due_by_priority || []}
+                  noDataElement={archive ? "暂无到期刷新任务" : "暂无任务数据"}
+                  columns={[
+                    { title: "任务类型", dataIndex: "kind" },
+                    { title: "优先级", dataIndex: "priority", render: (value) => `P${value}` },
+                    { title: "到期数量", dataIndex: "count" },
                   ]} />
-                  <Table pagination={false} size="small" rowKey={(row) => `${row.priority}:${row.kind}`}
-                    data={archive.due_by_priority || []}
-                    noDataElement="暂无到期刷新任务"
-                    columns={[
-                      { title: "优先级", dataIndex: "priority", render: (value) => `P${value}` },
-                      { title: "任务类型", dataIndex: "kind" },
-                      { title: "到期数量", dataIndex: "count" },
-                    ]} />
-                </Space>
-              )}
+              </div>
+              <details className="gateway-fold">
+                <summary>人员档案配置</summary>
+                <PersonnelSettingsPanel />
+              </details>
             </Card>
           </section>
         </div>

@@ -17,6 +17,8 @@ import type {
   MapSystem,
 } from "./types";
 
+import "./map-workspace.css";
+
 const BOOTSTRAP_REFRESH_INTERVAL_MS = 60000;
 
 function formatClock(value?: string): string {

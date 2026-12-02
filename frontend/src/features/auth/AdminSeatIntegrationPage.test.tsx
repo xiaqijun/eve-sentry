@@ -74,6 +74,23 @@ describe("SeAT integration page", () => {
     expect(document.body.querySelector('.toast-success[role="status"]')).toHaveTextContent("已切换至 SeAT 版");
   });
 
+  it("retains the mode panel and token placeholder while loading unconfigured settings", async () => {
+    let finish!: (value: typeof standalone) => void;
+    api.fetchSeatIntegration.mockReturnValue(new Promise<typeof standalone>((resolve) => { finish = resolve; }));
+    await render();
+    const panel = element.querySelector("details");
+    const token = element.querySelector(".connection-token-value");
+    expect(panel).toHaveTextContent("配置运行模式");
+    expect(panel?.querySelector('[aria-busy="true"]')).toBeInTheDocument();
+    expect(token).toHaveTextContent("—");
+    await act(async () => finish({ ...standalone, token_configured: false, token_copy_available: false }));
+    expect(element.querySelector("details")).toBe(panel);
+    expect(element.querySelector(".connection-token-value")).toBe(token);
+    expect(token).toHaveTextContent("—");
+    expect(element.querySelector('[aria-label="已隐藏的服务令牌"]')).not.toBeInTheDocument();
+    expect(panel?.querySelector('[aria-label="启用 SeAT"]')).toBeInTheDocument();
+  });
+
   it("copies the current token without generating a replacement", async () => {
     const token = "f".repeat(64);
     api.fetchSeatIntegration.mockResolvedValue(standalone);

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Card, Descriptions, Space, Tag, Typography } from "@/components/ui";
+import { ShieldCheck } from "lucide-react";
 import { useOperationFeedback } from "../../components/operationFeedback";
 import { fetchEsiLoginStatus, fetchEsiStatus, startEsiLogin } from "./api";
 import type { EsiAuthStatus, EsiLoginSnapshot } from "./types";
@@ -70,31 +71,30 @@ export function EsiAuthPanel() {
   const disabled = loading || starting || !status?.config?.client_id_configured;
 
   return (
-    <Card className="ui-management-card" title="EVE ESI 授权（组织声望）">
+    <Card className="ui-management-card" title={<Space><ShieldCheck aria-hidden="true" size={17} /><span>EVE ESI 授权（组织声望）</span></Space>}
+      extra={<Tag color={authenticated ? "green" : "orange"}>{authenticated ? "已连接" : login?.status === "pending" ? "等待 EVE 授权" : "未连接"}</Tag>}>
       <Space direction="vertical" size={12} style={{ width: "100%" }}>
         {error ? <Alert type="error" content={error} /> : null}
         {status && !status.config?.client_id_configured ? (
           <Alert type="warning" content="服务端尚未配置 EVE OAuth2 Client ID；配置后才能读取组织联系人声望。" />
         ) : null}
-        <Space wrap>
-          <Tag color={authenticated ? "green" : "orange"}>
-            {authenticated ? "已连接" : login?.status === "pending" ? "等待 EVE 授权" : "未连接"}
-          </Tag>
-          {authenticated && status?.character_id ? <Typography.Text>角色 ID：{status.character_id}</Typography.Text> : null}
-          {status?.expired ? <Tag color="orange">访问令牌已过期，将使用刷新令牌续期</Tag> : null}
-        </Space>
+        {status?.expired ? <Tag color="orange">访问令牌已过期，将使用刷新令牌续期</Tag> : null}
         <Descriptions size="small" column={{ xs: 1, sm: 2 }} data={[
           { label: "组织声望读取", value: authenticated ? "服务端已启用" : "等待授权" },
-          { label: "令牌存储", value: status?.config?.token_storage || "服务端配置" },
+          { label: "角色 ID", value: authenticated && status?.character_id ? status.character_id : "—" },
           { label: "令牌到期", value: formatExpiry(status?.expires_at) },
-          { label: "回调地址", value: status?.config?.redirect_uri || "未配置" },
         ]} />
-        <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-          授权只用于服务端读取联系人关系并判断敌我；访问令牌和刷新令牌不会返回浏览器，也不会写入客户端。
-        </Typography.Paragraph>
         <Button variant="default" loading={starting} disabled={disabled} onClick={() => void beginLogin()}>
           {authenticated ? "重新授权 EVE 账号" : "连接 EVE 账号"}
         </Button>
+        <details className="gateway-fold">
+          <summary>授权详情</summary>
+          <Descriptions column={1} data={[
+            { label: "令牌存储", value: status?.config?.token_storage || "服务端配置" },
+            { label: "回调地址", value: status?.config?.redirect_uri || "未配置" },
+          ]} />
+          <Typography.Paragraph type="secondary">授权仅用于服务端读取联系人关系。令牌保存在服务端。</Typography.Paragraph>
+        </details>
       </Space>
     </Card>
   );

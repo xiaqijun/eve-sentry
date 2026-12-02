@@ -130,6 +130,29 @@ describe("AdminEsiGatewayPage", () => {
     expect(container).toHaveTextContent("P95 (ms)");
   });
 
+  it("keeps three columns per traffic table and opens the rest of each record in its details", async () => {
+    fetchEsiGatewayMock.mockResolvedValue(snapshot);
+    await renderPage();
+    const tables = container.querySelectorAll("#gateway-traffic table");
+    expect(Array.from(tables, (table) => Array.from(table.querySelectorAll("th"), (th) => th.textContent))).toEqual([
+      ["缓存类型", "查询次数", "命中率"], ["端点", "调用次数", "P95 (ms)"],
+    ]);
+    for (const [index, label, metric, value] of [[0, "人员名称", "过期条目", "1"], [1, "get_system", "P50 (ms)", "40"]] as const) {
+      const trigger = tables[index].querySelector<HTMLButtonElement>("tbody button")!;
+      expect(trigger).toHaveAccessibleName(`查看 ${label} 详情`);
+      await act(async () => trigger.click());
+      const detail = document.querySelector<HTMLElement>('[role="dialog"]')!;
+      expect(detail).toHaveAccessibleName(label);
+      const field = Array.from(detail.querySelectorAll("dt")).find((item) => item.textContent === metric);
+      expect(field?.nextElementSibling).toHaveTextContent(value);
+      if (label === "get_system") {
+        const cacheHits = Array.from(detail.querySelectorAll("dt")).find((item) => item.textContent === "命中");
+        expect(cacheHits?.nextElementSibling).toHaveTextContent("—");
+      }
+      await act(async () => detail.querySelector<HTMLButtonElement>('button[aria-label="关闭"]')!.click());
+    }
+  });
+
   it("opens runtime first and follows a linked section without losing the other panels", async () => {
     fetchEsiGatewayMock.mockResolvedValue(snapshot);
     await renderPage();
@@ -222,6 +245,10 @@ describe("AdminEsiGatewayPage", () => {
     fetchEsiGatewayMock.mockResolvedValue(snapshot);
     await renderPage();
     expect(container).toHaveTextContent("未启用人员档案");
+    const activity = container.querySelector("#gateway-personnel .archive-activity");
+    expect(activity?.querySelectorAll("dd")).toHaveLength(7);
+    expect(Array.from(activity!.querySelectorAll("dd"), (value) => value.textContent)).toEqual(Array(7).fill("—"));
+    expect(activity?.querySelector("table")).toHaveTextContent("暂无任务数据");
     fetchEsiGatewayMock.mockResolvedValue({ ...snapshot, resolver_cache: {
       archive: { mode: "shadow", profiles: 120, due_by_priority: [] },
     } });
