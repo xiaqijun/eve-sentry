@@ -14,8 +14,13 @@ import type { TacticalGraphData } from "./tacticalGraph";
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const api = vi.hoisted(() => ({ fetchBootstrap: vi.fn(), fetchGateMap: vi.fn(), connectAlerts: vi.fn(), close: vi.fn() }));
 vi.mock("./api", () => api);
-vi.mock("./TacticalStarMap", () => ({ TacticalStarMap: ({ emptyContent, graphData, focusSystemId }: { emptyContent: ReactNode; graphData: TacticalGraphData; focusSystemId?: number }) =>
-  <div data-testid="map" data-focus={focusSystemId}>{graphData.nodes.length === 0 ? emptyContent : "地图"}</div> }));
+vi.mock("./TacticalStarMap", () => ({ TacticalStarMap: ({ emptyContent, graphData, focusSystemId, onSelectSystem }: {
+  emptyContent: ReactNode; graphData: TacticalGraphData; focusSystemId?: number; onSelectSystem: (id: number) => void;
+}) =>
+  <div data-testid="map" data-focus={focusSystemId}>{graphData.nodes.length === 0 ? emptyContent :
+    graphData.nodes.map(node => <button key={node.id} data-system={node.name} onClick={() => onSelectSystem(node.systemId!)}>
+      {node.onlinePilots?.length ?? 0}
+    </button>)}</div> }));
 const empty: BootstrapPayload = {
   schema_version: "intel_bootstrap.v1", generated_at: new Date().toISOString(),
   map: { schema_version: "map.v1", generated_at: new Date().toISOString(), systems: [], links: [], summary: {} },
@@ -83,6 +88,83 @@ describe("star map feedback and location", () => {
   it("explains a missing target instead of claiming it was located", async () => {
     api.fetchBootstrap.mockResolvedValue(empty); await open("/?system=Missing");
     expect(container).toHaveTextContent("当前星图没有 Missing，未定位到该星系。");
+  });
+  it.each(["map", "URL"])("releases the %s selection when the last pilot leaves", async (selection) => {
+    const systems = [
+      { name: "S-KSWL", system_id: 1, x: 1, y: 1 },
+      { name: "R-YWID", system_id: 2, x: 2, y: 2 },
+    ];
+    function snapshot(pilots: [string, number][]): BootstrapPayload {
+      return {
+        ...empty, map: { ...empty.map, systems },
+        clients: { ...empty.clients, heartbeats: pilots.map(([character_name, system_id]) => ({
+          client_type: "detector_client", online: true, details: { pilot_positions: [{ character_name, system_id }] },
+        })) },
+      };
+    }
+    const away: [string, number] = ["Away", 2];
+    const local: [string, number] = ["Local", 1];
+    api.fetchBootstrap.mockResolvedValue(snapshot([away, local, ["Second", 1]]));
+    await open(selection === "URL" ? "/?system=S-KSWL" : "/");
+    const node = (name: string) => container.querySelector<HTMLButtonElement>(`[data-system="${name}"]`);
+    await vi.waitFor(async () => { await flush(); expect(node("S-KSWL")).toHaveTextContent("2"); });
+    if (selection === "map") await act(async () => node("S-KSWL")!.click());
+    await act(async () => update?.(snapshot([away, local]))); await flush();
+    expect(node("S-KSWL")).toHaveTextContent("1");
+    expect(useWorkbenchStore.getState().selectedSystemId).toBe(1);
+    await act(async () => update?.(snapshot([away]))); await flush();
+    expect(node("S-KSWL")).not.toBeInTheDocument();
+    expect(node("R-YWID")).toHaveTextContent("1");
+    expect(container.querySelector('[data-testid="map"]')).not.toHaveAttribute("data-focus");
+    expect(useWorkbenchStore.getState().selectedSystemId).toBeNull();
+    await act(async () => update?.(snapshot([]))); await flush();
+    expect(container).toHaveTextContent("暂无在线监控");
+    await act(async () => update?.(snapshot([local]))); await flush();
+    expect(node("S-KSWL")).toHaveTextContent("1");
+    expect(useWorkbenchStore.getState().selectedSystemId).toBeNull();
+  });
+  it("drops a previous map selection when returning after the client went offline", async () => {
+    const quiet = { ...empty, map: { ...empty.map, systems: [{ name: "S-KSWL", system_id: 1, x: 1, y: 1 }] } };
+    api.fetchBootstrap.mockResolvedValue({ ...quiet, clients: { ...empty.clients, heartbeats: [{
+      client_type: "detector_client", online: true, details: { pilot_positions: [{ character_name: "Local", system_id: 1 }] },
+    }] } });
+    await open();
+    const node = () => container.querySelector<HTMLButtonElement>('[data-system="S-KSWL"]');
+    await vi.waitFor(async () => { await flush(); expect(node()).toHaveTextContent("1"); });
+    await act(async () => node()!.click());
+    expect(useWorkbenchStore.getState().selectedSystemId).toBe(1);
+    await act(async () => root.render(null));
+    api.fetchBootstrap.mockResolvedValue(quiet);
+    query.setQueryData(["bootstrap"], quiet);
+    await open();
+    await vi.waitFor(async () => {
+      await flush();
+      expect(container).toHaveTextContent("暂无在线监控");
+      expect(node()).not.toBeInTheDocument();
+      expect(useWorkbenchStore.getState().selectedSystemId).toBeNull();
+    });
+  });
+  it.each(["map", "URL"])("updates a quiet %s selection when its activity neighborhood disappears", async (selection) => {
+    const quiet = { ...empty, map: { ...empty.map, systems: [
+      { name: "Origin", system_id: 1, x: 0, y: 0 }, { name: "Transit", system_id: 2, x: 1, y: 0 },
+    ], links: [{ from: "Origin", to: "Transit" }] } };
+    api.fetchBootstrap.mockResolvedValue({ ...quiet, clients: { ...empty.clients, heartbeats: [{
+      client_type: "detector_client", online: true, details: { pilot_positions: [{ character_name: "Local", system_id: 1 }] },
+    }] } });
+    await open(selection === "URL" ? "/?system=Transit" : "/");
+    const transit = () => container.querySelector<HTMLButtonElement>('[data-system="Transit"]');
+    await vi.waitFor(async () => { await flush(); expect(transit()).toHaveTextContent("0"); });
+    if (selection === "map") await act(async () => transit()!.click());
+    expect(useWorkbenchStore.getState().selectedSystemId).toBe(2);
+    await act(async () => update?.(quiet)); await flush();
+    expect(container.querySelector('[data-system="Origin"]')).not.toBeInTheDocument();
+    if (selection === "URL") {
+      expect(transit()).toHaveTextContent("0");
+      expect(useWorkbenchStore.getState().selectedSystemId).toBe(2);
+    } else {
+      expect(transit()).not.toBeInTheDocument();
+      expect(useWorkbenchStore.getState().selectedSystemId).toBeNull();
+    }
   });
   it("only describes a clear monitoring area when coverage exists", () => {
     expect(intelFeedback(true, false, 1)).toBe("当前监控范围内没有敌对");

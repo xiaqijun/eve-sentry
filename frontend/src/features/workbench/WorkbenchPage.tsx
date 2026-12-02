@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, MetricValue, Tooltip } from "@/components/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
@@ -102,7 +102,31 @@ export function WorkbenchPage() {
   const activeKey = useMemo(() => [...live.values()]
     .filter(node => node.onlinePilots?.length || node.hostileCount > 0 || node.channelIntelCount > 0)
     .map(node => node.name).sort().join("\n"), [live]);
-  const area = useMemo(() => activityNeighborhood(gates, activeKey ? activeKey.split("\n") : [], hops), [gates, activeKey, hops]);
+  const activeNames = useMemo(() => activeKey ? activeKey.split("\n") : [], [activeKey]);
+  const area = useMemo(() => activityNeighborhood(gates, activeNames, hops), [gates, activeNames, hops]);
+  const selectedName = selectedSystemId === null ? undefined : gates.byId.get(selectedSystemId)?.name;
+  const selectedIsActive = selectedName !== undefined && activeNames.includes(selectedName);
+  const selectedInArea = selectedName !== undefined && area.visible.has(selectedName);
+  const previousSelection = useRef<{ id: number | null; active: boolean; inArea: boolean } | null>(null);
+  useEffect(() => {
+    if (!bootstrap || topology.isPending || dataFailed) return;
+    const previous = previousSelection.current;
+    previousSelection.current = { id: selectedSystemId, active: selectedIsActive, inArea: selectedInArea };
+    if (selectedSystemId === null || (previous && previous.id !== selectedSystemId)) return;
+    const lostActivity = previous?.active && !selectedIsActive;
+    // A stored selection can also leave the live area while the map is closed.
+    const leftArea = (previous?.inArea ?? true) && !selectedInArea && requestedId !== selectedSystemId;
+    if (!lostActivity && !leftArea) return;
+    setSelectedSystemId(null);
+    if (requestedId === selectedSystemId) {
+      setSearchParams(previous => {
+        const next = new URLSearchParams(previous);
+        next.delete("system");
+        return next;
+      }, { replace: true });
+    }
+  }, [bootstrap, topology.isPending, dataFailed, selectedSystemId, selectedIsActive, selectedInArea,
+    requestedId, setSelectedSystemId, setSearchParams]);
   const graphData = useMemo(() => projectActivityMap(gates, live, area, selectedSystemId, dataFailed),
     [gates, live, area, selectedSystemId, dataFailed]);
   useEffect(() => {
