@@ -3301,7 +3301,9 @@ class MainWindow(QMainWindow):
         if network_tasks is not None:
             network_tasks.cancel_latest()
         self._heartbeat_last_action = "monitor_stopped"
-        if _instance_attr(self, "_uploads_enabled", False):
+        if _instance_attr(self, "_uploads_enabled", False) or _instance_attr(
+            self, "_shutdown_in_progress", False
+        ):
             self._publish_heartbeat(
                 monitoring_override=False,
                 task_key="heartbeat:offline",
