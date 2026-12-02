@@ -81,9 +81,6 @@ body[data-theme] .sentry-topbar .ui-btn-outline:hover { background: var(--surfac
 .sentry-workspace .sentry-topbar .workspace-page-title h1,
 .sentry-workspace .sentry-topbar .sentry-map-title { letter-spacing: -.04em; }
 .sentry-topbar :is(.sentry-navigation-trigger, .theme-switch):not(:hover) { background: transparent; }
-body[data-theme] .sentry-login .sentry-login-theme {
-  background: rgb(15 23 42 / 70%); color: white; border: 1px solid rgb(255 255 255 / 32%); border-radius: 9px;
-}
 body[data-theme] .sentry-workspace :is(.sentry-user-filters, .admin-client-toolbar) { background: var(--card); }
 .sentry-workspace .admin-clients-card .ui-tabs-list {
   width: fit-content;

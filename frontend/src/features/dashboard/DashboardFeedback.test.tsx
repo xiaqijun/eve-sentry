@@ -49,7 +49,10 @@ describe("dashboard data feedback", () => {
     expect(container).not.toHaveTextContent("当前监控范围内没有敌对");
     expect(container.querySelector(".overview-metric:first-child dd")).toHaveTextContent("—");
     expect(container.querySelector(".overview-metric:last-child dd")).toHaveTextContent("—");
-    expect(container.querySelector(".coverage-fold")).not.toBeInTheDocument();
+    expect(container.querySelector(".overview-events")).toBeInTheDocument();
+    expect(container.querySelector(".coverage-fold")).toBeInTheDocument();
+    expect(container).not.toHaveTextContent("没有实时敌对告警");
+    expect(container.querySelector("#coverage")).not.toHaveTextContent("0 个节点");
   });
 
   it("shows an explicit unavailable state after a failed initial request", async () => {
@@ -57,6 +60,8 @@ describe("dashboard data feedback", () => {
     await renderPage();
     expect(container).toHaveTextContent("数据暂不可用");
     expect(container).toHaveTextContent("尚未获取实时数据");
+    expect(container.querySelector(".overview-events")).toHaveTextContent("数据暂不可用");
+    expect(container.querySelector(".coverage-fold")).toHaveTextContent("数据暂不可用");
     expect(container).not.toHaveTextContent("当前监控范围内没有敌对");
   });
 
@@ -90,11 +95,18 @@ describe("dashboard data feedback", () => {
   it("supports manual recovery and links to existing pages", async () => {
     fetchBootstrap.mockRejectedValueOnce(new Error("offline")).mockResolvedValue(emptyBootstrap);
     await renderPage();
+    const events = container.querySelector(".overview-events");
+    const coverage = container.querySelector<HTMLDetailsElement>(".coverage-fold")!;
+    coverage.open = true;
     const refresh = [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("刷新实时数据"))!;
     await act(async () => refresh.click());
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
     expect(fetchBootstrap).toHaveBeenCalledTimes(2);
     expect(container).toHaveTextContent("最近成功获取");
+    expect(container.querySelector(".overview-events")).toBe(events);
+    expect(events).toHaveTextContent("没有实时敌对告警");
+    expect(container.querySelector(".coverage-fold")).toBe(coverage);
+    expect(coverage.open).toBe(true);
     expect(container).not.toHaveTextContent("实时态势数据加载失败");
     expect(container.querySelector('a[href="/"]')).toHaveTextContent("打开星图");
     expect(container.querySelectorAll('a[href="/reports/history"]')).toHaveLength(0);

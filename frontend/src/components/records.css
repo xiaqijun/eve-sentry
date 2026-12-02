@@ -1,12 +1,40 @@
+.record-workspace .record-browser { --record-pagination-height: 40px; }
 .record-workspace .collection-panel {
+  display: flex;
+  flex-direction: column;
+  block-size: clamp(24rem, 68svh, 42rem);
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--pane-line);
-  border-radius: 16px;
+  border-radius: var(--workspace-card-radius);
   background: var(--pane-surface);
-  box-shadow: var(--pane-shadow);
 }
-.record-workspace .collection-panel > .ui-card-body { padding: 0; }
+.record-workspace .collection-panel > .ui-card-body,
+.record-workspace .collection-panel [data-orientation]:has(> .collection-command),
+.record-workspace .collection-panel [role="tabpanel"]:not([hidden]),
+.record-workspace .collection-panel .admin-record-table {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+}
+.record-workspace .collection-panel > .ui-card-body { padding: 0; overflow-y: auto; }
+.record-workspace .admin-record-table > .ui-table-container { flex: 1; min-block-size: 0; overflow: auto; }
+.record-workspace .admin-record-table th { position: sticky; inset-block-start: 0; z-index: 1; }
+.record-workspace .admin-record-table .ui-table-container:has(td[colspan]) > div,
+.record-workspace .admin-record-table table:has(td[colspan]) { height: 100%; }
+.record-workspace .admin-record-table table:has(td[colspan]) thead { height: 1px; }
+@media (min-width: 1001px) and (min-height: 600px) {
+  .sentry-main:has(.record-workspace) { block-size: 100dvh; }
+  .sentry-main > .management-content:has(> .record-workspace),
+  .management-content > .record-workspace,
+  .record-workspace .record-browser { display: flex; flex-direction: column; }
+  .sentry-main > .management-content:has(> .record-workspace),
+  .management-content > .record-workspace,
+  .record-workspace .record-layout { flex: 1; min-block-size: 0; }
+  .record-workspace .record-browser { align-self: stretch; min-block-size: 0; }
+  .record-workspace .collection-panel { flex: 1; block-size: auto; min-block-size: 24rem; }
+}
 .record-workspace .collection-command {
   display: flex;
   flex-wrap: wrap;
@@ -14,7 +42,9 @@
   align-items: center;
   gap: 10px 16px;
   min-width: 0;
-  padding: 14px 18px 11px;
+  min-height: var(--workspace-heading-height);
+  padding: 7px var(--workspace-card-inset);
+  border-bottom: 1px solid var(--pane-line);
 }
 .collection-title { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; font-size: 16px; font-weight: 630; line-height: 1.4; }
 .collection-title > svg { color: var(--text-secondary); }
@@ -58,35 +88,48 @@ body[data-theme] .record-workspace .collection-command :is(.sentry-user-filters,
 .record-workspace .collection-command .management-facts > div { display: flex; align-items: baseline; gap: 6px; padding: 0; border: 0; background: transparent; }
 .record-workspace .collection-command .management-facts :is(dt,dd) { margin: 0; font-size: 12px; }
 .record-workspace .collection-command .management-facts dd { font-weight: 650; }
-.record-workspace .collection-panel .admin-record-table .ui-table-container { padding: 0 8px 7px; }
-.record-workspace .collection-panel .admin-record-table table { width: 100%; border-collapse: separate; border-spacing: 0 2px; }
+.record-workspace .collection-panel .admin-record-table .ui-table-container { padding: 0; }
+.record-workspace .collection-panel .admin-record-table table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
 body[data-theme] .record-workspace .collection-panel .admin-record-table .ui-table-th {
-  height: 27px;
-  padding: 3px 10px 5px;
+  height: 30px;
+  padding: 3px 12px;
   border: 0;
   border-bottom: 1px solid var(--pane-line);
   border-radius: 0;
-  background: transparent;
+  background: var(--pane-well);
   color: var(--text-secondary);
   font-weight: 550;
   font-size: 12px;
 }
 body[data-theme] .record-workspace .collection-panel .admin-record-table .ui-table-tr .ui-table-td {
-  padding: 3px 10px;
+  height: var(--workspace-row-height);
+  padding: 3px 12px;
   border: 0;
+  border-bottom: 1px solid var(--pane-line);
   border-radius: 0;
   color: var(--foreground);
   background: transparent;
   overflow-wrap: anywhere;
 }
 body[data-theme] .record-workspace .collection-panel .admin-record-table .ui-table-tr { background: transparent; }
-body[data-theme] .record-workspace .collection-panel .admin-record-table .ui-table-tr:nth-child(even) .ui-table-td { background: var(--pane-well); }
+body[data-theme] .record-workspace .collection-panel .admin-record-table .ui-table-tr:hover .ui-table-td { background: var(--pane-well); }
 body[data-theme] .record-workspace .collection-panel .admin-record-table .ui-table-tr:has([aria-expanded="true"]) .ui-table-td {
   background: color-mix(in srgb, var(--primary) 13%, var(--card));
 }
-body[data-theme] .record-workspace .collection-panel .admin-record-table .ui-table-tr .ui-table-td:first-child { border-radius: 8px 0 0 8px; }
-body[data-theme] .record-workspace .collection-panel .admin-record-table .ui-table-tr .ui-table-td:last-child { border-radius: 0 8px 8px 0; }
+body[data-theme] .record-workspace .collection-panel .admin-record-table :is(.ui-table-th,.ui-table-tr .ui-table-td):first-child { padding-inline-start: var(--workspace-card-inset); }
+body[data-theme] .record-workspace .collection-panel .admin-record-table :is(.ui-table-th,.ui-table-tr .ui-table-td):last-child { padding-inline-end: var(--workspace-card-inset); text-align: end; }
+body[data-theme] .record-workspace .collection-panel .admin-record-table .ui-table-tr:last-child td { border-bottom: 0; }
 .record-workspace .collection-panel .console-data-link { display: inline-flex; align-items: center; gap: 9px; min-height: 35px; max-width: 100%; font-weight: 565; text-align: start; white-space: normal; }
+.record-workspace .collection-panel .console-data-link > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.record-workspace .collection-panel .console-snapshot-time {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
 .record-workspace .collection-panel .record-glyph {
   display: inline-grid;
   place-items: center;
@@ -102,7 +145,15 @@ body[data-theme] .record-workspace .collection-panel .admin-record-table .ui-tab
 .record-workspace .collection-panel .record-initial { border-radius: 50%; }
 .record-workspace .collection-panel .account-record-table th:first-child { width: 40%; }
 .record-workspace .collection-panel .account-record-table th:last-child { width: 15%; }
-.record-workspace .collection-panel .ui-pagination { padding: 8px 14px; }
+body[data-theme] .record-workspace .collection-panel .account-record-table :is(.ui-table-th,.ui-table-tr .ui-table-td):last-child { text-align: center; }
+.record-workspace .collection-panel .record-key-actions { justify-content: center; }
+.record-workspace .collection-panel .ui-pagination {
+  min-block-size: var(--record-pagination-height);
+  margin: 0;
+  padding: 6px var(--workspace-card-inset);
+  border-top: 1px solid var(--pane-line);
+  background: var(--pane-surface);
+}
 .record-workspace .record-browser > .console-fold {
   border-color: var(--pane-line);
   border-radius: 12px;
@@ -110,11 +161,11 @@ body[data-theme] .record-workspace .collection-panel .admin-record-table .ui-tab
 }
 .record-workspace .client-availability { padding-inline: 6px; }
 .record-workspace .record-inspector {
-  border-radius: 16px;
-  box-shadow: var(--pane-shadow);
+  border-radius: var(--workspace-card-radius);
+  box-shadow: none;
 }
 .record-workspace .inspector-heading h2 { font-size: 17px; line-height: 1.35; letter-spacing: -.02em; }
-.record-workspace .inspector-body { padding: 10px 16px 15px; }
+.record-workspace .inspector-body { padding: 8px var(--workspace-card-inset) 16px; }
 .record-workspace .record-inspector,
 body:has(.record-workspace) .ui-drawer:is(.admin-client-drawer, .management-user-drawer, :has(.ui-drawer-body > .ui-descriptions)) {
   border-color: var(--pane-line);
@@ -122,15 +173,18 @@ body:has(.record-workspace) .ui-drawer:is(.admin-client-drawer, .management-user
   & :is(.inspector-heading,.ui-drawer-header) {
     align-items: center;
     border-color: var(--pane-line);
-    background: var(--pane-well);
-    padding: 14px 16px;
+    min-height: var(--workspace-heading-height);
+    background: var(--pane-surface);
+    padding: 8px var(--workspace-card-inset);
   }
   & .ui-descriptions { gap: 0; }
   & .ui-descriptions-item {
     grid-template-columns: minmax(5.5em, 33%) minmax(0, 1fr);
     align-items: baseline;
     gap: 10px;
-    padding: 8px 1px;
+    min-height: var(--workspace-heading-height);
+    align-content: center;
+    padding: 7px 0;
     border: 0;
     border-bottom: 1px solid var(--pane-line);
     border-radius: 0;
@@ -142,21 +196,25 @@ body:has(.record-workspace) .ui-drawer:is(.admin-client-drawer, .management-user
 @container records (max-width: 640px) {
   .record-workspace .collection-command { padding: 10px 12px; }
   .record-workspace .collection-command .search-field { max-width: 11rem; }
-  .record-workspace .collection-panel .admin-record-table .ui-table-container { padding-inline: 4px; }
   body[data-theme] .record-workspace .collection-panel .admin-record-table :is(.ui-table-th,.ui-table-tr .ui-table-td) { padding-inline: 7px; }
   .record-workspace .collection-panel .console-data-link { gap: 6px; }
-  .record-workspace .collection-panel .account-record-table :is(th,td):nth-child(2) { display: none; }
+  .record-workspace .collection-panel .account-record-table :is(th,td):nth-child(3) { display: none; }
   .record-workspace .collection-panel .account-record-table th:first-child { width: auto; }
-  .record-workspace .collection-panel .account-record-table th:nth-child(3) { width: 66px; }
+  .record-workspace .collection-panel .account-record-table th:nth-child(2) { width: 66px; }
   .record-workspace .collection-panel .account-record-table th:last-child { width: 112px; }
 }
 @container records (max-width: 400px) {
+  .record-workspace .collection-panel:has(.record-filter-options:not([hidden])) {
+    min-block-size: 32rem;
+  }
   .record-workspace .collection-command { gap: 8px; }
   .record-workspace .collection-command .search-field { flex: 0 1 8rem; width: 8rem; }
   .record-workspace .record-filter-options { padding-inline: 10px; justify-content: start; }
   .record-workspace .collection-panel .account-record-table .ui-table-td:first-child .record-glyph { display: none; }
 }
 @media (any-pointer: coarse) {
+  .record-workspace .account-record-table .record-key-actions button { min-width: 44px; min-height: 44px; }
+  .record-workspace .collection-panel .account-record-table th:last-child { min-width: 120px; }
   .record-workspace .collection-command :is(.ui-tabs-tab,.search-field input,.ui-select-trigger,.ui-btn),
   .record-workspace .collection-panel .console-data-link { min-height: 44px; }
   .record-workspace .collection-command .search-field-clear { min-width: 44px; }

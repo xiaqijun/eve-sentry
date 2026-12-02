@@ -190,7 +190,6 @@ export function DashboardPage() {
   ).size;
   const hasData = Boolean(bootstrapQuery.data);
   useEffect(() => {
-    if (!hasData) return;
     const showLinkedCoverage = () => {
       if (window.location.hash === "#coverage" && coverageRef.current) {
         coverageRef.current.open = true;
@@ -200,10 +199,11 @@ export function DashboardPage() {
     showLinkedCoverage();
     window.addEventListener("hashchange", showLinkedCoverage);
     return () => window.removeEventListener("hashchange", showLinkedCoverage);
-  }, [hasData]);
+  }, []);
   const selectedClient = clients.find((client) => client.id === detailId);
   const snapshotNow = bootstrapQuery.dataUpdatedAt || Date.now();
   const refreshing = bootstrapQuery.isFetching;
+  const initialFeedback = refreshing ? "正在获取监控与敌情数据…" : "数据暂不可用，请刷新重试";
   const lastUpdated = hasData ? new Date(bootstrapQuery.dataUpdatedAt) : null;
   const lastUpdatedISO = lastUpdated?.toISOString();
   const lastUpdatedLabel = lastUpdated?.toDateString() === new Date().toDateString()
@@ -221,7 +221,7 @@ export function DashboardPage() {
 
   const actions = (
     <div className="workspace-page-actions dashboard-actions">
-      {hasData && <Button variant="ghost" size="icon" asChild>
+      <Button variant="ghost" size="icon" asChild>
         <a href="#coverage" title="跳到监控覆盖" aria-label="跳到监控覆盖" onClick={() => {
           const coverage = coverageRef.current;
           if (coverage) {
@@ -231,7 +231,7 @@ export function DashboardPage() {
         }}>
           <MonitorCheck size={16} aria-hidden="true" />
         </a>
-      </Button>}
+      </Button>
       <Button className="dashboard-refresh" icon={<IconRefresh aria-hidden="true" />} loading={refreshing} variant="ghost" size="icon"
         title="刷新实时数据" aria-label="刷新实时数据" onClick={() => void bootstrapQuery.refetch()}>
         <span className="sr-only">刷新实时数据</span>
@@ -287,8 +287,8 @@ export function DashboardPage() {
             </header>
             {!hasData ? (
               <div className="overview-initial">
-                {refreshing ? <div role="status"><Spin /><p>正在获取监控与敌情数据…</p></div>
-                  : <Empty description="数据暂不可用，请刷新重试" />}
+                {refreshing ? <div role="status"><Spin /><p>{initialFeedback}</p></div>
+                  : <Empty description={initialFeedback} />}
               </div>
             ) : systems.length ? (
               <div className="overview-system-scroll" role="region" aria-label="当前敌对星系列表" tabIndex={0}>
@@ -314,7 +314,7 @@ export function DashboardPage() {
               </div>
             ) : <Empty description={intelFeedback(hasData, bootstrapQuery.isError, onlineSystems)} />}
           </section>
-          {hasData && <section className="overview-events" aria-labelledby="live-events-heading">
+          <section className="overview-events" aria-labelledby="live-events-heading">
             <h2 id="live-events-heading" ref={eventsHeading} tabIndex={-1}><ShieldAlert size={17} aria-hidden="true" />最新告警事件</h2>
             {liveAlerts.length ? (
               <ol className="overview-timeline" ref={timeline} role="list" tabIndex={0} aria-label="最新告警事件列表" onScroll={(event) => {
@@ -350,27 +350,31 @@ export function DashboardPage() {
                   </button> : alert.count !== 0 && <span className="overview-event-empty-roster">暂无名单</span>}
                 </li>)}
               </ol>
-            ) : <Empty description="没有实时敌对告警" />}
-          </section>}
+            ) : <Empty description={hasData ? "没有实时敌对告警" : initialFeedback} />}
+          </section>
         </div>
       </section>
       <div className="overview-coverage">
-        {hasData && <details className="console-fold coverage-fold" ref={coverageRef} open={desktop && clients.length > 0}>
+        <details className="console-fold coverage-fold" ref={coverageRef} open={desktop}>
           <summary id="coverage">
-            <span className="fold-title"><MonitorCheck size={16} aria-hidden="true" />监控覆盖</span>
-            <span>{clients.length} 个节点
+            <span className="coverage-label">
+              <span className="fold-title"><MonitorCheck size={16} aria-hidden="true" />监控覆盖</span>
+              {abnormalNodes > 0 && <span className="coverage-warning">异常节点 <b>{abnormalNodes}</b></span>}
+            </span>
+            {hasData && <span>{clients.length} 个节点
               {coveredSystems > 0 && coveredSystems !== onlineSystems && ` · 覆盖 ${coveredSystems} 个星系`} · {onlineSystems > 0
                 ? `在线监控 ${onlineSystems} 个星系`
                 : <span className="coverage-warning">暂无在线监控</span>}
-            </span>
-            {abnormalNodes > 0 && <span className="coverage-warning">异常节点 <b>{abnormalNodes}</b></span>}
+            </span>}
           </summary>
           {clients.length > 0 ? (
             <div className="overview-coverage-list" role="region" aria-label="监控节点列表" tabIndex={0}>
               <Table<ClientStatusRow> border={false} columns={clientColumns} data={clients} rowKey="id" />
             </div>
-          ) : <Empty description={<span>尚未收到监控节点覆盖信息<br />请先在客户端开启监控，再刷新查看。</span>} />}
-        </details>}
+          ) : <Empty description={hasData
+            ? <span>尚未收到监控节点覆盖信息<br />请先在客户端开启监控，再刷新查看。</span>
+            : initialFeedback} />}
+        </details>
       </div>
       <Drawer title={roster ? `${roster.systemName} 告警名单` : "告警名单"}
         open={roster !== null} onClose={() => setRoster(null)} width="min(460px, 94vw)"

@@ -1,7 +1,9 @@
 import "@/components/records.css";
 import { RecordInspector } from "@/components/RecordInspector";
+import { useRecordPage, useRecordPageSize } from "@/components/useRecordPagination";
+import { SnapshotTime } from "../dashboard/QuickIntelLinks";
 import { useEffect, useRef, useState } from "react";
-import { Button, Card, ConfirmDialog, Descriptions, Input, Pagination, Space, Table, Typography } from "@/components/ui";
+import { Button, Card, ConfirmDialog, Descriptions, Input, Pagination, Space, Table } from "@/components/ui";
 import { Ban, KeyRound, RotateCcw, Trash2 } from "lucide-react";
 
 import {
@@ -19,7 +21,6 @@ function formatTime(value?: string): string {
   return value ? new Date(value).toLocaleString("zh-CN", { hour12: false }) : "从未";
 }
 
-const ACCOUNT_KEY_PAGE_SIZE = 20;
 const KEY_TYPE_LABELS: Record<ApiKeyRecord["key_type"], string> = {
   local_client: "独立版客户端",
   seat: "Seat 客户端",
@@ -32,7 +33,6 @@ export function AccountKeysPage() {
   const inspectorTrigger = useRef<HTMLButtonElement>(null);
   const feedback = useOperationFeedback();
   const [keys, setKeys] = useState<ApiKeyRecord[]>([]);
-  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [localIssuance, setLocalIssuance] = useState(false);
@@ -59,10 +59,8 @@ export function AccountKeysPage() {
     }
   };
   useEffect(() => { void loadKeys().catch((reason) => setError(String(reason))); }, []);
-  const pagedKeys = keys.slice((page - 1) * ACCOUNT_KEY_PAGE_SIZE, page * ACCOUNT_KEY_PAGE_SIZE);
-  useEffect(() => {
-    setPage((current) => Math.min(current, Math.max(1, Math.ceil(keys.length / ACCOUNT_KEY_PAGE_SIZE))));
-  }, [keys.length]);
+  const { browser, pageSize } = useRecordPageSize(keys.length);
+  const { page, setPage, resetPage, rows: pagedKeys } = useRecordPage(keys, pageSize);
 
   const runKeyAction = async (action: () => Promise<void>) => {
     setError("");
@@ -91,7 +89,7 @@ export function AccountKeysPage() {
       const { secret, ...key } = await createMyKey(name);
       setCreatedSecret(secret);
       setKeys((current) => [key, ...current]);
-      setPage(1);
+      resetPage();
       setDeviceName("");
     } catch (reason) {
       feedback.operationError(reason, "创建设备密钥失败");
@@ -111,12 +109,12 @@ export function AccountKeysPage() {
         </button>
       ),
     },
-    { title: "密钥前缀", dataIndex: "key_prefix", render: (value: string) => <Typography.Text code>{value}…</Typography.Text> },
     { title: "状态", dataIndex: "status", render: (value: ApiKeyRecord["status"]) => <KeyStatusTag status={value} /> },
+    { title: "最近使用", render: (_: unknown, key: ApiKeyRecord) => <SnapshotTime value={key.last_used_at} now={Date.now()} /> },
     {
       title: "操作",
       render: (_: unknown, key: ApiKeyRecord) => (
-        <Space size={4}>
+        <Space className="record-key-actions" size={4}>
           {key.key_type !== "seat" && key.status === "active" ? <Button aria-label={`吊销 ${key.name}`} icon={<Ban size={14} />} shape="circle" size="xs" title="吊销密钥" variant="ghost" onClick={() => void runKeyAction(() => revokeKey(key.key_id))} /> : null}
           {key.key_type !== "seat" && key.status === "revoked" && canEnable(key) ? <Button aria-label={`重新启用 ${key.name}`} icon={<RotateCcw size={14} />} shape="circle" size="xs" title="重新启用密钥" variant="ghost" onClick={() => void runKeyAction(() => enableKey(key.key_id))} /> : null}
           {key.key_type !== "seat" && key.status === "revoked" ? <Button aria-label={`删除 ${key.name}`} icon={<Trash2 size={14} />} shape="circle" size="xs" status="danger" title="永久删除密钥" variant="ghost" onClick={() => setKeyToDelete(key)} /> : null}
@@ -130,7 +128,7 @@ export function AccountKeysPage() {
       <ManagementPageHeader title="设备密钥" />
       <ManagementError error={error} />
       <div className="record-layout">
-        <div className="record-browser">
+        <div className="record-browser" ref={browser}>
           <Card className="account-key-card ui-management-card collection-panel">
             <div className="collection-command">
               <h2 className="collection-title"><KeyRound size={17} aria-hidden="true" />客户端访问凭据</h2>
@@ -140,7 +138,7 @@ export function AccountKeysPage() {
               ]} />
             </div>
             <Table<ApiKeyRecord> className="admin-record-table account-record-table" border={false} columns={columns} data={pagedKeys} loading={loading} noDataElement={localIssuance ? "暂无设备密钥" : "暂无已接入的 Seat 密钥"} pagination={false} rowKey="key_id" />
-            {keys.length > ACCOUNT_KEY_PAGE_SIZE ? <Pagination current={page} pageSize={ACCOUNT_KEY_PAGE_SIZE} showTotal total={keys.length} onChange={setPage} /> : null}
+            {keys.length > pageSize ? <Pagination current={page} pageSize={pageSize} showTotal total={keys.length} onChange={setPage} /> : null}
           </Card>
           <details className="console-fold">
             <summary><span className="fold-title">{localIssuance ? "签发设备密钥" : "密钥签发方式"}</span></summary>

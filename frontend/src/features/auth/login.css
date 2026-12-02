@@ -1,0 +1,66 @@
+.sentry-login {
+  --login-inset: clamp(20px, 4vw, 32px);
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 64px 16px;
+  background:
+    radial-gradient(ellipse at 0 12%, color-mix(in srgb, var(--window-tint-blue) 40%, transparent), transparent 55%),
+    radial-gradient(ellipse at 6% 88%, color-mix(in srgb, var(--window-tint-violet) 30%, transparent), transparent 60%),
+    var(--pane-canvas);
+}
+.sentry-login .sentry-login-card {
+  min-width: 0;
+  width: min(100%, 25rem);
+  overflow: hidden;
+  border: 1px solid var(--pane-line);
+  border-radius: var(--workspace-card-radius, 12px);
+  background: var(--pane-surface);
+  box-shadow: var(--pane-shadow);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.sentry-login .sentry-login-card > .ui-card-body { padding: 0; }
+.sentry-login .sentry-login-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 20px var(--login-inset);
+  border-bottom: 1px solid var(--pane-line);
+}
+.sentry-login-heading .workspace-brand-icon { width: 40px; height: 40px; border-radius: 10px; }
+.sentry-login-heading h1 {
+  margin: 0;
+  color: var(--foreground);
+  font-size: 21px;
+  letter-spacing: -.035em;
+}
+.sentry-login .sentry-login-form { display: grid; padding: 24px var(--login-inset); gap: 18px; }
+.sentry-login-form .ui-form-item { margin: 0; }
+.sentry-login-form .ui-form-label-item { font-size: 13px; font-weight: 600; }
+.sentry-login-form :is(.ui-input, .ui-input-inner-wrapper, .ui-btn) { min-height: 44px; border-radius: 8px; }
+.sentry-login-form button[type="submit"] { margin-block-start: 2px; }
+body[data-theme] .sentry-login .sentry-login-theme {
+  position: absolute;
+  inset: 16px 16px auto auto;
+  min-height: 40px;
+  border: 1px solid var(--pane-line);
+  border-radius: 8px;
+  background: var(--pane-surface);
+  color: var(--foreground);
+}
+.sentry-login :is(.ui-input, button, [role="combobox"]):focus-visible,
+.sentry-login-form .ui-input-inner-wrapper:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+.sentry-login-form .ui-input-inner-wrapper .ui-input:focus-visible { outline: none; }
+@media (any-pointer: coarse) {
+  body[data-theme] .sentry-login .sentry-login-theme { min-height: 44px; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .sentry-login { background: var(--pane-canvas); }
+}

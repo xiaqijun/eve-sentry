@@ -1,6 +1,8 @@
 import "@/components/records.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RecordInspector } from "../../components/RecordInspector";
+import { useRecordPage, useRecordPageSize } from "@/components/useRecordPagination";
+import { SnapshotTime } from "../dashboard/QuickIntelLinks";
 import { Button, Card, Descriptions, Input, Pagination, Select, Space, Table, Tabs, Tag, Typography } from "@/components/ui";
 import { Monitor as IconDesktop, LockKeyhole as IconLock, SlidersHorizontal } from "lucide-react";
 
@@ -21,7 +23,6 @@ import type {
 } from "./types";
 
 type OnlineFilter = "all" | "online" | "offline";
-const PAGE_SIZE = 20;
 
 export interface AdminClientFilters {
   search: string;
@@ -193,8 +194,8 @@ function ClientRows({
             aria-expanded={selectedId === client.client_id}
             onClick={event => onOpen(client.client_id, event.currentTarget)}><span className="record-glyph" aria-hidden="true"><IconDesktop size={16} /></span><span>{name}</span></button>;
         } },
-        { title: "所属用户", render: (_, client) => ownerName(clientOwner(client), client.user_id) },
         { title: "状态", render: (_, client) => <ClientStateTag client={client} /> },
+        { title: "最近心跳", render: (_, client) => <SnapshotTime value={client.seen_at} now={Date.now()} /> },
       ]}
     />
   );
@@ -243,8 +244,8 @@ function KeyRows({ keys, loading, selectedId, onOpen }: {
             aria-expanded={selectedId === key.key_id}
             onClick={event => onOpen(key.key_id, event.currentTarget)}><span className="record-glyph" aria-hidden="true"><IconLock size={15} /></span><span>{key.name || key.key_id}</span></button>
         ) },
-        { title: "在线 / 关联", render: (_, usage) => `${usage.online_count ?? 0} / ${linkedClientCount(usage)}` },
         { title: "状态", render: (_, usage) => <KeyStatusTag status={usage.key.status} /> },
+        { title: "最近使用", render: (_, usage) => <SnapshotTime value={usage.key.last_used_at} now={Date.now()} /> },
       ]}
     />
   );
@@ -262,10 +263,8 @@ export function AdminClientsPage() {
   const [online, setOnline] = useState<OnlineFilter>("all");
   const [userId, setUserId] = useState("all");
   const activeFilters = [clientType, online, userId].filter(value => value !== "all").length;
-  const [clientPage, setClientPage] = useState(1);
   const [keySearch, setKeySearch] = useState("");
   const [keyStatus, setKeyStatus] = useState("all");
-  const [keyPage, setKeyPage] = useState(1);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -305,19 +304,12 @@ export function AdminClientsPage() {
       && (!query || keySearchText(usage).includes(query))
     ));
   }, [keySearch, keyStatus, snapshot.keys]);
-  const activeClientPage = Math.min(clientPage, Math.max(1, Math.ceil(filteredClients.length / PAGE_SIZE)));
-  const activeKeyPage = Math.min(keyPage, Math.max(1, Math.ceil(filteredKeys.length / PAGE_SIZE)));
-  const visibleClients = filteredClients.slice(
-    (activeClientPage - 1) * PAGE_SIZE,
-    activeClientPage * PAGE_SIZE,
-  );
-  const visibleKeys = filteredKeys.slice(
-    (activeKeyPage - 1) * PAGE_SIZE,
-    activeKeyPage * PAGE_SIZE,
-  );
+  const { browser, pageSize } = useRecordPageSize(view === "clients" ? filteredClients.length : filteredKeys.length, view);
+  const clientPages = useRecordPage(filteredClients, pageSize);
+  const keyPages = useRecordPage(filteredKeys, pageSize);
 
-  useEffect(() => { setClientPage(1); }, [clientType, online, search, userId]);
-  useEffect(() => { setKeyPage(1); }, [keySearch, keyStatus]);
+  useEffect(() => { clientPages.resetPage(); }, [clientType, online, search, userId, clientPages.resetPage]);
+  useEffect(() => { keyPages.resetPage(); }, [keySearch, keyStatus, keyPages.resetPage]);
 
   const clientTypes = Array.from(new Set(clients.map((client) => client.client_type || "client")));
   const userOptions = Array.from(new Map(clients.map((client) => {
@@ -366,7 +358,7 @@ export function AdminClientsPage() {
       <ManagementPageHeader loading={loading} refreshLabel="刷新客户端" title="客户端管理" onRefresh={() => void load()} />
       <ManagementError error={error} />
       <div className="record-layout">
-        <div className="record-browser">
+        <div className="record-browser" ref={browser}>
           <Card className="ui-management-card admin-clients-card collection-panel">
             <Tabs.Root value={view} onValueChange={(next) => { setView(next); setSelectedClientId(undefined); setSelectedKeyId(undefined); }}>
               <div className="collection-command">
@@ -401,28 +393,28 @@ export function AdminClientsPage() {
                   options={[{ value: "all", label: "全部用户" }, ...userOptions.map(({ id, label }) => ({ value: id, label }))]} />
               </div>
               <Tabs.Content value="clients">
-                <ClientRows clients={visibleClients} loading={loading} selectedId={selectedClientId}
+                <ClientRows clients={clientPages.rows} loading={loading} selectedId={selectedClientId}
                   onOpen={(id, trigger) => { inspectorTrigger.current = trigger; setSelectedClientId(id); }} />
-                {filteredClients.length > PAGE_SIZE ? (
+                {filteredClients.length > pageSize ? (
                   <Pagination
                     className="admin-client-pagination"
-                    current={activeClientPage}
-                    pageSize={PAGE_SIZE}
+                    current={clientPages.page}
+                    pageSize={pageSize}
                     total={filteredClients.length}
-                    onChange={setClientPage}
+                    onChange={clientPages.setPage}
                   />
                 ) : null}
               </Tabs.Content>
               <Tabs.Content value="keys">
-                <KeyRows keys={visibleKeys} loading={loading} selectedId={selectedKeyId}
+                <KeyRows keys={keyPages.rows} loading={loading} selectedId={selectedKeyId}
                   onOpen={(id, trigger) => { inspectorTrigger.current = trigger; setSelectedKeyId(id); }} />
-                {filteredKeys.length > PAGE_SIZE ? (
+                {filteredKeys.length > pageSize ? (
                   <Pagination
                     className="admin-client-pagination"
-                    current={activeKeyPage}
-                    pageSize={PAGE_SIZE}
+                    current={keyPages.page}
+                    pageSize={pageSize}
                     total={filteredKeys.length}
-                    onChange={setKeyPage}
+                    onChange={keyPages.setPage}
                   />
                 ) : null}
               </Tabs.Content>

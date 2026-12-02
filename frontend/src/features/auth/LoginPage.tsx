@@ -7,6 +7,8 @@ import { useOperationFeedback } from "../../components/operationFeedback";
 import { useAuth } from "./AuthContext";
 import { ThemeToggle } from "../shell/ThemeToggle";
 
+import "./login.css";
+
 export function LoginPage() {
   const feedback = useOperationFeedback();
   const { authEnabled, loading, login, user } = useAuth();

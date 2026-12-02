@@ -92,11 +92,12 @@ describe("split management pages", () => {
     await render(<AdminUsersPage />);
     expect(container).toHaveTextContent("用户列表");
     const table = container.querySelector("table")!;
-    expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["用户", "角色", "状态"]);
+    expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["用户", "状态", "最近更新"]);
     expect(table).not.toHaveTextContent("有效密钥");
     await act(async () => table.querySelector<HTMLButtonElement>('[aria-label="查看 舰队管理员"]')!.click());
     const drawer = document.querySelector('[role="dialog"][aria-label="用户详情"]');
     expect(drawer).toHaveTextContent("@admin");
+    expect(drawer).toHaveTextContent("管理员");
     expect(drawer).toHaveTextContent("有效 0 个");
     expect(container).not.toHaveTextContent("允许军团");
     expect(container).not.toHaveTextContent("审计记录");
@@ -223,7 +224,8 @@ describe("split management pages", () => {
     await render(<AccountKeysPage />);
     expect(container).toHaveTextContent("客户端访问凭据");
     expect(container).toHaveTextContent("设备名称");
-    expect(container).toHaveTextContent("密钥前缀");
+    expect(container.querySelector("table")).not.toHaveTextContent("密钥前缀");
+    expect(container.querySelector("table")).toHaveTextContent("最近使用");
     expect(container).toHaveTextContent("主监控端");
     expect(container).not.toHaveTextContent("当前密码");
   });

@@ -2,6 +2,8 @@ import "@/components/records.css";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ActionMenu, ActionMenuItem, Button, Card, ConfirmDialog, Field, FormDialog, Input, Pagination, Select, Space, Table } from "@/components/ui";
 import { RecordInspector } from "../../components/RecordInspector";
+import { useRecordPage, useRecordPageSize } from "@/components/useRecordPagination";
+import { SnapshotTime } from "../dashboard/QuickIntelLinks";
 import { Ellipsis as IconMore, Plus as IconPlus, Users as IconUserGroup } from "lucide-react";
 import {
   Ban,
@@ -35,7 +37,6 @@ type UserAction =
   | { type: "delete-user"; target: AdminUser }
   | { type: "reset-password"; target: AdminUser }
   | { type: "delete-key"; target: ApiKeyRecord };
-const USER_PAGE_SIZE = 20;
 
 export function AdminUsersPage() {
   const feedback = useOperationFeedback();
@@ -44,7 +45,6 @@ export function AdminUsersPage() {
   const [selectedUserId, setSelectedUserId] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<UserStatusFilter>("all");
-  const [page, setPage] = useState(1);
   const [createRole, setCreateRole] = useState<"admin" | "member">("member");
   const [createOpen, setCreateOpen] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -85,14 +85,9 @@ export function AdminUsersPage() {
         .some((value) => String(value || "").toLocaleLowerCase().includes(query));
     });
   }, [search, statusFilter, users]);
-  const pagedUsers = filteredUsers.slice((page - 1) * USER_PAGE_SIZE, page * USER_PAGE_SIZE);
-  useEffect(() => {
-    setPage(1);
-  }, [search, statusFilter]);
-  useEffect(() => {
-    const lastPage = Math.max(1, Math.ceil(filteredUsers.length / USER_PAGE_SIZE));
-    setPage((current) => Math.min(current, lastPage));
-  }, [filteredUsers.length]);
+  const { browser, pageSize } = useRecordPageSize(filteredUsers.length);
+  const { page, setPage, resetPage, rows: pagedUsers } = useRecordPage(filteredUsers, pageSize);
+  useEffect(() => { resetPage(); }, [search, statusFilter, resetPage]);
 
   const run = async (action: () => Promise<unknown>): Promise<boolean> => {
     setError("");
@@ -191,8 +186,8 @@ export function AdminUsersPage() {
         aria-expanded={selectedUserId === user.user_id}
         onClick={event => { inspectorTrigger.current = event.currentTarget; openUser(user.user_id); }}><span className="record-glyph record-initial" aria-hidden="true">{(user.display_name || user.username).slice(0, 1).toUpperCase()}</span><span>{user.display_name || user.username}</span></button>
     ) },
-    { title: "角色", dataIndex: "role", render: (role: AdminUser["role"]) => role === "admin" ? "管理员" : "普通用户" },
     { title: "状态", dataIndex: "status", render: (status: AdminUser["status"]) => <AccountStatusTag status={status} /> },
+    { title: "最近更新", render: (_: unknown, user: AdminUser) => <SnapshotTime value={user.updated_at} now={Date.now()} /> },
   ];
 
   return (
@@ -201,7 +196,7 @@ export function AdminUsersPage() {
         extra={<Button icon={<IconPlus />} variant="default" onClick={() => setCreateOpen(true)}>新建用户</Button>} />
       <ManagementError error={error} />
       <div className="record-layout">
-        <div className="record-browser">
+        <div className="record-browser" ref={browser}>
           <Card className="management-table-panel ui-management-card collection-panel">
             <div className="collection-command">
               <h2 className="collection-title"><IconUserGroup size={17} aria-hidden="true" />用户列表<small>共 {filteredUsers.length} 个结果</small></h2>
@@ -212,7 +207,7 @@ export function AdminUsersPage() {
               </div>
             </div>
             <Table<AdminUser> className="admin-record-table" border={false} columns={columns} data={pagedUsers} loading={loading} noDataElement="没有符合条件的用户" pagination={false} rowKey="user_id" />
-            {filteredUsers.length > USER_PAGE_SIZE ? <Pagination current={page} pageSize={USER_PAGE_SIZE} showTotal total={filteredUsers.length} onChange={setPage} /> : null}
+            {filteredUsers.length > pageSize ? <Pagination current={page} pageSize={pageSize} showTotal total={filteredUsers.length} onChange={setPage} /> : null}
           </Card>
 
           <details className="console-fold">
@@ -266,6 +261,7 @@ export function AdminUsersPage() {
           {selectedUser ? (
             <div className="management-drawer-body">
                 <div className="management-drawer-status"><span>账号状态</span><AccountStatusTag status={selectedUser.status} /></div>
+                <div className="management-drawer-status"><span>最近更新</span><SnapshotTime value={selectedUser.updated_at} now={Date.now()} /></div>
                 <section className="management-drawer-section">
                   <div className="admin-section-heading"><h3>Seat 客户端密钥</h3><span>{selectedUser.keys.length} 个 · 有效 {selectedUser.keys.filter((key) => key.status === "active").length} 个</span></div>
                   <div className="compact-list">

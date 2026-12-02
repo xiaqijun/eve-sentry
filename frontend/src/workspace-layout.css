@@ -6,9 +6,17 @@
   color: var(--foreground);
   isolation: isolate;
   --window-inset: clamp(20px, 2vw, 36px);
-  --window-content-width: 1440px;
+  --window-content-width: 1664px;
+  --workspace-card-radius: 12px;
+  --workspace-card-inset: clamp(16px, 1.7vw, 24px);
+  --workspace-heading-height: 44px;
+  --workspace-row-height: 48px;
 }
 @media (min-width: 1001px) {
+  .sentry-workspace {
+    --workspace-heading-height: 40px;
+    --workspace-row-height: 46px;
+  }
   .sentry-workspace::before {
     content: "";
     position: fixed;
@@ -39,38 +47,48 @@
   background: var(--sidebar-solid);
   box-shadow: 0 0 0 1px var(--window-separator), 0 8px 26px rgb(27 33 54 / 7%);
 }
+@media (min-width: 1921px) {
+  .sentry-workspace {
+    --window-content-width: clamp(104rem, 86vw, 200rem);
+  }
+}
 .sentry-sidebar .workspace-brand { gap: 11px; margin: 0 10px 34px; font-size: 20px; letter-spacing: -.045em; }
 .sentry-sidebar .workspace-brand-icon { width: 38px; height: 38px; border-radius: 12px; }
 .sentry-main {
+  --pane-canvas: var(--background);
+  --pane-surface: var(--card);
+  --pane-well: var(--surface-muted);
+  --pane-line: var(--border);
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 100dvh;
   background: var(--pane-canvas);
 }
+.sentry-main:has(> .management-content-workbench) { --window-content-width: 100%; }
 @media (min-width: 1001px) {
   .sentry-main {
-    margin: 12px;
-    min-height: calc(100dvh - 24px);
-    border: 1px solid var(--pane-line);
-    border-radius: 24px;
-    box-shadow: 0 6px 24px rgb(28 38 58 / 8%);
+    background-image:
+      radial-gradient(ellipse at 0 12%, color-mix(in srgb, var(--window-tint-blue) 24%, transparent), transparent 65%),
+      radial-gradient(ellipse at 8% 78%, color-mix(in srgb, var(--window-tint-violet) 18%, transparent), transparent 60%);
   }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .sentry-main { background-image: none; }
 }
 .sentry-topbar {
   position: sticky;
   z-index: 10;
-  top: 0;
+  top: 10px;
   display: flex;
   align-items: center;
   gap: 12px;
   min-width: 0;
-  min-height: 76px;
-  padding: 14px max(var(--window-inset), calc((100% - var(--window-content-width)) / 2 + var(--window-inset)));
-  border-radius: inherit;
-  border-end-start-radius: 0;
-  border-end-end-radius: 0;
-  border-bottom: 1px solid var(--pane-line);
+  min-height: 56px;
+  margin: 10px max(var(--window-inset), calc((100% - var(--window-content-width)) / 2 + var(--window-inset))) 0;
+  padding: 5px clamp(12px, 1.1vw, 18px);
+  border-radius: 18px;
+  border: 1px solid var(--pane-line);
   background: var(--pane-surface);
 }
 .sentry-topbar .sentry-navigation-trigger { display: none; }
@@ -83,7 +101,7 @@ body[data-theme] .management-content > :is(.account-shell, .admin-shell) { backg
   margin: 0; padding: 0; background: transparent;
 }
 .window-toolbar-slot :is(.workspace-page-title h1, .sentry-map-title) {
-  margin: 0; font-size: clamp(22px, 1.7vw, 27px); font-weight: 650; line-height: 1.25; color: var(--foreground);
+  margin: 0; font-size: 20px; font-weight: 650; line-height: 1.25; color: var(--foreground);
 }
 .window-toolbar-slot .workspace-page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .window-toolbar-slot .ui-btn { min-height: 32px; height: auto; font-size: 13px; }
@@ -105,15 +123,6 @@ body[data-theme] .management-content > :is(.account-shell, .admin-shell) { backg
 .source-icon[data-tint="teal"] { --icon-tint: #218971; }
 .source-icon[data-tint="slate"] { --icon-tint: #627592; }
 .source-icon svg { width: 15px; height: 15px; stroke-width: 2; }
-.pane-page-icon {
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  color: color-mix(in srgb, var(--icon-tint) 76%, var(--foreground));
-  background: color-mix(in srgb, var(--icon-tint) 14%, var(--pane-surface));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--icon-tint) 16%, transparent);
-}
-.pane-page-icon svg { width: 21px; height: 21px; }
 .sidebar-account { margin-top: auto; padding: 14px 2px 0; border-top: 1px solid var(--window-separator); }
 .sidebar-account small, .navigation-mode { padding-inline: 8px; color: var(--muted); font-size: 12px; }
 .window-account-tools { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; }
@@ -122,10 +131,14 @@ body[data-theme] .management-content > :is(.account-shell, .admin-shell) { backg
 .sentry-navigation-drawer .navigation-mode { display: block; margin-top: 24px; }
 .sentry-workspace .management-content:not(.management-content-workbench) {
   container: console / inline-size;
-  --page-gap: 20px;
+  --page-gap: 14px;
   width: min(100%, var(--window-content-width));
   margin-inline: auto;
-  padding: 22px var(--window-inset) 36px;
+  padding: 14px var(--window-inset) 12px;
+}
+.sentry-workspace .management-content > :is(.dashboard-page, .admin-shell, .account-shell, .seat-integration-page) {
+  width: 100%;
+  max-width: none;
 }
 .management-content > :is(.dashboard-page, .admin-shell, .account-shell, .seat-integration-page) {
   display: grid;
@@ -465,24 +478,6 @@ body[data-theme] .sentry-settings-sheet > .ui-management-card + .ui-management-c
 .sentry-password-fields { display: grid; gap: 10px; min-width: 0; }
 .sentry-password-fields legend { margin-bottom: 8px; color: var(--foreground); font-size: 14px; font-weight: 600; }
 
-.sentry-login {
-  position: relative; display: grid; min-height: 100dvh; place-items: center; padding: 64px 16px;
-  background: linear-gradient(150deg, rgb(13 26 55 / 30%), rgb(16 20 44 / 58%)), url("./assets/login-space.webp") center / cover;
-}
-.sentry-login .sentry-login-theme { position: absolute; inset: 16px 16px auto auto; }
-.sentry-login .sentry-login-card {
-  min-width: 0; width: min(100%, 368px); border-radius: 28px; overflow: hidden; border: 1px solid var(--sidebar-highlight);
-  background: color-mix(in srgb, var(--card) 88%, transparent); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px);
-  box-shadow: inset 0 1px 0 var(--sidebar-highlight), 0 22px 70px rgb(0 0 0 / 22%);
-}
-.sentry-login-card > .ui-card-body { padding: 28px; }
-.sentry-login-heading { display: grid; justify-items: center; gap: 10px; margin-bottom: 24px; }
-.sentry-login-heading .workspace-brand-icon { width: 52px; height: 52px; border-radius: 14px; }
-.sentry-login-heading h1 { margin: 0; color: var(--foreground); font-size: 23px; letter-spacing: -.035em; }
-.sentry-login-form { display: grid; gap: 14px; }
-.sentry-login-form .ui-form-item { margin: 0; }
-.sentry-login-form :is(.ui-input, .ui-input-inner-wrapper, .ui-btn) { min-height: 44px; }
-
 .sentry-map-workspace { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .sentry-map-controls {
   display: flex;
@@ -555,7 +550,7 @@ body[data-theme] .sentry-settings-sheet > .ui-management-card + .ui-management-c
 @media (max-width: 1000px) {
   .sentry-workspace { grid-template-columns: minmax(0, 1fr); }
   .sentry-sidebar { display: none; }
-  .sentry-topbar { display: grid; grid-template-columns: 44px minmax(0,1fr) auto; gap: 4px 8px; min-height: 58px; padding-block: 8px; }
+  .sentry-topbar { display: grid; grid-template-columns: 44px minmax(0,1fr) auto; gap: 4px 8px; min-height: 60px; padding-block: 4px; }
   .window-toolbar-slot, .window-toolbar-slot > :is(.workspace-page-heading, .sentry-map-controls) { display: contents; }
   .window-toolbar-slot :is(.workspace-page-title, .sentry-map-title) { grid-column: 2; grid-row: 1; }
   .sentry-topbar > .window-account-tools { grid-column: 3; grid-row: 1; }
@@ -565,7 +560,7 @@ body[data-theme] .sentry-settings-sheet > .ui-management-card + .ui-management-c
 }
 @media (max-width: 600px) {
   .sentry-workspace .management-content:not(.management-content-workbench) { --page-gap: 16px; padding: 16px 12px 24px; }
-  .sentry-topbar { gap: 6px; padding-inline: 10px; }
+  .sentry-topbar { top: 8px; margin: 8px 12px 0; padding: 4px 8px; gap: 6px; border-radius: 16px; }
   .sentry-account-name { display: none; }
   .sentry-map-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sentry-map-tools .ui-btn { min-height: 44px; }

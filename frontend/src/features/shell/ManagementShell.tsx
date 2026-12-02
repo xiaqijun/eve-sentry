@@ -124,7 +124,6 @@ export function ManagementShell() {
             icon={<PanelLeft aria-hidden="true" size={18} />}
             onClick={() => setNavigationOpen(true)}
           />
-          {desktop && currentPage && <span className="source-icon pane-page-icon" data-tint={currentPage.tint} aria-hidden="true">{currentPage.icon}</span>}
           <div className="window-toolbar-slot" ref={setToolbar} />
           {!desktop && <><span className="sr-only">{mode}</span>{accountTools}</>}
         </div>

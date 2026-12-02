@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button, Card, Descriptions, Field, FormDialog, Input, Select, Space, Tag } from "@/components/ui";
+import { Network } from "lucide-react";
 
 import { ManagementError } from "../../components/ManagementPage";
 import { useOperationFeedback } from "../../components/operationFeedback";
@@ -75,7 +76,7 @@ export function EsiGatewaySettingsPanel({ onSaved }: { onSaved: () => void }) {
     (!token.trim() && url === settings?.url && settings.token_configured)));
 
   return (
-    <Card className="ui-management-card" title="ESI 网关接入" loading={loading}>
+    <Card className="ui-management-card" title={<Space><Network aria-hidden="true" size={17} /><span>ESI 网关接入</span></Space>} loading={loading}>
       <Space direction="vertical" size="medium" style={{ width: "100%" }}>
         <ManagementError error={editing ? "" : error} />
         {settings ? (

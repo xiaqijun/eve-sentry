@@ -101,21 +101,20 @@ export function AdminSeatIntegrationPage() {
       />
       <ManagementError error={error} />
       <div className="connection-preferences">
-        <div className="connection-identity">
-          <span className="connection-symbol" aria-hidden="true"><Link2 size={30} /></span>
+        <header className="connection-identity">
+          <span className="connection-symbol" aria-hidden="true"><Link2 size={20} /></span>
           <div className="connection-mode">
             <span>运行模式</span>
             <h2>{settings ? (settings.enabled ? "SeAT 版" : settings.local_issuance ? "独立版" : "启动配置")
               : (loading ? "加载中…" : "—")}</h2>
-            {settings?.enabled ? (
-              <Typography.Text type="secondary">
-                {settings.last_authenticated_at
-                  ? "最近一次通过服务鉴权：" + new Date(settings.last_authenticated_at).toLocaleString("zh-CN", { hour12: false })
-                  : "尚未收到 SeAT 服务鉴权请求"}
-              </Typography.Text>
-            ) : null}
           </div>
-        </div>
+          <dl className="seat-auth-time">
+            <dt>最近服务鉴权</dt>
+            <dd>{settings?.enabled && settings.last_authenticated_at
+              ? <time dateTime={settings.last_authenticated_at}>{new Date(settings.last_authenticated_at).toLocaleString("zh-CN", { hour12: false })}</time>
+              : settings?.enabled ? "尚无记录" : "—"}</dd>
+          </dl>
+        </header>
         <div className="sentry-settings-sheet">
           <Card className="ui-management-card" title="Sentry 地址">
             <Space wrap size={4}>
@@ -131,8 +130,10 @@ export function AdminSeatIntegrationPage() {
               {settings.token_copy_available ? "已配置" : settings.token_configured ? "待恢复" : "未配置"}
             </Tag>}
           >
-            <Space wrap>
-              {settings?.token_configured && <Typography.Text code aria-label="已隐藏的服务令牌">••••••••</Typography.Text>}
+            <div className="connection-token-actions">
+              <Typography.Text code className="connection-token-value" aria-label={settings?.token_configured ? "已隐藏的服务令牌" : undefined}>
+                {settings?.token_configured ? "••••••••" : "—"}
+              </Typography.Text>
               <Button variant="default" disabled={busy || !settings?.editable || !settings.token_copy_available}
                 loading={copying} onClick={() => void copyToken()}>
                 复制令牌
@@ -140,12 +141,12 @@ export function AdminSeatIntegrationPage() {
               <Button disabled={busy || !settings?.editable} onClick={() => void saveToken()}>
                 更新令牌
               </Button>
-            </Space>
+            </div>
           </Card>
         </div>
-        {settings ? <details className="console-fold">
+        <details className="console-fold">
           <summary><span className="fold-title">配置运行模式</span></summary>
-          <div className="sentry-mode-row">
+          {settings ? <div className="sentry-mode-row">
             <Space wrap>
               <Typography.Text>启用 SeAT</Typography.Text>
               <Switch aria-label="启用 SeAT" checked={enabled} disabled={busy || !settings.editable}
@@ -158,8 +159,8 @@ export function AdminSeatIntegrationPage() {
             {enabled && !settings.token_configured
               ? <Typography.Text type="warning">请先更新令牌</Typography.Text>
               : null}
-          </div>
-        </details> : null}
+          </div> : <div className="sentry-mode-row" aria-busy={loading}>{loading ? "加载中…" : "—"}</div>}
+        </details>
       </div>
     </section>
   );
