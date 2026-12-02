@@ -1562,6 +1562,38 @@ def test_local_star_map_does_not_claim_stopped_local_monitor_is_online():
     assert "监控节点：在线" not in tooltip
 
 
+def test_local_star_map_centers_a_lone_pilot_and_keeps_close_neighbors_in_context(monkeypatch):
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PyQt6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    widget = LocalStarMapWidget()
+    try:
+        widget.resize(480, 220)
+        home = {"name": "Home", "x": 810.0, "y": 550.0}
+        next_gate = {"name": "Next", "x": 816.0, "y": 550.0}
+        widget.set_accounts([
+            {"key": "alice", "local": True, "system_name": "Home"},
+            {"key": "bob", "local": True, "system_name": "Next"},
+        ])
+        widget.set_payload({"systems": [home], "links": []})
+        widget.show()
+        app.processEvents()
+        widget.grab()
+        assert widget._node_tooltips[0][0].center() == widget.rect().center()
+
+        widget.set_payload({"systems": [home, next_gate], "links": [{"from": "Home", "to": "Next"}]})
+        widget.grab()
+        centers = [rect.center() for rect, _ in widget._node_tooltips]
+        assert len(centers) == 2
+        left, right = centers
+        assert left.y() == right.y() == widget.rect().center().y()
+        assert left.x() + right.x() == widget.rect().center().x() * 2
+        assert 40 <= right.x() - left.x() <= widget.width() // 3
+    finally:
+        widget.close()
+
+
 def test_local_star_map_visually_distinguishes_online_and_warning_nodes(monkeypatch):
     from PyQt6.QtCore import QPoint
 

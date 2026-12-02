@@ -991,13 +991,15 @@ class LocalStarMapWidget(QWidget):
         padding = 21.0
         raw_width = max_x - min_x
         raw_height = max_y - min_y
-        width = max(1.0, raw_width)
-        height = max(1.0, raw_height)
-        scale = min(
-            (self.width() - padding * 2) / width,
-            (self.height() - padding * 2) / height,
-        )
-        scale = max(0.1, scale)
+        # Keep small neighborhoods readable without stretching a single gate
+        # across the window. Qt measures these distances in logical pixels.
+        max_span = max(1, len(positions) - 1) * 96.0
+        scale_limits = []
+        for extent, viewport in ((raw_width, self.width()), (raw_height, self.height())):
+            if extent > 0:
+                available = max(1.0, viewport - padding * 2)
+                scale_limits.append(min(max_span, available) / extent)
+        scale = min(scale_limits, default=1.0)
         offset_x = (self.width() - raw_width * scale) / 2
         offset_y = (self.height() - raw_height * scale) / 2
 
