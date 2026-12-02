@@ -54,4 +54,15 @@ describe("map region settings", () => {
     await render(); await click("监控范围");
     expect([...document.querySelectorAll("button")].find((item) => item.textContent?.includes("保存并应用"))).toBeDisabled();
   });
+  it("shows why no remote monitoring systems are available", async () => {
+    api.apiRequest.mockResolvedValue({ settings: { ...settings, enabled: false, systems: [], regions: [] } });
+    await render(); await click("监控范围");
+    expect(document.body).toHaveTextContent("本地 SDE 没有可监控的零安星系");
+    expect([...document.querySelectorAll("button")].find((item) => item.textContent?.includes("保存并应用"))).toBeDisabled();
+  });
+  it("keeps regional filtering optional while limiting remote alerts to confirmed nullsec", async () => {
+    api.apiRequest.mockResolvedValue({ settings: { ...settings, enabled: false } });
+    await render(); await click("监控范围");
+    expect(document.body).toHaveTextContent("区域限制已关闭，所有已确认的零安星系可参与远端预警");
+  });
 });

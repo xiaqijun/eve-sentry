@@ -1,6 +1,14 @@
 .sentry-map-controls .sentry-map-tools {
   gap: 6px;
 }
+.star-jump-control { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 13px; color: var(--text-secondary); }
+.star-jump-control select { min-height: 34px; border: 1px solid var(--pane-line); border-radius: 8px; padding-inline: 6px; font: inherit; background: var(--pane-surface); color: var(--foreground); }
+.activity-legend-pilots, .activity-legend-ring, .activity-legend-threat { display: inline-grid; place-items: center; color: white; font: 600 11px/1 system-ui; }
+.activity-legend-pilots, .activity-legend-ring { width: 18px; height: 18px; border-radius: 50%; background: #217546; }
+.activity-legend-ring { width: 12px; height: 12px; outline: 2px solid var(--primary); outline-offset: 1px; margin-inline: 3px; }
+.activity-legend-threat { background: #ae2941; padding: 3px 5px; border-radius: 5px; }
+.activity-legend-route { display: inline-block; width: 18px; border-top: 2px solid var(--text-secondary); }
+@media (pointer: coarse) { .star-jump-control select { min-height: 44px; } }
 .sentry-map-tools .ui-btn {
   min-height: 34px;
   border-radius: 8px;

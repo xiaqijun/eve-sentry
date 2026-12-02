@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import math
 import os
 import tempfile
 import threading
@@ -12,7 +14,7 @@ from uuid import uuid4
 from app.server.monitoring_scope import MonitoringScope
 
 _SETTINGS_LOCK = threading.RLock()
-_CATALOGUES: dict[str, tuple[list[dict], list[dict]]] = {}
+logger = logging.getLogger(__name__)
 
 
 def settings_path(config) -> Path:
@@ -31,41 +33,158 @@ def restore_monitoring_config(config) -> bool:
     return True
 
 
-def install_scope(store, config) -> None:
+def _can_monitor(security: object) -> bool:
+    # CCP security classes use the unrounded value. Even 0.001 is low-sec.
+    return type(security) in (int, float) and math.isfinite(security) and security <= 0
+
+
+def install_scope(store, config, *, all_systems=None, map_data=None) -> None:
     if config is None:
         return
     data = config.to_dict()
+    # A disabled regional filter still admits only verified null-security systems.
+    if getattr(config, "sde_path", "") and all_systems is None:
+        try:
+            all_systems, _ = catalogue(config)
+        except (ValueError, OSError, RuntimeError):
+            # Offline deployments can use the last saved, classified systems.
+            all_systems = None
     with store._lock:
+        if map_data is not None:
+            systems, links = map_data
+            store.set_map_data(systems, links, allow_unmapped_systems=False)
+        if all_systems is None:
+            eligible = [(s.name, s.system_id) for s in store._systems.values() if _can_monitor(s.security)]
+        else:
+            rows = all_systems
+            if data.get("monitoring_enabled"):
+                regions, included, excluded = (set(data.get(key, ())) for key in
+                                               ("region_ids", "system_ids", "excluded_system_ids"))
+                if regions or included:
+                    rows = [s for s in rows if s["system_id"] not in excluded
+                            and (s.get("region_id") in regions or s["system_id"] in included)]
+                else:
+                    selected = {(s.name.casefold(), s.system_id) for s in store._systems.values()}
+                    rows = [s for s in rows if (s["name"].casefold(), s["system_id"]) in selected]
+            eligible = [(s["name"], s["system_id"]) for s in rows if _can_monitor(s.get("security"))]
         store._monitoring_scope = MonitoringScope(
             enabled=bool(data.get("monitoring_enabled")),
-            version=str(data.get("monitoring_version") or ""),
-            systems=tuple(sorted((s.name, s.system_id) for s in store._systems.values())),
+            version=":".join(filter(None, (data.get("monitoring_version"), getattr(config, "_sde_revision", "")))),
+            systems=tuple(sorted(eligible)),
+            require_nullsec=True,
         )
+        store._installed_sde_revision = getattr(config, "_sde_revision", "")
+    if not eligible:
+        logger.warning("Remote monitoring has no verified null-security systems; check the map source and selected regions.")
 
 
-def catalogue(config) -> tuple[list[dict], list[dict]]:
-    """Load static SDE only on an explicit administrator settings request."""
+def _source_stamp(importer) -> tuple:
+    # Bounded stat calls only. Legacy per-system directories can include tens
+    # of thousands of files; inspect their root and publisher version markers.
+    files = [importer._resolve_table_path(name) for name in
+             ("mapSolarSystems.yaml", "mapSolarSystemJumps.yaml", "mapStargates.yaml",
+              "mapConstellations.yaml", "mapRegions.yaml", "invNames.yaml")]
+    legacy = files[0] is None or not any(files[1:3])
+    if legacy:
+        files.append(importer._resolve_universe_root())
+    for name in ("_sde.yaml", "_sde.jsonl", "sde/_sde.yaml"):
+        files.append(importer.root / name)
+    stamp = []
+    for path in files:
+        if path is None:
+            continue
+        try:
+            st = path.stat()
+        except FileNotFoundError:
+            continue
+        stamp.append((str(path), st.st_ino, st.st_size, st.st_mtime_ns))
+    return legacy, tuple(stamp)
+
+
+def catalogue(config, *, refresh_legacy=False) -> tuple[list[dict], list[dict]]:
+    """Share the read-only SDE catalogue across settings, policy and map views."""
     from app.server.sde_map import SdeMapImporter
 
     path = config.sde_path
     if not path:
         raise ValueError("请先配置服务端 SDE 数据目录，再配置监控区域")
     with _SETTINGS_LOCK:
-        if path not in _CATALOGUES:
-            systems, links = SdeMapImporter(path).load_map()
-            _CATALOGUES[path] = (systems, links)
-        return _CATALOGUES[path]
+        importer = SdeMapImporter(path)
+        legacy, stamp = _source_stamp(importer)
+        cached = getattr(config, "_sde_catalogue", None)
+        if cached is None or cached[0] != stamp or (legacy and refresh_legacy):
+            result = importer.load_map()
+            if (legacy, stamp) != _source_stamp(importer):
+                raise ValueError("SDE 正在更新，请稍后重试")
+            config._sde_catalogue = (stamp, result)
+            config._sde_revision = uuid4().hex[:12]
+        return config._sde_catalogue[1]
+
+
+def sync_catalogue_scope(store, config) -> None:
+    """Apply a replaced catalogue on the next full map/bootstrap/settings read."""
+    if not getattr(config, "sde_path", ""):
+        return
+    with _SETTINGS_LOCK:
+        try:
+            systems, _ = catalogue(config)
+        except (ValueError, OSError, RuntimeError):
+            return  # Keep the last complete runtime policy until a new SDE loads.
+        if getattr(config, "_sde_revision", "") != getattr(store, "_installed_sde_revision", ""):
+            install_scope(store, config, all_systems=systems)
+
+
+def static_topology(config) -> dict:
+    """Expose navigation data only, independent of current intel and monitor scope."""
+    data = config.to_dict() if config is not None else {}
+    systems, links = data.get("systems", []), data.get("links", [])
+    full_sde = False
+    if getattr(config, "sde_path", ""):
+        try:
+            systems, links = catalogue(config)
+            full_sde = True
+        except (ValueError, OSError, RuntimeError):
+            # Use the persisted static map while the full SDE is unavailable.
+            pass
+    if not full_sde and data.get("source") == "builtin":
+        # Built-in demo connections are illustrative, not official stargates.
+        links = []
+    fields = ("system_id", "name", "region", "security", "x", "y")
+    nodes = [{key: row.get(key) for key in fields} for row in systems]
+    if full_sde:
+        # position2D is the official map plane. Legacy exports and disconnected
+        # systems such as wormholes give X/Z in a different coordinate space.
+        offset = 0.0
+        for flat_map in (True, False):
+            group = [(node, row["sde_x"], row["sde_y"]) for node, row in zip(nodes, systems)
+                     if bool(row.get("sde_map_position")) == flat_map
+                     and row.get("sde_x") is not None and row.get("sde_y") is not None]
+            if not group:
+                continue
+            xs = [x for _, x, _ in group]
+            ys = [y for _, _, y in group]
+            left, top = min(xs), max(ys)
+            width = max(xs) - left
+            scale = 1200 / max(width, top - min(ys), 1)
+            for node, x, y in group:
+                node.update(x=offset + (x - left) * scale, y=(top - y) * scale)
+            offset += width * scale + 80
+    return {"schema_version": "static_topology.v1", "systems": nodes,
+            "links": [{"from": link["from"], "to": link["to"]} for link in links]}
 
 
 def settings_payload(config) -> dict:
     systems, _ = catalogue(config)
+    systems = [s for s in systems if _can_monitor(s.get("security"))]
+    eligible_ids = {s["system_id"] for s in systems}
     regions = {s["region_id"]: s["region"] for s in systems if s.get("region_id")}
     current = config.to_dict()
     return {
         "enabled": bool(current.get("monitoring_enabled")),
         "version": str(current.get("monitoring_version") or ""),
-        "region_ids": current["region_ids"], "system_ids": current["system_ids"],
-        "excluded_system_ids": current.get("excluded_system_ids", []),
+        "region_ids": [rid for rid in current["region_ids"] if rid in regions],
+        "system_ids": [sid for sid in current["system_ids"] if sid in eligible_ids],
+        "excluded_system_ids": [sid for sid in current.get("excluded_system_ids", []) if sid in eligible_ids],
         "regions": [{"id": key, "name": value} for key, value in sorted(regions.items())],
         "systems": [{"id": s["system_id"], "name": s["name"], "region_id": s.get("region_id")}
                     for s in systems],
@@ -101,14 +220,17 @@ def update_settings(config, store, payload: dict) -> dict:
         current = config.to_dict()
         if payload.get("version", "") != current.get("monitoring_version", ""):
             raise ValueError("配置已被其他管理员修改，请重新加载后保存")
-        all_systems, all_links = catalogue(config)
+        all_systems, all_links = catalogue(config, refresh_legacy=True)
         region_ids = _ids(payload, "region_ids", {s["region_id"] for s in all_systems if s.get("region_id")})
         known_ids = {s["system_id"] for s in all_systems}
         system_ids = _ids(payload, "system_ids", known_ids)
+        eligible = [s for s in all_systems if _can_monitor(s.get("security"))]
+        if set(system_ids).difference(s["system_id"] for s in eligible):
+            raise ValueError("仅可添加已确认的零安星系")
         excluded = _ids(payload, "excluded_system_ids", known_ids)
         if not region_ids and not system_ids:
             raise ValueError("请至少选择一个星域或星系")
-        selected = [s for s in all_systems if s["system_id"] not in excluded
+        selected = [s for s in eligible if s["system_id"] not in excluded
                     and (s.get("region_id") in region_ids or s["system_id"] in system_ids)]
         if not selected:
             raise ValueError("排除后没有可监控星系，请调整范围")
@@ -137,8 +259,8 @@ def update_settings(config, store, payload: dict) -> dict:
             with store._lock:
                 os.replace(temp_path, path)
                 config._config = candidate
-                store.set_map_data(systems, [(l["from"], l["to"]) for l in links], allow_unmapped_systems=False)
-                install_scope(store, config)
+                install_scope(store, config, all_systems=all_systems,
+                              map_data=(systems, [(l["from"], l["to"]) for l in links]))
         finally:
             if temp_path is not None and temp_path.exists():
                 temp_path.unlink()

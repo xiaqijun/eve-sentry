@@ -61,7 +61,7 @@ export function MapSettingsButton() {
       footer={<Space><Button disabled={saving} onClick={() => setVisible(false)}>取消</Button>
         <Button variant="default" loading={saving} disabled={loading || !draft || count === 0} onClick={() => void save()}>保存并应用</Button></Space>}>
       <div style={{ maxHeight: "65vh", overflowY: "auto" }}>
-        <Typography.Paragraph type="secondary">选择整个星域，再增补或排除个别星系。区域外客户端仅保留本地检测和预警，不参与远端敌情、节点统计及 QQ 推送。</Typography.Paragraph>
+        <Typography.Paragraph type="secondary">仅已确认的零安星系可加入远端预警。</Typography.Paragraph>
         {error && <Alert type="error" content={<Space direction="vertical"><span>{error}</span><Button disabled={saving} onClick={() => void load()}>重新加载配置</Button></Space>} />}
         {saveFailed && <Button disabled={saving} onClick={() => void load()}>重新加载配置</Button>}
         {loading && <Spin tip="正在读取星域和星系…" />}
@@ -84,8 +84,8 @@ export function MapSettingsButton() {
               onValueChange={(excluded_system_ids) => setDraft({ ...draft, excluded_system_ids })} placeholder="排除优先于包含" />
           </Field>
           <Alert type={count ? "info" : "warning"} content={count
-            ? `当前星图覆盖 ${count} 个星系。${draft.enabled ? "范围限制已启用，保存后生效。" : "范围限制未启用，保存只调整地图显示范围。"}`
-            : "请至少保留一个星系，空范围不能保存。"} />
+            ? (draft.enabled ? `当前星图覆盖 ${count} 个星系。` : "区域限制已关闭，所有已确认的零安星系可参与远端预警。")
+            : (draft.systems.length ? "请至少选择一个可监控星系。" : "本地 SDE 没有可监控的零安星系。")} />
         </div>}
       </div>
     </Modal> : null}

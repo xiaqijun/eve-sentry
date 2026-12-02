@@ -13,10 +13,173 @@ from app.server.map_settings import update_settings, restore_monitoring_config, 
 from app.server.monitoring_scope import MonitoringScope, current_scope, scoped_heartbeat
 
 SYSTEMS = [
-    {"name": "A", "system_id": 1, "region_id": 10, "region": "One", "x": 1, "y": 2},
-    {"name": "B", "system_id": 2, "region_id": 10, "region": "One", "x": 3, "y": 4},
-    {"name": "C", "system_id": 3, "region_id": 20, "region": "Two", "x": 5, "y": 6},
+    {"name": "A", "system_id": 1, "region_id": 10, "region": "One", "x": 1, "y": 2, "security": -0.5},
+    {"name": "B", "system_id": 2, "region_id": 10, "region": "One", "x": 3, "y": 4, "security": -0.07},
+    {"name": "C", "system_id": 3, "region_id": 20, "region": "Two", "x": 5, "y": 6, "security": 0.0},
 ]
+
+
+@pytest.mark.parametrize("region_filter", [True, False])
+def test_raw_security_admission_is_independent_of_region_selection(tmp_path, region_filter):
+    from app.server.map_settings import install_scope, settings_payload
+
+    systems = [
+        {**SYSTEMS[0], "system_id": index, "name": name, "security": status}
+        for index, (name, status) in enumerate([
+            ("High", 0.45), ("Low", 0.000001), ("NoStatus", None),
+            ("Zero", 0.0), ("Negative", -0.03),
+        ], start=10)
+    ]
+    config = MapConfigStore(tmp_path / "map.json")
+    config.update({"sde_path": "fixture"})
+    store = IntelStore(tmp_path / "intel.json")
+    all_systems = systems + SYSTEMS
+    with patch("app.server.map_settings.catalogue", return_value=(all_systems, [])):
+        payload = selection(enabled=region_filter, system_ids=[])
+        for forbidden in [10, 11, 12]:
+            with pytest.raises(ValueError, match="零安"):
+                update_settings(config, store, {**payload, "system_ids": [forbidden]})
+        update_settings(config, store, payload)
+        assert {s["id"] for s in settings_payload(config)["systems"]}.isdisjoint({10, 11, 12})
+        # Reinstall from persisted configuration to cover older clients and restarts.
+        install_scope(store, config)
+        scope = current_scope(store)
+        for row in systems[:3]:
+            assert not scope.allows(row["name"])
+            assert not scope.allows("", row["system_id"])
+            result = store.record_hostile_presence({"client_id": "node", "system_name": row["name"], "hostile_icon_count": 3})
+            assert result["ignored"] and result["accepted"] is False
+        assert scope.allows("Zero", 13)
+        assert scope.allows("Negative", 14)
+        assert not scope.allows("Unclassified")
+        assert scope.allows("C", 3) is (not region_filter)
+        wire = scope.to_dict()
+        assert wire["enabled"] is region_filter and wire["security_policy"] == "verified_nullsec"
+        if not region_filter:
+            assert wire["systems"] == []
+
+
+def test_topology_route_includes_static_out_of_scope_gate_only(configured):
+    from tests.test_http_server import authenticated_request
+
+    config, store = configured
+    config.update({"sde_path": "fixture"})
+    bridge = {**SYSTEMS[1], "security": 0.25, "hostile_count": 5, "client_id": "private"}
+    links = [{"from": "A", "to": "B"}, {"from": "B", "to": "C"}]
+    with patch("app.server.map_settings.catalogue", return_value=([SYSTEMS[0], bridge, SYSTEMS[2]], links)):
+        update_settings(config, store, selection())
+        server = IntelHTTPServer(store, port=0, map_config_store=config)
+        server.start()
+        try:
+            status, _, response = authenticated_request(f"{server.url}/api/v1/map?view=topology")
+            assert status == 200
+            topology = response["map"]
+            assert topology["schema_version"] == "static_topology.v1"
+            assert {node["name"] for node in topology["systems"]} == {"A", "B", "C"}
+            assert topology["links"] == links
+            assert all(set(node) == {"system_id", "region", "name", "x", "y", "security"} for node in topology["systems"])
+            _, _, scoped = authenticated_request(f"{server.url}/api/v1/map")
+            assert {node["name"] for node in scoped["map"]["systems"]} == {"A", "C"}
+            assert not current_scope(store).allows("B", 2)
+        finally:
+            server.stop()
+
+
+def test_offline_cached_map_verifies_only_known_security(tmp_path):
+    from app.server.map_settings import install_scope, static_topology
+
+    config = MapConfigStore(tmp_path / "cached.json")
+    config.update({"source": "manual", "systems": [
+        SYSTEMS[0], {**SYSTEMS[1], "security": None}, {**SYSTEMS[2], "security": 0.01},
+    ], "links": [{"from": "A", "to": "B"}]})
+    store = IntelStore(tmp_path / "intel.json")
+    install_scope(store, config, map_data=config.build_map())
+    assert current_scope(store).allows("A", 1)
+    assert not current_scope(store).allows("B", 2)
+    assert not current_scope(store).allows("C", 3)
+    assert not current_scope(store).allows("missing")
+    assert static_topology(config)["links"] == [{"from": "A", "to": "B"}]
+
+
+def test_legacy_region_configuration_uses_current_sde_classification(tmp_path):
+    from app.server.map_settings import install_scope
+
+    config = MapConfigStore(tmp_path / "legacy.json")
+    config.update({"source": "manual", "sde_path": "local-fixture", "systems": SYSTEMS})
+    config._config["monitoring_enabled"] = True
+    store = IntelStore(tmp_path / "intel.json")
+    current_sde = [{**SYSTEMS[0], "security": 0.4}, *SYSTEMS[1:]]
+    with patch("app.server.map_settings.catalogue", return_value=(current_sde, [])):
+        install_scope(store, config, map_data=config.build_map())
+    assert not current_scope(store).allows("A", 1)
+    assert current_scope(store).allows("B", 2)
+
+
+def test_official_plane_keeps_equal_axis_scale_with_distant_3d_only_systems(tmp_path):
+    from app.server.map_settings import static_topology
+
+    config = MapConfigStore(tmp_path / "map.json")
+    config.update({"sde_path": "fixture"})
+    systems = [
+        {**row, "sde_x": x, "sde_y": y, "sde_map_position": True}
+        for row, (x, y) in zip(SYSTEMS, [(10, 30), (10, 40), (20, 40)])
+    ]
+    isolated = {**SYSTEMS[0], "name": "W", "system_id": 44, "sde_x": 8e18, "sde_y": -4e18}
+    with patch("app.server.map_settings.catalogue", return_value=([*systems, isolated], [])):
+        a, b, c, w = static_topology(config)["systems"]
+    assert a["x"] == b["x"] and b["y"] == c["y"]
+    assert a["y"] - b["y"] == c["x"] - b["x"] == 1200
+    assert w["x"] > c["x"]
+
+
+def test_same_path_sde_replacement_updates_gate_view_and_admission(tmp_path):
+    from app.server.sde_map import SdeMapImporter
+    from tests.test_http_server import authenticated_request
+    from tests.test_map_config import _write_official_flat_sde_fixture
+
+    sde = tmp_path / "sde"
+    _write_official_flat_sde_fixture(sde)
+    config = MapConfigStore(tmp_path / "map.json")
+    config.update({"source": "sde", "sde_path": str(sde)})
+    store = IntelStore(tmp_path / "intel.json")
+    update_settings(config, store, selection(region_ids=[10000045], system_ids=[], excluded_system_ids=[]))
+    server = IntelHTTPServer(store, port=0, map_config_store=config)
+    server.start()
+    try:
+        url = f"{server.url}/api/v1/map?view=topology"
+        old = current_scope(store)
+        assert old.allows("1QH-0K") and authenticated_request(url)[2]["map"]["links"]
+        table = sde / "mapSolarSystems.yaml"
+        table.write_text(table.read_text("utf-8").replace("security: -0.1", "security: 0.02"), encoding="utf-8")
+        (sde / "mapStargates.yaml").write_text("{}", encoding="utf-8")
+        new = authenticated_request(f"{server.url}/api/v1/bootstrap")[2]["bootstrap"]["monitoring_scope"]
+        assert new["version"] != old.version and not current_scope(store).allows("1QH-0K")
+        assert current_scope(store).allows("ZJ-QOO")
+        with patch.object(SdeMapImporter, "load_map", side_effect=AssertionError("unmodified SDE reparsed")):
+            assert authenticated_request(url)[2]["map"]["links"] == []
+            assert not authenticated_request(f"{server.url}/api/v1/bootstrap")[2]["bootstrap"]["active_intel"]
+    finally:
+        server.stop()
+
+
+def test_legacy_sde_explicit_refresh_invalidates_unchanged_directory(tmp_path):
+    from app.server.map_settings import install_scope, static_topology
+    from tests.test_map_config import _write_universe_sde_fixture
+
+    sde = tmp_path / "sde"
+    _write_universe_sde_fixture(sde)
+    config = MapConfigStore(tmp_path / "map.json")
+    config.update({"source": "sde", "sde_path": str(sde)})
+    store = IntelStore(tmp_path / "intel.json")
+    install_scope(store, config)
+    assert current_scope(store).allows("1QH-0K")
+    leaf = next(sde.glob("**/1QH-0K/solarsystem.yaml"))
+    leaf.write_text(leaf.read_text("utf-8").replace("security: -0.1", "security: 0.25"), encoding="utf-8")
+    config.refresh_from_source()
+    install_scope(store, config)
+    assert not current_scope(store).allows("1QH-0K") and current_scope(store).allows("ZJ-QOO")
+    node = next(row for row in static_topology(config)["systems"] if row["name"] == "1QH-0K")
+    assert node["security"] == 0.25
 
 
 @pytest.fixture
@@ -219,19 +382,19 @@ def test_small_selection_preserves_coordinate_precision(configured):
 
 def test_settings_uses_local_sde_catalogue_and_restores_topology(tmp_path):
     from app.server.map_settings import settings_payload
-    from tests.test_map_config import _write_sde_fixture
+    from tests.test_map_config import _write_official_flat_sde_fixture
 
     sde = tmp_path / "sde"
-    _write_sde_fixture(sde)
+    _write_official_flat_sde_fixture(sde)
     config = MapConfigStore(tmp_path / "map.json")
     config.update({"sde_path": str(sde)})
     options = settings_payload(config)
-    assert options["regions"] == [{"id": 10000033, "name": "The Citadel"}]
+    assert options["regions"] == [{"id": 10000045, "name": "Tenal"}]
     store = IntelStore(tmp_path / "intel.json")
-    update_settings(config, store, {"enabled": True, "version": "", "region_ids": [10000033],
+    update_settings(config, store, {"enabled": True, "version": "", "region_ids": [10000045],
         "system_ids": [], "excluded_system_ids": []})
-    assert set(store._systems) == {"Tama", "Kedama"}
-    assert store._links == [("Tama", "Kedama")]
+    assert set(store._systems) == {"1QH-0K", "ZJ-QOO"}
+    assert store._links == [("1QH-0K", "ZJ-QOO")]
     restored = MapConfigStore(config.path)
     restore_monitoring_config(restored)
     systems, links = restored.build_map()

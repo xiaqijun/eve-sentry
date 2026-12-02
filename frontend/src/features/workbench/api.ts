@@ -10,6 +10,12 @@ type BootstrapStreamPayload = Partial<Omit<BootstrapPayload, "map">> & {
   map?: Partial<MapSnapshotPayload>;
 };
 import { apiPath, apiRequest } from "../auth/api";
+import type { GateMap } from "./activityMap";
+
+export async function fetchGateMap(): Promise<GateMap> {
+  const { map } = await apiRequest<{ map: GateMap }>("/api/v1/map?view=topology");
+  return map;
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return apiRequest<T>(path, init);
@@ -31,7 +37,7 @@ export async function fetchBootstrap(): Promise<BootstrapPayload> {
     },
     reports: Array.isArray(bootstrap.reports) ? bootstrap.reports : [],
     observations: Array.isArray(bootstrap.observations) ? bootstrap.observations : [],
-    active_intel: Array.isArray(bootstrap.active_intel) ? bootstrap.active_intel : [],
+    active_intel: Array.isArray(bootstrap.active_intel) ? bootstrap.active_intel : undefined,
     hostile_personnel: Array.isArray(bootstrap.hostile_personnel) ? bootstrap.hostile_personnel : undefined,
     alerts: Array.isArray(bootstrap.alerts) ? bootstrap.alerts : [],
     clients: {

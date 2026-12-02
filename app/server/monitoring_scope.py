@@ -11,6 +11,7 @@ class MonitoringScope:
     enabled: bool = False
     version: str = ""
     systems: tuple[tuple[str, int | None], ...] = ()
+    require_nullsec: bool = False
     _names: dict[str, int | None] = field(init=False, repr=False, compare=False)
     _ids: frozenset[int] = field(init=False, repr=False, compare=False)
 
@@ -19,7 +20,7 @@ class MonitoringScope:
         object.__setattr__(self, "_ids", frozenset(sid for _, sid in self.systems if sid is not None))
 
     def allows(self, name: Any, system_id: Any = None) -> bool:
-        if not self.enabled:
+        if not self.restricted:
             return True
         key = str(name or "").strip().casefold()
         try:
@@ -31,9 +32,14 @@ class MonitoringScope:
             return numeric_id is not None and numeric_id in self._ids
         return key in self._names and (numeric_id is None or self._names[key] == numeric_id)
 
+    @property
+    def restricted(self) -> bool:
+        return self.enabled or self.require_nullsec
+
     def to_dict(self) -> dict[str, Any]:
         return {"enabled": self.enabled, "version": self.version,
-                "systems": [{"name": name, "system_id": sid} for name, sid in self.systems]}
+                "systems": [{"name": name, "system_id": sid} for name, sid in self.systems] if self.enabled else [],
+                **({"security_policy": "verified_nullsec"} if self.require_nullsec else {})}
 
 
 def current_scope(store: Any) -> MonitoringScope:
@@ -55,10 +61,15 @@ def ignored_upload(store: Any) -> dict[str, Any]:
 def scoped_heartbeat(store: Any, heartbeat: dict[str, Any]) -> dict[str, Any]:
     """Keep diagnostic liveness, but exclude local-only windows from monitoring."""
     scope = current_scope(store)
-    if not scope.enabled or heartbeat.get("client_type") != "detector_client":
+    if not scope.restricted or heartbeat.get("client_type") != "detector_client":
         return heartbeat
     result = dict(heartbeat)
     details = dict(result.get("details") or {})
+    positions = details.get("pilot_positions")
+    if isinstance(positions, list):
+        details["pilot_positions"] = [
+            pilot for pilot in positions if isinstance(pilot, dict) and in_scope(store, pilot)
+        ]
     targets = details.get("targets")
     if isinstance(targets, list) and targets:
         details["targets"] = [dict(target) for target in targets if isinstance(target, dict)]
@@ -77,7 +88,7 @@ def scoped_heartbeat(store: Any, heartbeat: dict[str, Any]) -> dict[str, Any]:
 def expire_outside_scope(store: Any, left_at: str) -> int:
     """Retire excluded current observations through the normal persistence path."""
     scope = current_scope(store)
-    if not scope.enabled:
+    if not scope.restricted:
         return 0
     count = 0
     for item in store._active_intel.values():
