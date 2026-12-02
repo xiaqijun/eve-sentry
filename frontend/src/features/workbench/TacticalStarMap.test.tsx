@@ -16,7 +16,8 @@ const forceGraphMock = vi.hoisted(() => ({
   pauseAnimation: vi.fn(),
   resumeAnimation: vi.fn(),
   screen2GraphCoords: vi.fn((x: number, y: number) => ({ x, y })),
-  zoomToFit: vi.fn(),
+  zoom: vi.fn(),
+  centerAt: vi.fn(),
 }));
 
 vi.mock("react-force-graph-2d", () => ({
@@ -26,7 +27,15 @@ vi.mock("react-force-graph-2d", () => ({
       pauseAnimation: forceGraphMock.pauseAnimation,
       resumeAnimation: forceGraphMock.resumeAnimation,
       screen2GraphCoords: forceGraphMock.screen2GraphCoords,
-      zoomToFit: forceGraphMock.zoomToFit,
+      zoomToFit: vi.fn(),
+      zoom: forceGraphMock.zoom,
+      centerAt: forceGraphMock.centerAt,
+      getGraphBbox: (include = (_node: TacticalGraphData["nodes"][number]) => true) => {
+        const nodes = (props.graphData as TacticalGraphData).nodes.filter(include);
+        if (!nodes.length) return null;
+        const xs = nodes.map(node => node.x), ys = nodes.map(node => node.y);
+        return { x: [Math.min(...xs) - 4, Math.max(...xs) + 4], y: [Math.min(...ys) - 4, Math.max(...ys) + 4] };
+      },
     }));
     forceGraphMock.latestProps = props;
     return <div data-testid="force-graph" />;
@@ -129,7 +138,7 @@ describe("TacticalStarMap", () => {
 
   test("preserves the user zoom when refreshed graph data arrives", async () => {
     vi.useFakeTimers();
-    forceGraphMock.zoomToFit.mockClear();
+    forceGraphMock.zoom.mockClear();
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -141,7 +150,8 @@ describe("TacticalStarMap", () => {
     });
     act(() => vi.advanceTimersByTime(400));
 
-    expect(forceGraphMock.zoomToFit).toHaveBeenCalledTimes(2);
+    expect(forceGraphMock.centerAt).toHaveBeenLastCalledWith(140, 135, expect.any(Number));
+    expect(forceGraphMock.zoom).toHaveBeenCalledTimes(1);
 
     const refreshedGraphData: TacticalGraphData = {
       ...graphData,
@@ -160,7 +170,7 @@ describe("TacticalStarMap", () => {
     });
     act(() => vi.advanceTimersByTime(400));
 
-    expect(forceGraphMock.zoomToFit).toHaveBeenCalledTimes(2);
+    expect(forceGraphMock.zoom).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       root.render(
@@ -173,12 +183,36 @@ describe("TacticalStarMap", () => {
     });
     act(() => vi.advanceTimersByTime(400));
 
-    expect(forceGraphMock.zoomToFit).toHaveBeenCalledTimes(4);
+    expect(forceGraphMock.zoom).toHaveBeenCalledTimes(2);
 
     await act(async () => {
       root.unmount();
     });
     container.remove();
+  });
+
+  test("keeps an isolated alarm at natural scale and frames nearby gates when locating it", async () => {
+    vi.useFakeTimers();
+    const root = createRoot(document.createElement("div"));
+    const alarm = { ...graphData.nodes[1], kind: "system" as const };
+    try {
+      await act(async () => root.render(<TacticalStarMap graphData={{ nodes: [alarm], links: [] }} onSelectSystem={() => {}} />));
+      act(() => vi.advanceTimersByTime(400));
+      expect(forceGraphMock.zoom).toHaveBeenLastCalledWith(1, expect.any(Number));
+      expect(forceGraphMock.centerAt).toHaveBeenLastCalledWith(alarm.x, alarm.y, expect.any(Number));
+      const neighbor = { ...graphData.nodes[0], x: alarm.x + 600 };
+      const distant = { ...neighbor, name: "Remote", id: "Remote", x: alarm.x + 9000 };
+      await act(async () => root.render(<TacticalStarMap focusSystemId={alarm.systemId}
+        focusArea={new Set([alarm.name, neighbor.name])}
+        graphData={{ nodes: [alarm, neighbor, distant], links: [] }} onSelectSystem={() => {}} />));
+      act(() => vi.advanceTimersByTime(400));
+      expect(forceGraphMock.centerAt).toHaveBeenLastCalledWith(alarm.x, alarm.y, expect.any(Number));
+      const scale = forceGraphMock.zoom.mock.lastCall![0];
+      expect(600 * scale).toBeLessThan(450);
+      expect(600 * scale).toBeGreaterThan(200);
+    } finally {
+      await act(async () => root.unmount());
+    }
   });
 
   test("uses a custom high-contrast link painter for gate connections", async () => {

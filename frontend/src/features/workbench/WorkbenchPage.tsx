@@ -20,6 +20,19 @@ import type {
 import "./map-workspace.css";
 
 const BOOTSTRAP_REFRESH_INTERVAL_MS = 60000;
+const ACTIVITY_HOPS_KEY = "eve-sentry-map-activity-hops";
+const ACTIVITY_HOP_OPTIONS = [1, 2, 3];
+
+function initialActivityHops(): number {
+  try {
+    const saved = window.localStorage.getItem(ACTIVITY_HOPS_KEY);
+    const hops = ACTIVITY_HOP_OPTIONS.find(value => String(value) === saved);
+    if (hops !== undefined) return hops;
+  } catch {
+    // The map also works when browser storage is unavailable.
+  }
+  return 2;
+}
 
 function formatClock(value?: string): string {
   if (!value) {
@@ -39,9 +52,18 @@ function formatClock(value?: string): string {
 export { mergeBootstrapStreamUpdate } from "./bootstrapStream";
 
 export function WorkbenchPage() {
-  const [hops, setHops] = useState(3);
+  const [hops, setHops] = useState(initialActivityHops);
   const [fitSignal, setFitSignal] = useState(0);
   const [locationSlot, setLocationSlot] = useState<HTMLSpanElement | null>(null);
+  function selectActivityHops(value: number) {
+    setHops(value);
+    setFitSignal(signal => signal + 1);
+    try {
+      window.localStorage.setItem(ACTIVITY_HOPS_KEY, String(value));
+    } catch {
+      // Keep the selection for this visit if the browser disallows saving it.
+    }
+  }
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedSystem = searchParams.get("system")?.trim() || "";
   const [streamFailed, setStreamFailed] = useState(false);
@@ -68,6 +90,10 @@ export function WorkbenchPage() {
   const gates = useMemo(() => indexGates({ systems: systems ?? [], links: topology.data?.links ?? [] }), [systems, topology.data]);
   const requestedId = systems?.find((system) =>
     system.name.toLowerCase() === requestedSystem.toLowerCase())?.system_id;
+  const focusArea = useMemo(() => {
+    const system = requestedId === undefined ? undefined : gates.byId.get(requestedId);
+    return system ? activityNeighborhood(gates, [system.name], hops).visible : undefined;
+  }, [gates, requestedId, hops]);
   useEffect(() => {
     if (requestedSystem && requestedId) setSelectedSystemId(requestedId);
   }, [requestedSystem, requestedId, setSelectedSystemId]);
@@ -138,8 +164,8 @@ export function WorkbenchPage() {
         <div className="sentry-map-tools" role="group" aria-label="星图工具">
           <span ref={setLocationSlot} />
           <label className="star-jump-control">活动周边
-            <select aria-label="活动周边跳数" value={hops} onChange={event => setHops(Number(event.target.value))}>
-              {[1, 2, 3].map(value => <option value={value} key={value}>{value} 跳</option>)}
+            <select aria-label="活动周边跳数" value={hops} onChange={event => selectActivityHops(Number(event.target.value))}>
+              {ACTIVITY_HOP_OPTIONS.map(value => <option value={value} key={value}>{value} 跳</option>)}
             </select>
           </label>
           <MapSettingsButton />
@@ -169,6 +195,7 @@ export function WorkbenchPage() {
           graphData={topology.isPending ? {nodes: [], links: []} : graphData}
           emptyContent={emptyContent}
           focusSystemId={requestedId}
+          focusArea={focusArea}
           locationSlot={locationSlot}
           onLocateSystem={name => setSearchParams(previous => {
             const next = new URLSearchParams(previous);
