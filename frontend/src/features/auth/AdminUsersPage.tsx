@@ -221,20 +221,23 @@ export function AdminUsersPage() {
 
         </div>
         {createOpen ? <FormDialog
-          className="management-dialog-form"
+          className="admin-create-user-form"
+          size="form"
           title="创建平台用户"
           submitLabel="创建用户"
           close={() => { setCreateRole("member"); setCreateOpen(false); }}
           onSubmit={submitUser}
         >
           <Field label="用户名"><Input name="username" placeholder="用于登录" required /></Field>
-          <Field label="显示名称"><Input name="display_name" placeholder="页面展示名称" /></Field>
-          <div className="ui-form-item">
-            <span className="ui-form-label-item">权限角色</span>
-            <Select label="权限角色" value={createRole} onValueChange={(value) => setCreateRole(value === "admin" ? "admin" : "member")}
-              options={[{ value: "member", label: "普通用户" }, { value: "admin", label: "管理员" }]} />
-          </div>
           <Field label="初始密码"><Input.Password name="password" placeholder="至少 12 位" required minLength={12} autoComplete="new-password" /></Field>
+          <div className="admin-create-user-details">
+            <div className="ui-form-item">
+              <span className="ui-form-label-item">权限角色</span>
+              <Select label="权限角色" value={createRole} onValueChange={(value) => setCreateRole(value === "admin" ? "admin" : "member")}
+                options={[{ value: "member", label: "普通用户" }, { value: "admin", label: "管理员" }]} />
+            </div>
+            <Field label="备注"><Input name="display_name" placeholder="选填" /></Field>
+          </div>
         </FormDialog> : null}
 
         <RecordInspector
