@@ -1,5 +1,6 @@
 import { useId, type FormEventHandler, type ReactNode, type RefObject } from "react";
 import { msg } from "@/lib/i18n";
+import { Button as DarwinButton } from "@pikoloo/darwin-ui/button";
 import { Modal } from "./dialog";
 import { Button } from "../button";
 
@@ -13,6 +14,7 @@ export function FormDialog({
   submitLabel = msg("保存"),
   destructive = false,
   size = "compact",
+  layout,
   className,
   children,
   extraActions,
@@ -28,6 +30,7 @@ export function FormDialog({
   submitLabel?: string;
   destructive?: boolean;
   size?: "compact" | "form";
+  layout?: "darwin";
   className?: string;
   children: ReactNode;
   extraActions?: ReactNode;
@@ -36,35 +39,40 @@ export function FormDialog({
   returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const id = useId();
+  const darwin = layout === "darwin";
+  const ActionButton = darwin ? DarwinButton : Button;
   return (
     <Modal
       title={title}
       close={close}
       busy={busy}
       size={size}
+      layout={layout}
       returnFocusRef={returnFocusRef}
       footer={
         <>
           {extraActions}
-          <Button
+          <ActionButton
             type="button"
-            variant="outline"
+            variant={darwin ? "secondary" : "outline"}
+            data-dialog-action={darwin ? "secondary" : undefined}
             disabled={busy}
             autoFocus={destructive}
             onClick={close}
           >
             {msg("取消")}
-          </Button>
+          </ActionButton>
           {showSubmit && (
-            <Button
+            <ActionButton
               type="submit"
               form={id}
               variant={destructive ? "destructive" : "default"}
+              data-dialog-action={darwin ? (destructive ? "destructive" : "primary") : undefined}
               disabled={busy || disabled}
               aria-busy={busy}
             >
               {busy ? msg("正在提交") : submitLabel}
-            </Button>
+            </ActionButton>
           )}
         </>
       }

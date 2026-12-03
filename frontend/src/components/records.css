@@ -226,8 +226,7 @@ body:has(.record-workspace) .ui-drawer:is(.admin-client-drawer, .management-user
   .record-workspace .collection-command :is(.ui-tabs-tab,.search-field input,.ui-select-trigger,.ui-btn),
   .record-workspace .collection-panel .console-data-link { min-height: 44px; }
   .record-workspace .user-record-table { --user-actions-width: 204px; }
-  .record-workspace .user-row-controls .ui-btn,
-  .admin-key-dialog .admin-key-actions .ui-btn { min-width: 44px; min-height: 44px; }
+  .record-workspace .user-row-controls .ui-btn { min-width: 44px; min-height: 44px; }
   .record-workspace .collection-command .search-field-clear { min-width: 44px; }
   .record-workspace .collection-command .search-field input { padding-inline-end: 44px; }
 }
@@ -235,49 +234,4 @@ body:has(.record-workspace) .ui-drawer:is(.admin-client-drawer, .management-user
   .record-workspace .user-record-table { --user-actions-width: 108px; --user-status-width: 66px; }
   .record-workspace .collection-panel .user-record-table :is(th, td):nth-child(4) { display: none; }
   .record-workspace .user-row-controls { display: grid; grid-template-columns: repeat(2, max-content); }
-}
-
-.ui-modal-body > .admin-create-user-form {
-  --create-user-control-size: 40px;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  gap: 16px;
-}
-.admin-create-user-details {
-  grid-column: 1 / -1;
-  display: grid;
-  gap: 16px;
-}
-.admin-key-list,
-.admin-key-replacement { display: grid; gap: 12px; }
-.admin-key-row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px 12px;
-  padding-block: 8px;
-  border-bottom: 1px solid var(--pane-line);
-}
-.admin-key-row:last-child { border-bottom: 0; }
-.admin-key-name { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
-.admin-key-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.admin-key-row small,
-.admin-key-replacement p { color: var(--text-secondary); }
-.admin-key-replacement > .ui-btn { justify-self: start; }
-.admin-create-user-form .ui-form-item {
-  min-width: 0;
-  margin: 0;
-}
-.admin-create-user-form .ui-form-label-item {
-  line-height: 20px;
-}
-.admin-create-user-form :is(.ui-input:not(.ui-input-inner-wrapper .ui-input), .ui-input-inner-wrapper, .ui-select-trigger) {
-  width: 100%;
-  height: var(--create-user-control-size);
-  min-height: var(--create-user-control-size);
-}
-@media (any-pointer: coarse) {
-  .ui-modal-body > .admin-create-user-form {
-    --create-user-control-size: 44px;
-  }
 }

@@ -32,6 +32,7 @@ import { useAuth } from "./AuthContext";
 import type { AdminUser } from "./types";
 import { useManagementDialogAction } from "./useManagementDialogAction";
 import { AdminUserKeysDialog } from "./AdminUserKeysDialog";
+import "./admin-user-dialogs.css";
 
 type UserStatusFilter = "all" | "active" | "disabled";
 type UserAction =
@@ -275,6 +276,7 @@ export function AdminUsersPage() {
         </div>
         {createOpen ? <FormDialog
           className="admin-create-user-form"
+          layout="darwin"
           size="form"
           title="创建平台用户"
           submitLabel="创建用户"
@@ -299,7 +301,7 @@ export function AdminUsersPage() {
         onIssued={(keyId, secret) => issuedKeys.current.set(keyOwner.user_id, { keyId, secret })} /> : null}
 
       {pendingAction?.type === "edit-user" ? (
-        <FormDialog title="编辑用户" className="management-dialog-form" busy={dialog.busy} close={closeAction} onSubmit={submitProfile} returnFocusRef={dialogTrigger}>
+        <FormDialog title="编辑用户" layout="darwin" busy={dialog.busy} close={closeAction} onSubmit={submitProfile} returnFocusRef={dialogTrigger}>
           <Field label="用户名">
             <Input name="username" defaultValue={pendingAction.target.username} required minLength={3} maxLength={64} disabled={dialog.busy} />
           </Field>
@@ -309,7 +311,7 @@ export function AdminUsersPage() {
           {dialog.error ? <p role="alert" className="ui-dialog-error">{dialog.error}</p> : null}
         </FormDialog>
       ) : pendingAction?.type === "reset-password" ? (
-        <FormDialog title="重置密码" submitLabel="重置密码" className="management-dialog-form" busy={dialog.busy} close={closeAction} onSubmit={submitPassword} returnFocusRef={dialogTrigger}>
+        <FormDialog title="重置密码" submitLabel="重置密码" layout="darwin" busy={dialog.busy} close={closeAction} onSubmit={submitPassword} returnFocusRef={dialogTrigger}>
           <Field label="新密码">
             <Input.Password name="password" placeholder="至少 12 位" required minLength={12} autoComplete="new-password" disabled={dialog.busy} />
           </Field>
