@@ -33,7 +33,7 @@ flowchart LR
     end
 
     subgraph consumers["展示与通知"]
-        web["React 管理系统<br/>态势图 · 来袭报表"]
+        web["React 管理系统<br/>星图态势 · 实时工作台"]
         bot["QQ 机器人"]
         clients["其他预警客户端"]
     end
@@ -102,9 +102,7 @@ flowchart LR
 - Web 管理系统提供星图态势、实时处置工作台、设备密钥、用户管理和客户端管理。
 - 实时解析不请求 zKillboard 战绩；确认角色后只按角色 ID 提供外部 zKillboard 链接，
   不参与敌我分类和告警生成。
-- Web 管理系统直接使用 `@arco-design/web-react` 统一标准业务控件，并支持全局明暗主题
-  切换；个人账号、系统管理、星图 Canvas、ECharts 和 Arco 组件会同步更新，选择会保存
-  在浏览器中。项目未使用 Arco Design Pro 脚手架，星图和图表保留专用实现。
+- Web 管理系统支持系统、浅色和深色主题，开发说明见 [Web 管理台 UI 规范](../docs/frontend-ui.md)。
 - Web 管理台使用本地平台账号密码。桌面客户端在 SeAT 版填写 GloryNavy_Seat 签发的密钥，
   在独立版填写 Sentry「设备密钥」创建的密钥。两种版本都使用相同的客户端设置入口。
 

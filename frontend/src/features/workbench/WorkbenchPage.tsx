@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, MetricValue, Tooltip } from "@/components/ui";
+import { Button as MiraButton } from "@/components/ui/mira/button";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/mira/native-select";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Scan, Shapes } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { connectAlerts, fetchGateMap } from "./api";
@@ -11,7 +14,7 @@ import type { TacticalGraphNode } from "./tacticalGraph";
 import { TacticalStarMap } from "./TacticalStarMap";
 import { intelFeedback } from "./intelFeedback";
 import { MapSettingsButton } from "./MapSettingsButton";
-import { WindowToolbar } from "../shell/WindowToolbar";
+import { WindowToolbar, useDesktopWindow } from "../shell/WindowToolbar";
 import type {
   AlertItem,
   BootstrapPayload,
@@ -52,6 +55,7 @@ function formatClock(value?: string): string {
 export { mergeBootstrapStreamUpdate } from "./bootstrapStream";
 
 export function WorkbenchPage() {
+  const desktop = useDesktopWindow();
   const [hops, setHops] = useState(initialActivityHops);
   const [fitSignal, setFitSignal] = useState(0);
   const [locationSlot, setLocationSlot] = useState<HTMLSpanElement | null>(null);
@@ -183,20 +187,19 @@ export function WorkbenchPage() {
       <WindowToolbar><header className="sentry-map-controls">
         <h1 className="sentry-map-title">星图态势</h1>
         <div className="sentry-map-tools" role="group" aria-label="星图工具">
-          <span ref={setLocationSlot} />
-          <label className="star-jump-control">活动周边
-            <select aria-label="活动周边跳数" value={hops} onChange={event => selectActivityHops(Number(event.target.value))}>
-              {ACTIVITY_HOP_OPTIONS.map(value => <option value={value} key={value}>{value} 跳</option>)}
-            </select>
-          </label>
-          <MapSettingsButton />
-          <Button aria-label="Fit 星图" size="sm" variant="outline" onClick={() => {
+          <span className="map-location-slot" ref={setLocationSlot} />
+          <NativeSelect className="star-jump-control" aria-label="活动周边跳数" value={hops}
+            onChange={event => selectActivityHops(Number(event.target.value))}>
+            {ACTIVITY_HOP_OPTIONS.map(value => <NativeSelectOption value={value} key={value}>周边 {value} 跳</NativeSelectOption>)}
+          </NativeSelect>
+          <MiraButton className="map-fit-button" aria-label="重置视图" title="重置视图" variant="outline" onClick={() => {
             const next = new URLSearchParams(searchParams);
             next.delete("system");
             setSearchParams(next, { replace: true });
             setSelectedSystemId(null);
             setFitSignal((value) => value + 1);
-          }}>重置视图</Button>
+          }}><Scan data-icon="inline-start" aria-hidden="true" /><span>重置视图</span></MiraButton>
+          <MapSettingsButton />
         </div>
       </header></WindowToolbar>
 
@@ -246,8 +249,8 @@ export function WorkbenchPage() {
           <MetricValue label="当前有敌星系" value={bootstrap ? hostileSystemNodes.length : "—"} tone={hostileSystemNodes.length > 0 ? "danger" : undefined} />
           <MetricValue label="更新时间" value={formatClock(bootstrap?.generated_at)} />
         </section>
-        <details className="console-fold sentry-map-legend">
-          <summary><span className="fold-title">节点状态图例</span></summary>
+        <details className="console-fold sentry-map-legend" open={desktop}>
+          <summary aria-label="节点状态图例"><Shapes size={15} aria-hidden="true" />图例</summary>
           <div className="map-legend-items">
             <span><i className="activity-legend-pilots" aria-hidden="true">2</i>在线角色</span>
             <span><i className="activity-legend-ring" aria-hidden="true" />监控中</span>

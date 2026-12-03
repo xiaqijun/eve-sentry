@@ -1,5 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Alert, Avatar, Button, Descriptions, Drawer, Empty, Spin, Table, Tag, Typography, type TableColumnProps } from "@/components/ui";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Alert, Avatar, Descriptions, Drawer, Empty, Spin, Table, Tag, Typography, type TableColumnProps } from "@/components/ui";
+import { Badge } from "@/components/ui/mira/badge";
+import { Button } from "@/components/ui/mira/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/mira/card";
+import { Empty as MiraEmpty, EmptyDescription, EmptyHeader, EmptyMedia } from "@/components/ui/mira/empty";
 import { RefreshCw as IconRefresh } from "lucide-react";
 import {
   ChevronRight,
@@ -10,12 +14,12 @@ import {
   ShieldAlert,
   TriangleAlert,
   UserRound,
+  type LucideIcon,
 } from "lucide-react";
 
 import { buildTacticalGraph } from "../workbench/tacticalGraph";
 import type { BootstrapPayload } from "../workbench/types";
 import { deriveClientHealth } from "../clients/clientHealth";
-import { intelFeedback } from "../workbench/intelFeedback";
 import { PilotLink, SnapshotTime, SystemLink } from "./QuickIntelLinks";
 import { WindowToolbar, useDesktopWindow } from "../shell/WindowToolbar";
 import { dashboardAlert, mergeDashboardAlerts, type DashboardAlert } from "./dashboardAlerts";
@@ -139,6 +143,15 @@ function coverageStatusTag(status: ClientStatusRow["status"]) {
   return <Tag color="gray">信息待补全</Tag>;
 }
 
+function OverviewEmpty({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+  return <MiraEmpty className="overview-empty">
+    <EmptyHeader>
+      <EmptyMedia variant="icon"><Icon aria-hidden="true" /></EmptyMedia>
+      <EmptyDescription>{children}</EmptyDescription>
+    </EmptyHeader>
+  </MiraEmpty>;
+}
+
 export function DashboardPage() {
   const desktop = useDesktopWindow();
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -203,7 +216,9 @@ export function DashboardPage() {
   const selectedClient = clients.find((client) => client.id === detailId);
   const snapshotNow = bootstrapQuery.dataUpdatedAt || Date.now();
   const refreshing = bootstrapQuery.isFetching;
-  const initialFeedback = refreshing ? "正在获取监控与敌情数据…" : "数据暂不可用，请刷新重试";
+  const initialFeedback = refreshing ? "加载中" : "数据暂不可用";
+  const systemEmptyLabel = bootstrapQuery.isError ? "敌情数据更新异常"
+    : onlineSystems > 0 ? "监控范围内无敌对" : "暂无在线监控";
   const lastUpdated = hasData ? new Date(bootstrapQuery.dataUpdatedAt) : null;
   const lastUpdatedISO = lastUpdated?.toISOString();
   const lastUpdatedLabel = lastUpdated?.toDateString() === new Date().toDateString()
@@ -229,22 +244,24 @@ export function DashboardPage() {
             coverage.querySelector("summary")?.focus({ preventScroll: true });
           }
         }}>
-          <MonitorCheck size={16} aria-hidden="true" />
+          <MonitorCheck aria-hidden="true" />
         </a>
       </Button>
-      <Button className="dashboard-refresh" icon={<IconRefresh aria-hidden="true" />} loading={refreshing} variant="ghost" size="icon"
-        title="刷新实时数据" aria-label="刷新实时数据" onClick={() => void bootstrapQuery.refetch()}>
+      <Button className="dashboard-refresh" variant="outline" size="icon" disabled={refreshing}
+        title="刷新实时数据" aria-label="刷新实时数据" aria-busy={refreshing} onClick={() => void bootstrapQuery.refetch()}>
+        <IconRefresh aria-hidden="true" className={refreshing ? "motion-safe:animate-spin" : undefined} />
         <span className="sr-only">刷新实时数据</span>
       </Button>
-      <Button variant="default" asChild><a href="/">打开星图</a></Button>
+      <Button asChild><a href="/"><MapPin data-icon="inline-start" aria-hidden="true" />打开星图</a></Button>
     </div>
   );
   const status = (
     <div className="overview-status" data-stale={bootstrapQuery.isError}>
-      {hasData && <span className="overview-connection" data-live={live}>{live ? "实时" : "定时刷新"}</span>}
+      {hasData && <Badge variant="secondary" className="overview-connection" data-live={live}>{live ? "实时" : "定时刷新"}</Badge>}
       {lastUpdated ? (
-        <span title={formatTime(lastUpdatedISO)}>
-          最近成功获取 <time dateTime={lastUpdatedISO}>{lastUpdatedLabel}</time>
+        <span title={`最近成功获取 ${formatTime(lastUpdatedISO)}`}>
+          <span className="sr-only">最近成功获取 </span>
+          <time dateTime={lastUpdatedISO}>{lastUpdatedLabel}</time>
         </span>
       ) : <span>{refreshing ? "正在获取数据" : "尚未获取实时数据"}</span>}
     </div>
@@ -265,9 +282,9 @@ export function DashboardPage() {
         </div>}
         {!desktop && <div className="overview-mobile-tools">{status}{actions}</div>}
         <div className="overview-columns">
-          <section className="overview-systems" aria-labelledby="live-system-heading">
-            <header className="overview-systems-header">
-              <h2 id="live-system-heading"><CircleDot size={17} aria-hidden="true" />当前敌对星系</h2>
+          <Card className="overview-card overview-systems" role="region" aria-labelledby="live-system-heading">
+            <CardHeader className="overview-panel-header overview-systems-header">
+              <CardTitle><h2 id="live-system-heading"><CircleDot size={17} aria-hidden="true" />当前敌对星系</h2></CardTitle>
               <div className="overview-metrics" role="group" aria-label="当前敌情统计">
                 <div className="overview-metric" data-active={currentHostiles > 0} title="敌对人数">
                   <span className="overview-metric-icon overview-metric-pilot" aria-hidden="true" />
@@ -284,98 +301,104 @@ export function DashboardPage() {
                   </dl>
                 </div>
               </div>
-            </header>
-            {!hasData ? (
-              <div className="overview-initial">
-                {refreshing ? <div role="status"><Spin /><p>{initialFeedback}</p></div>
-                  : <Empty description={initialFeedback} />}
-              </div>
-            ) : systems.length ? (
-              <div className="overview-system-scroll" role="region" aria-label="当前敌对星系列表" tabIndex={0}>
-                <div className="overview-system-columns" aria-hidden="true">
-                  <span>星系</span><span>人数</span><span>操作</span>
+            </CardHeader>
+            <CardContent className="overview-panel-body">
+              {!hasData ? (
+                <div className="overview-initial">
+                  {refreshing ? <div role="status"><Spin /><p>{initialFeedback}</p></div>
+                    : <OverviewEmpty icon={CircleDot}>{initialFeedback}</OverviewEmpty>}
                 </div>
-                <ul className="overview-list" role="list">
-                  {systems.map((system) => <li className="overview-system" key={system.id}>
-                    <div className="overview-system-title">
-                      <span className="overview-system-glyph"><Orbit size={16} aria-hidden="true" /></span>
-                      <strong>{system.name}</strong>
-                    </div>
-                    <div className="overview-system-count-cell">
-                      <span className="overview-hostiles"><AnimatedCount value={system.hostileCount} /> 人</span>
-                    </div>
-                    <Button asChild variant="outline" size="sm" className="overview-system-map">
-                      <a href={`/?system=${encodeURIComponent(system.name)}`} aria-label={`在星图查看 ${system.name}`}>
-                        <MapPin size={14} aria-hidden="true" />星图
-                      </a>
-                    </Button>
-                  </li>)}
-                </ul>
-              </div>
-            ) : <Empty description={intelFeedback(hasData, bootstrapQuery.isError, onlineSystems)} />}
-          </section>
-          <section className="overview-events" aria-labelledby="live-events-heading">
-            <h2 id="live-events-heading" ref={eventsHeading} tabIndex={-1}><ShieldAlert size={17} aria-hidden="true" />最新告警事件</h2>
-            {liveAlerts.length ? (
-              <ol className="overview-timeline" ref={timeline} role="list" tabIndex={0} aria-label="最新告警事件列表" onScroll={(event) => {
-                const list = event.currentTarget;
-                const row = list.scrollTop > 0
-                  ? Array.from(list.children).find((item) => item instanceof HTMLLIElement && item.offsetTop + item.offsetHeight > list.scrollTop)
-                  : undefined;
-                timelineAnchor.current = row instanceof HTMLLIElement && row.dataset.alertKey
-                  ? { key: row.dataset.alertKey, offset: row.offsetTop - list.scrollTop }
-                  : null;
-              }}>
-                {liveAlerts.map((alert) => <li key={alert.key} data-alert-key={alert.key}>
-                  <div className="overview-event-title">
-                    <SystemLink name={alert.systemName} />
-                    <span className="overview-event-count" data-active={alert.count !== null && alert.count > 0}>
-                      {alert.count === null ? (alert.pilots.length ? `已识别 ${alert.pilots.length} 人` : "—") : `${alert.count} 人`}
-                    </span>
+              ) : systems.length ? (
+                <div className="overview-system-scroll" role="region" aria-label="当前敌对星系列表" tabIndex={0}>
+                  <div className="overview-system-columns" aria-hidden="true">
+                    <span>星系</span><span>人数</span><span>操作</span>
                   </div>
-                  <SnapshotTime value={alert.createdAt} now={snapshotNow} />
-                  {alert.pilots.length > 0 ? <button type="button" className="overview-event-roster"
-                    aria-label={`查看 ${alert.systemName} 告警名单，${alert.pilots.length} 人`} onClick={(event) => {
-                      rosterTrigger.current = event.currentTarget;
-                      setRoster(alert);
-                    }}>
-                    <span className="overview-event-pilots">
-                      {alert.pilots.slice(0, 3).map((pilot) => <span className="overview-event-pilot" key={pilot.name}>
-                        <PilotPortrait id={pilot.character_id} size={18} />
-                        <span className="overview-event-pilot-name">{pilot.name}</span>
-                      </span>)}
-                    </span>
-                    {alert.pilots.length > 3 && <span>+{alert.pilots.length - 3}</span>}
-                    <ChevronRight size={13} aria-hidden="true" />
-                  </button> : alert.count !== 0 && <span className="overview-event-empty-roster">暂无名单</span>}
-                </li>)}
-              </ol>
-            ) : <Empty description={hasData ? "没有实时敌对告警" : initialFeedback} />}
-          </section>
+                  <ul className="overview-list" role="list">
+                    {systems.map((system) => <li className="overview-system" key={system.id}>
+                      <div className="overview-system-title">
+                        <span className="overview-system-glyph"><Orbit size={16} aria-hidden="true" /></span>
+                        <strong>{system.name}</strong>
+                      </div>
+                      <div className="overview-system-count-cell">
+                        <Badge variant="outline" className="overview-hostiles"><AnimatedCount value={system.hostileCount} /> 人</Badge>
+                      </div>
+                      <Button asChild variant="outline" size="sm" className="overview-system-map">
+                        <a href={`/?system=${encodeURIComponent(system.name)}`} aria-label={`在星图查看 ${system.name}`}>
+                          <MapPin data-icon="inline-start" aria-hidden="true" />星图
+                        </a>
+                      </Button>
+                    </li>)}
+                  </ul>
+                </div>
+              ) : <OverviewEmpty icon={CircleDot}>{systemEmptyLabel}</OverviewEmpty>}
+            </CardContent>
+          </Card>
+          <Card className="overview-card overview-events" role="region" aria-labelledby="live-events-heading">
+            <CardHeader className="overview-panel-header">
+              <CardTitle><h2 id="live-events-heading" ref={eventsHeading} tabIndex={-1}><ShieldAlert size={17} aria-hidden="true" />最新告警事件</h2></CardTitle>
+            </CardHeader>
+            <CardContent className="overview-panel-body">
+              {liveAlerts.length ? (
+                <ol className="overview-timeline" ref={timeline} role="list" tabIndex={0} aria-label="最新告警事件列表" onScroll={(event) => {
+                  const list = event.currentTarget;
+                  const row = list.scrollTop > 0
+                    ? Array.from(list.children).find((item) => item instanceof HTMLLIElement && item.offsetTop + item.offsetHeight > list.scrollTop)
+                    : undefined;
+                  timelineAnchor.current = row instanceof HTMLLIElement && row.dataset.alertKey
+                    ? { key: row.dataset.alertKey, offset: row.offsetTop - list.scrollTop }
+                    : null;
+                }}>
+                  {liveAlerts.map((alert) => <li key={alert.key} data-alert-key={alert.key}>
+                    <div className="overview-event-title">
+                      <SystemLink name={alert.systemName} />
+                      <Badge variant="secondary" className="overview-event-count" data-active={alert.count !== null && alert.count > 0}>
+                        {alert.count === null ? (alert.pilots.length ? `已识别 ${alert.pilots.length} 人` : "—") : `${alert.count} 人`}
+                      </Badge>
+                    </div>
+                    <SnapshotTime value={alert.createdAt} now={snapshotNow} />
+                    {alert.pilots.length > 0 ? <button type="button" className="overview-event-roster"
+                      aria-label={`查看 ${alert.systemName} 告警名单，${alert.pilots.length} 人`} onClick={(event) => {
+                        rosterTrigger.current = event.currentTarget;
+                        setRoster(alert);
+                      }}>
+                      <span className="overview-event-pilots">
+                        {alert.pilots.slice(0, 3).map((pilot) => <span className="overview-event-pilot" key={pilot.name}>
+                          <PilotPortrait id={pilot.character_id} size={18} />
+                          <span className="overview-event-pilot-name">{pilot.name}</span>
+                        </span>)}
+                      </span>
+                      {alert.pilots.length > 3 && <span>+{alert.pilots.length - 3}</span>}
+                      <ChevronRight size={13} aria-hidden="true" />
+                    </button> : alert.count !== 0 && <span className="overview-event-empty-roster">暂无名单</span>}
+                  </li>)}
+                </ol>
+              ) : <OverviewEmpty icon={ShieldAlert}>{hasData ? "暂无告警" : initialFeedback}</OverviewEmpty>}
+            </CardContent>
+          </Card>
         </div>
       </section>
-      <div className="overview-coverage">
-        <details className="console-fold coverage-fold" ref={coverageRef} open={desktop}>
-          <summary id="coverage">
-            <span className="coverage-label">
-              <span className="fold-title"><MonitorCheck size={16} aria-hidden="true" />监控覆盖</span>
-              {abnormalNodes > 0 && <span className="coverage-warning">异常节点 <b>{abnormalNodes}</b></span>}
-            </span>
-            {hasData && <span>{clients.length} 个节点
-              {coveredSystems > 0 && coveredSystems !== onlineSystems && ` · 覆盖 ${coveredSystems} 个星系`} · {onlineSystems > 0
-                ? `在线监控 ${onlineSystems} 个星系`
-                : <span className="coverage-warning">暂无在线监控</span>}
-            </span>}
-          </summary>
-          {clients.length > 0 ? (
-            <div className="overview-coverage-list" role="region" aria-label="监控节点列表" tabIndex={0}>
-              <Table<ClientStatusRow> border={false} columns={clientColumns} data={clients} rowKey="id" />
-            </div>
-          ) : <Empty description={hasData
-            ? <span>尚未收到监控节点覆盖信息<br />请先在客户端开启监控，再刷新查看。</span>
-            : initialFeedback} />}
-        </details>
-      </div>
+      <Card className="overview-card overview-coverage">
+        <CardContent className="overview-coverage-content">
+          <details className="console-fold coverage-fold" ref={coverageRef} open={desktop}>
+            <summary id="coverage">
+              <span className="coverage-label">
+                <span className="fold-title"><MonitorCheck size={16} aria-hidden="true" />监控覆盖</span>
+                {abnormalNodes > 0 && <span className="coverage-warning">异常节点 <b>{abnormalNodes}</b></span>}
+              </span>
+              {hasData && <span>{clients.length} 个节点
+                {coveredSystems > 0 && coveredSystems !== onlineSystems && ` · 覆盖 ${coveredSystems} 个星系`} · {onlineSystems > 0
+                  ? `在线监控 ${onlineSystems} 个星系`
+                  : <span className="coverage-warning">暂无在线监控</span>}
+              </span>}
+            </summary>
+            {clients.length > 0 ? (
+              <div className="overview-coverage-list" role="region" aria-label="监控节点列表" tabIndex={0}>
+                <Table<ClientStatusRow> border={false} columns={clientColumns} data={clients} rowKey="id" />
+              </div>
+            ) : <OverviewEmpty icon={MonitorCheck}>{hasData ? "暂无监控节点" : initialFeedback}</OverviewEmpty>}
+          </details>
+        </CardContent>
+      </Card>
       <Drawer title={roster ? `${roster.systemName} 告警名单` : "告警名单"}
         open={roster !== null} onClose={() => setRoster(null)} width="min(460px, 94vw)"
         restoreFocus={() => (rosterTrigger.current?.isConnected ? rosterTrigger.current : eventsHeading.current)?.focus()}>

@@ -382,6 +382,7 @@ describe("TacticalStarMap", () => {
 
     const fillText = vi.fn();
     const arc = vi.fn();
+    const fillColors: string[] = [];
     const strokeColors: string[] = [];
     let context: CanvasRenderingContext2D;
     const stroke = vi.fn(() => strokeColors.push(String(context.strokeStyle)));
@@ -391,7 +392,7 @@ describe("TacticalStarMap", () => {
       restore: vi.fn(),
       beginPath: vi.fn(),
       arc,
-      fill: vi.fn(),
+      fill: vi.fn(() => fillColors.push(String(context.fillStyle))),
       stroke,
       fillRect: vi.fn(),
       strokeText: vi.fn(),
@@ -417,8 +418,13 @@ describe("TacticalStarMap", () => {
     expect(fillText).toHaveBeenCalledWith("0-UVHJ", expect.any(Number), expect.any(Number));
     expect(fillText).toHaveBeenCalledWith("敌 3", expect.any(Number), expect.any(Number));
     expect(fillText).toHaveBeenCalledWith("1", expect.any(Number), expect.any(Number));
+    expect(fillColors).toEqual(["#475569", "#b83241"]);
     expect(strokeColors).toContain("#2167cf");
     expect(arc).toHaveBeenCalled();
+
+    fillColors.length = 0;
+    (drawNode as Function)({ ...monitoredGraphData.nodes[0], hostileCount: 0 }, context, 1);
+    expect(fillColors).toEqual(["#167144"]);
 
     await act(async () => {
       root.unmount();
