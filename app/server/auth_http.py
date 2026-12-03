@@ -17,6 +17,7 @@ from app.server.auth import (
     AuthPrincipal,
     AuthService,
 )
+from app.server.qq_bot_runtime import QQBotIntegrationStatus
 
 
 _PUBLIC_USER_FIELDS = (
@@ -501,6 +502,7 @@ class AuthHttpMixin:
             "/api/v1/me/keys",
             "/api/v1/admin/users",
             "/api/v1/admin/clients",
+            "/api/v1/admin/bot-integrations",
             "/api/v1/admin/audit",
             "/api/v1/admin/esi-gateway",
             "/api/v1/admin/esi-gateway/settings",
@@ -516,6 +518,13 @@ class AuthHttpMixin:
             self._handle_esi_gateway_settings("read")
             return True
         principal = self._require_principal()
+        if path == "/api/v1/admin/bot-integrations":
+            if not principal.is_admin or principal.auth_type != "session":
+                self._send_auth_error(AuthError("请使用管理员会话", 403, "admin_session_required"))
+                return True
+            status = getattr(self._store(), "_qq_bot_integration", None)
+            self._send_auth_json({"platforms": [(status or QQBotIntegrationStatus()).snapshot()]})
+            return True
         if path == "/api/v1/auth/me":
             user = service.repository.user_by_id(principal.user_id)
             payload = principal.to_dict()

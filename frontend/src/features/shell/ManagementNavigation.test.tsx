@@ -53,6 +53,7 @@ describe("responsive management navigation", () => {
     expect(trigger).toHaveAttribute("aria-expanded", "true");
     const drawer = document.querySelector('[role="dialog"][aria-label="页面导航"]')!;
     expect(drawer).toHaveTextContent("客户端管理");
+    expect(drawer.querySelector('[aria-label="设置"] a[href="/admin/bot-integrations"]')).toHaveAccessibleName("BOT 接入");
     const link = drawer.querySelector('a[href="/admin/clients"]') as HTMLAnchorElement;
     await act(async () => link.click());
     expect(trigger).toHaveAttribute("aria-expanded", "false");
@@ -73,6 +74,7 @@ describe("responsive management navigation", () => {
     await act(async () => trigger.click());
     const drawer = document.querySelector('[role="dialog"][aria-label="页面导航"]')!;
     expect(drawer).not.toHaveTextContent("用户管理");
+    expect(drawer.querySelector('a[href="/admin/bot-integrations"]')).not.toBeInTheDocument();
     expect(drawer).not.toHaveTextContent("设备密钥");
     expect(drawer).toHaveTextContent("工作台");
   });

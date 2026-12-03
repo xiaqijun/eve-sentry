@@ -11,6 +11,7 @@ const AdminEsiGatewayPage = lazy(() => import("./features/auth/AdminEsiGatewayPa
 const AdminClientsPage = lazy(() => import("./features/auth/AdminClientsPage").then(({ AdminClientsPage }) => ({ default: AdminClientsPage })));
 const AdminUsersPage = lazy(() => import("./features/auth/AdminUsersPage").then(({ AdminUsersPage }) => ({ default: AdminUsersPage })));
 const AdminSeatIntegrationPage = lazy(() => import("./features/auth/AdminSeatIntegrationPage").then(({ AdminSeatIntegrationPage }) => ({ default: AdminSeatIntegrationPage })));
+const AdminBotIntegrationsPage = lazy(() => import("./features/auth/AdminBotIntegrationsPage").then(({ AdminBotIntegrationsPage }) => ({ default: AdminBotIntegrationsPage })));
 const LoginPage = lazy(() => import("./features/auth/LoginPage").then(({ LoginPage }) => ({ default: LoginPage })));
 
 function RouteErrorPage() {
@@ -49,6 +50,7 @@ export const router = createBrowserRouter([
       { path: "admin/users", element: <ProtectedRoute admin><AdminUsersPage /></ProtectedRoute> },
       { path: "admin/clients", element: <ProtectedRoute admin><AdminClientsPage /></ProtectedRoute> },
       { path: "admin/seat-integration", element: <ProtectedRoute admin><AdminSeatIntegrationPage /></ProtectedRoute> },
+      { path: "admin/bot-integrations", element: <ProtectedRoute admin><AdminBotIntegrationsPage /></ProtectedRoute> },
       { path: "admin/esi-gateway", element: <ProtectedRoute admin><AdminEsiGatewayPage /></ProtectedRoute> },
     ],
   },
