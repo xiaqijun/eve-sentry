@@ -126,6 +126,12 @@ body[data-theme] .record-workspace .collection-panel .admin-record-table .ui-tab
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.record-workspace .user-record-note {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .record-workspace .collection-panel .console-snapshot-time {
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
@@ -211,6 +217,8 @@ body:has(.record-workspace) .ui-drawer:is(.admin-client-drawer, .management-user
   .record-workspace .collection-command .search-field { flex: 0 1 8rem; width: 8rem; }
   .record-workspace .record-filter-options { padding-inline: 10px; justify-content: start; }
   .record-workspace .collection-panel .account-record-table .ui-table-td:first-child .record-glyph { display: none; }
+  .record-workspace .collection-panel .user-record-table :is(th, td):nth-child(4) { display: none; }
+  .record-workspace .collection-panel .user-record-table .record-glyph { display: none; }
 }
 @media (any-pointer: coarse) {
   .record-workspace .account-record-table .record-key-actions button { min-width: 44px; min-height: 44px; }
