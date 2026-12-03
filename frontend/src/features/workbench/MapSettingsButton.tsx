@@ -1,6 +1,13 @@
-import { useMemo, useState } from "react";
-import { Alert, Button, Field, Modal, MultiSelect, Space, Spin, Switch, Typography } from "@/components/ui";
+import { useId, useMemo, useState } from "react";
+import { MultiSelect } from "@/components/ui";
+import { Alert, AlertDescription } from "@/components/ui/mira/alert";
+import { Button } from "@/components/ui/mira/button";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/mira/dialog";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/mira/field";
+import { Spinner } from "@/components/ui/mira/spinner";
+import { Switch } from "@/components/ui/mira/switch";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { CircleAlert } from "lucide-react";
 import { useOperationFeedback } from "../../components/operationFeedback";
 import { apiRequest, fetchMe } from "../auth/api";
 
@@ -15,6 +22,7 @@ interface MapSettings {
 }
 
 export function MapSettingsButton() {
+  const fieldId = useId();
   const feedback = useOperationFeedback();
   const account = useQuery({ queryKey: ["map-settings-account"], queryFn: fetchMe, retry: false, staleTime: 60000 });
   const client = useQueryClient();
@@ -54,40 +62,65 @@ export function MapSettingsButton() {
   };
   if (account.data?.role !== "admin") return null;
   const systemOptions = draft?.systems.map((s) => ({ value: s.id, label: s.name })) || [];
-  return <>
-    <Button size="sm" variant="outline" onClick={() => { setVisible(true); void load(); }}>监控范围</Button>
-    {visible ? <Modal title="星图监控范围" className="map-settings-modal"
-      busy={saving} close={() => setVisible(false)}
-      footer={<Space><Button disabled={saving} onClick={() => setVisible(false)}>取消</Button>
-        <Button variant="default" loading={saving} disabled={loading || !draft || count === 0} onClick={() => void save()}>保存并应用</Button></Space>}>
-      <div style={{ maxHeight: "65vh", overflowY: "auto" }}>
-        <Typography.Paragraph type="secondary">仅已确认的零安星系可加入远端预警。</Typography.Paragraph>
-        {error && <Alert type="error" content={<Space direction="vertical"><span>{error}</span><Button disabled={saving} onClick={() => void load()}>重新加载配置</Button></Space>} />}
-        {saveFailed && <Button disabled={saving} onClick={() => void load()}>重新加载配置</Button>}
-        {loading && <Spin tip="正在读取星域和星系…" />}
-        {draft && <div>
-          <Field label="启用区域限制"><Switch aria-label="启用区域限制" checked={draft.enabled} disabled={saving}
-            onChange={(enabled) => setDraft({ ...draft, enabled })} /></Field>
-          <Field label="监控星域">
-            <MultiSelect label="监控星域" disabled={saving}
+  return <Dialog open={visible} onOpenChange={open => {
+    if (saving) return;
+    setVisible(open);
+    if (open) void load();
+  }}>
+    <DialogTrigger asChild><Button variant="outline">监控范围</Button></DialogTrigger>
+    <DialogContent className="map-scope-dialog" showCloseButton={!saving} aria-busy={saving}
+      onEscapeKeyDown={event => { if (saving) event.preventDefault(); }}
+      onPointerDownOutside={event => { if (saving) event.preventDefault(); }}>
+      <DialogHeader>
+        <DialogTitle>星图监控范围</DialogTitle>
+        <DialogDescription>仅已确认的零安星系可加入远端预警。</DialogDescription>
+      </DialogHeader>
+      <div className="map-scope-fields">
+        {error && <Alert variant="destructive">
+          <CircleAlert aria-hidden="true" />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>}
+        {(error || saveFailed) && <Button variant="outline" disabled={saving} onClick={() => void load()}>重新加载配置</Button>}
+        {loading && <span className="map-scope-loading" role="status"><Spinner aria-hidden="true" />正在读取星域和星系…</span>}
+        {draft && <FieldGroup>
+          <Field orientation="horizontal" data-disabled={saving || undefined}>
+            <FieldLabel htmlFor={`${fieldId}-enabled`}>启用区域限制</FieldLabel>
+            <Switch id={`${fieldId}-enabled`} checked={draft.enabled} disabled={saving}
+              onCheckedChange={enabled => setDraft({ ...draft, enabled })} />
+          </Field>
+          <Field data-disabled={saving || undefined}>
+            <FieldLabel htmlFor={`${fieldId}-regions`}>监控星域</FieldLabel>
+            <MultiSelect id={`${fieldId}-regions`} label="监控星域" disabled={saving}
               value={draft.region_ids} options={draft.regions.map((r) => ({ value: r.id, label: r.name }))}
               onValueChange={(region_ids) => setDraft({ ...draft, region_ids })} placeholder="搜索并选择星域" />
           </Field>
-          <Field label="额外包含星系">
-            <MultiSelect label="额外包含星系" disabled={saving}
+          <Field data-disabled={saving || undefined}>
+            <FieldLabel htmlFor={`${fieldId}-included`}>额外包含星系</FieldLabel>
+            <MultiSelect id={`${fieldId}-included`} label="额外包含星系" disabled={saving}
               value={draft.system_ids} options={systemOptions} onValueChange={(system_ids) => setDraft({ ...draft, system_ids })}
               placeholder="加入所选星域以外的星系" />
           </Field>
-          <Field label="排除星系">
-            <MultiSelect label="排除星系" disabled={saving}
+          <Field data-disabled={saving || undefined}>
+            <FieldLabel htmlFor={`${fieldId}-excluded`}>排除星系</FieldLabel>
+            <MultiSelect id={`${fieldId}-excluded`} label="排除星系" disabled={saving}
               value={draft.excluded_system_ids} options={systemOptions}
               onValueChange={(excluded_system_ids) => setDraft({ ...draft, excluded_system_ids })} placeholder="排除优先于包含" />
           </Field>
-          <Alert type={count ? "info" : "warning"} content={count
-            ? (draft.enabled ? `当前星图覆盖 ${count} 个星系。` : "区域限制已关闭，所有已确认的零安星系可参与远端预警。")
-            : (draft.systems.length ? "请至少选择一个可监控星系。" : "本地 SDE 没有可监控的零安星系。")} />
-        </div>}
+          <Alert role={count ? "status" : "alert"} variant={count ? "default" : "destructive"}>
+            {!count && <CircleAlert aria-hidden="true" />}
+            <AlertDescription>{count
+              ? (draft.enabled ? `当前星图覆盖 ${count} 个星系。` : "区域限制已关闭，所有已确认的零安星系可参与远端预警。")
+              : (draft.systems.length ? "请至少选择一个可监控星系。" : "本地 SDE 没有可监控的零安星系。")}
+            </AlertDescription>
+          </Alert>
+        </FieldGroup>}
       </div>
-    </Modal> : null}
-  </>;
+      <DialogFooter>
+        <DialogClose asChild><Button variant="outline" disabled={saving}>取消</Button></DialogClose>
+        <Button disabled={loading || !draft || count === 0 || saving} aria-busy={saving} onClick={() => void save()}>
+          {saving && <Spinner data-icon="inline-start" aria-hidden="true" />}保存并应用
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>;
 }

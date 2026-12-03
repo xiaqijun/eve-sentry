@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight, Crosshair, ExternalLink, Orbit, Radio, UserRound, Users, Waypoints, X } from "lucide-react";
-import { Avatar, Button, Drawer } from "@/components/ui";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/mira/avatar";
+import { Button } from "@/components/ui/mira/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from "@/components/ui/mira/empty";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/mira/sheet";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/mira/tabs";
 import type { TacticalGraphNode, TacticalHostileIntel } from "./tacticalGraph";
 import "./system-inspector.css";
 
@@ -13,13 +17,10 @@ interface InspectorProps {
 }
 
 function PilotFace({ name, id }: { name: string; id: number | null }) {
-  const [failedId, setFailedId] = useState<number>();
-  return <Avatar size={46} className="system-pilot-face">
-    {id && id !== failedId
-      ? <img alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
-          src={`https://images.evetech.net/characters/${id}/portrait?size=64`}
-          onError={() => setFailedId(id)} />
-      : <span aria-hidden="true">{name.split(/\s+/).map(word => word[0]).slice(0, 2).join("").toUpperCase()}</span>}
+  return <Avatar aria-hidden="true" className="system-pilot-face">
+    {id && <AvatarImage alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
+      src={`https://images.evetech.net/characters/${id}/portrait?size=64`} />}
+    <AvatarFallback>{name.split(/\s+/).map(word => word[0]).slice(0, 2).join("").toUpperCase()}</AvatarFallback>
   </Avatar>;
 }
 
@@ -47,40 +48,28 @@ function SystemRoster({ system, neighbors, onSelect }: Pick<InspectorProps, "sys
   const empty = roster === "online" ? online.length === 0 : hostiles.length === 0 && unresolved === 0;
   const previewOnline = choice === null && roster === "hostile" && !detail && online.length > 0
     && hostiles.length + Number(unresolved > 0) <= 3;
-  return <>
-    <div className="system-roster-switch" role="group" aria-label="人员名单">
-      {(["online", "hostile"] as const).map(kind => {
-        const isOnline = kind === "online";
-        const Icon = isOnline ? Users : Crosshair;
-        const label = isOnline ? "在线" : "敌对";
-        const count = isOnline ? online.length : known ? system.hostileCount : "—";
-        return <Button key={kind} ref={isOnline ? onlineControl : undefined} type="button" variant="ghost" data-kind={kind} aria-pressed={roster === kind}
-          aria-label={`${label} · ${count === "—" ? "未知" : count + " 人"}`}
-          onClick={() => { setChoice(kind); setExpanded(null); }}>
-          <span><Icon size={16} aria-hidden="true" />{label}</span><strong>{count}</strong>
-        </Button>;
-      })}
-    </div>
-    <div key={roster} className="system-roster-scroll" role="region" aria-label={roster === "online" ? "在线名单" : "敌对名单"} tabIndex={0}>
-    {empty ? <p className="system-roster-empty" role="status">
-      {roster === "online" ? <UserRound size={18} /> : <Radio size={18} />}
-      {roster === "online" ? "暂无在线角色" : known ? "暂无来敌" : "暂无敌情数据"}
-    </p> : <ul className="system-roster-list" aria-label={roster === "online" ? "在线角色" : "敌对人员"}>
+  const rosterContent = <>
+    {empty ? <Empty className="system-roster-empty" role="status">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">{roster === "online" ? <UserRound aria-hidden="true" /> : <Radio aria-hidden="true" />}</EmptyMedia>
+        <EmptyDescription>{roster === "online" ? "暂无在线角色" : known ? "暂无来敌" : "暂无敌情数据"}</EmptyDescription>
+      </EmptyHeader>
+    </Empty> : <ul className="system-roster-list" aria-label={roster === "online" ? "在线角色" : "敌对人员"}>
       {roster === "online" ? online.map(pilot => <li key={pilot.characterId ?? pilot.name}>
         <PilotFace name={pilot.name} id={pilot.characterId} /><span className="system-pilot-caption">{pilot.name}
           <small>{[pilot.monitoring ? "监控中" : "", pilot.alerts == null ? "" : pilot.alerts ? "预警开" : "预警关"].filter(Boolean).join(" · ")}</small>
         </span>
       </li>) : hostiles.map(person => <li key={personKey(person)}>
-        <button type="button" className="system-person" aria-expanded={detail === person}
+        <Button type="button" variant="ghost" className="system-person" aria-expanded={detail === person}
           onClick={() => setExpanded(detail === person ? null : personKey(person))}>
           <PilotFace name={person.name} id={person.characterId} /><span className="system-pilot-caption">{person.name}</span>
-        </button>
+        </Button>
       </li>)}
       {roster === "hostile" && unresolved > 0 && <li aria-label={`${unresolved} 人待识别`}>
         <strong className="system-pending-count">+{unresolved}</strong><span>待识别</span>
       </li>}
     </ul>}
-    {previewOnline && <button type="button" className="system-online-preview" aria-label={`查看全部 ${online.length} 名在线角色`}
+    {previewOnline && <Button type="button" variant="ghost" className="system-online-preview" aria-label={`查看全部 ${online.length} 名在线角色`}
       onClick={() => { setChoice("online"); onlineControl.current?.focus({ preventScroll: true }); }}>
       <span className="system-preview-heading"><Users size={15} aria-hidden="true" />在线角色
         <span>{online.length}</span><ChevronRight size={14} aria-hidden="true" />
@@ -91,8 +80,29 @@ function SystemRoster({ system, neighbors, onSelect }: Pick<InspectorProps, "sys
         </span>)}
         {online.length > 4 && <span className="system-preview-more">+{online.length - 3}</span>}
       </span>
-    </button>}
-    </div>
+    </Button>}
+  </>;
+  return <>
+    <Tabs className="system-roster-tabs" value={roster} onValueChange={kind => {
+      if (kind !== "online" && kind !== "hostile") return;
+      setChoice(kind);
+      setExpanded(null);
+    }}>
+      <TabsList className="system-roster-switch" aria-label="人员名单">
+        {(["online", "hostile"] as const).map(kind => {
+          const isOnline = kind === "online";
+          const Icon = isOnline ? Users : Crosshair;
+          const label = isOnline ? "在线" : "敌对";
+          const count = isOnline ? online.length : known ? system.hostileCount : "—";
+          return <TabsTrigger key={kind} ref={isOnline ? onlineControl : undefined} value={kind} data-kind={kind}
+            aria-label={`${label} · ${count === "—" ? "未知" : count + " 人"}`}>
+            <Icon data-icon="inline-start" aria-hidden="true" />{label}<strong>{count}</strong>
+          </TabsTrigger>;
+        })}
+      </TabsList>
+      <TabsContent value="online" className="system-roster-scroll">{roster === "online" && rosterContent}</TabsContent>
+      <TabsContent value="hostile" className="system-roster-scroll">{roster === "hostile" && rosterContent}</TabsContent>
+    </Tabs>
     {detail && <div className="system-person-details">
       <strong>{detail.name}</strong>
       <dl><dt>军团</dt><dd>{detail.corporation || "—"}</dd><dt>联盟</dt><dd>{detail.alliance || "—"}</dd></dl>
@@ -104,7 +114,7 @@ function SystemRoster({ system, neighbors, onSelect }: Pick<InspectorProps, "sys
     {neighbors.length > 0 && <section className="system-gates" aria-label="相邻星系">
       <h3><Waypoints size={15} aria-hidden="true" />相邻星系 <span>{neighbors.length}</span></h3>
       <ul>{neighbors.map(neighbor => <li key={neighbor.systemId}>
-        <button type="button" className="system-gate-row" aria-label={`查看相邻星系 ${neighbor.name}`}
+        <Button type="button" variant="ghost" className="system-gate-row" aria-label={`查看相邻星系 ${neighbor.name}`}
           aria-describedby={`gate-state-${neighbor.systemId}`} onClick={() => onSelect(neighbor.systemId)}>
           <span className="system-gate-name">{neighbor.name}</span>
           <span className="system-gate-stats" aria-hidden="true">
@@ -114,7 +124,7 @@ function SystemRoster({ system, neighbors, onSelect }: Pick<InspectorProps, "sys
               : <span title="敌情未知">—</span>}
           </span>
           <ChevronRight size={14} aria-hidden="true" />
-        </button>
+        </Button>
         <span id={`gate-state-${neighbor.systemId}`} className="sr-only">
           {neighbor.online} 人在线，{neighbor.hostiles === null ? "敌情未知" : `${neighbor.hostiles} 名敌对`}
         </span>
@@ -149,11 +159,19 @@ export function SystemInspector({ system, neighbors, onSelect, onClose, restoreF
   }, [compact, onClose]);
   const content = <SystemRoster key={system.id} system={system} neighbors={neighbors} onSelect={onSelect} />;
   const title = <SystemTitle system={system} />;
-  if (compact) return <Drawer open label={`${system.name} 星系详情`} title={title} width="min(320px, calc(100vw - 44px))"
-    className="system-inspector-drawer" onClose={onClose} restoreFocus={restoreFocus}>{content}</Drawer>;
+  if (compact) return <Sheet open onOpenChange={next => { if (!next) onClose(); }}>
+    <SheetContent side="bottom" className="system-inspector-sheet" aria-describedby={undefined}
+      onCloseAutoFocus={event => { event.preventDefault(); restoreFocus(); }}>
+      <SheetHeader>
+        <SheetTitle className="sr-only">{system.name} 星系详情</SheetTitle>
+        {title}
+      </SheetHeader>
+      <div className="system-inspector-body">{content}</div>
+    </SheetContent>
+  </Sheet>;
   return <aside className="system-inspector" aria-label={`${system.name} 星系详情`}>
     <header>{title}<Button ref={closeButton} type="button" size="icon-sm" variant="ghost" aria-label="关闭星系详情"
-      onClick={onClose}><X size={16} aria-hidden="true" /></Button></header>
+      onClick={onClose}><X aria-hidden="true" /></Button></header>
     <div className="system-inspector-body">{content}</div>
   </aside>;
 }

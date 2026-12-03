@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, MetricValue, Tooltip } from "@/components/ui";
-import { Button as MiraButton } from "@/components/ui/mira/button";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/mira/native-select";
+import { MetricValue } from "@/components/ui";
+import { Alert, AlertDescription } from "@/components/ui/mira/alert";
+import { Button } from "@/components/ui/mira/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from "@/components/ui/mira/empty";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/mira/select";
+import { Spinner } from "@/components/ui/mira/spinner";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/mira/tooltip";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Scan, Shapes } from "lucide-react";
+import { CircleAlert, Orbit, Scan, Shapes } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { connectAlerts, fetchGateMap } from "./api";
@@ -175,41 +179,60 @@ export function WorkbenchPage() {
     item.kind === "system" && item.monitorOnlineCount > 0,
   ).length;
   const feedback = intelFeedback(Boolean(bootstrap), dataFailed, onlineMonitorNodeCount);
-  const emptyContent = <div className="star-map-empty-feedback" role="status">
-    <p>{bootstrap && topology.isPending && (graphData.nodes.length > 0 || requestedSystem) ? "正在加载星门拓扑…" : feedback}</p>
-    {bootstrap || dataFailed ? <div className="star-map-empty-actions">
-      <Link to="/dashboard#coverage">查看监控覆盖</Link>
-      <Button loading={bootstrapQuery.isFetching} onClick={() => void bootstrapQuery.refetch()}>刷新数据</Button>
-    </div> : null}
-  </div>;
+  const emptyContent = <Empty className="star-map-empty-feedback" role="status">
+    <EmptyHeader>
+      <EmptyMedia variant="icon"><Orbit aria-hidden="true" /></EmptyMedia>
+      <EmptyDescription>
+        {bootstrap && topology.isPending && (graphData.nodes.length > 0 || requestedSystem) ? "正在加载星门拓扑…" : feedback}
+      </EmptyDescription>
+    </EmptyHeader>
+    {(bootstrap || dataFailed) && <div className="star-map-empty-actions">
+      <Button asChild variant="outline"><Link to="/dashboard#coverage">查看监控覆盖</Link></Button>
+      <Button variant="outline" disabled={bootstrapQuery.isFetching} onClick={() => void bootstrapQuery.refetch()}>
+        {bootstrapQuery.isFetching && <Spinner data-icon="inline-start" aria-hidden="true" />}刷新数据
+      </Button>
+    </div>}
+  </Empty>;
   return (
     <div className="sentry-map-workspace">
       <WindowToolbar><header className="sentry-map-controls">
         <h1 className="sentry-map-title">星图态势</h1>
         <div className="sentry-map-tools" role="group" aria-label="星图工具">
           <span className="map-location-slot" ref={setLocationSlot} />
-          <NativeSelect className="star-jump-control" aria-label="活动周边跳数" value={hops}
-            onChange={event => selectActivityHops(Number(event.target.value))}>
-            {ACTIVITY_HOP_OPTIONS.map(value => <NativeSelectOption value={value} key={value}>周边 {value} 跳</NativeSelectOption>)}
-          </NativeSelect>
-          <MiraButton className="map-fit-button" aria-label="重置视图" title="重置视图" variant="outline" onClick={() => {
+          <Select value={String(hops)} onValueChange={value => selectActivityHops(Number(value))}>
+            <SelectTrigger className="star-jump-control" aria-label="活动周边跳数">
+              <span>周边</span><SelectValue />
+            </SelectTrigger>
+            <SelectContent className="map-hops-menu" position="popper" align="start" sideOffset={5} collisionPadding={8}>
+              <SelectGroup>
+                {ACTIVITY_HOP_OPTIONS.map(value => <SelectItem value={String(value)} key={value}>{value} 跳</SelectItem>)}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+          <Button className="map-fit-button" aria-label="重置视图" title="重置视图" variant="outline" onClick={() => {
             const next = new URLSearchParams(searchParams);
             next.delete("system");
             setSearchParams(next, { replace: true });
             setSelectedSystemId(null);
             setFitSignal((value) => value + 1);
-          }}><Scan data-icon="inline-start" aria-hidden="true" /><span>重置视图</span></MiraButton>
+          }}><Scan data-icon="inline-start" aria-hidden="true" /><span>重置视图</span></Button>
           <MapSettingsButton />
         </div>
       </header></WindowToolbar>
 
-      {topology.isError ? <Alert type="warning" content="星门拓扑暂不可用，请稍后刷新。" /> : null}
+      {topology.isError && <Alert className="map-status-alert" variant="destructive">
+        <CircleAlert aria-hidden="true" />
+        <AlertDescription>星门拓扑暂不可用，请稍后刷新。</AlertDescription>
+      </Alert>}
 
       {(graphData.nodes.length > 0 && dataFailed) || (requestedSystem && bootstrap && !requestedId) ? (
-        <Alert type={dataFailed ? "error" : "warning"} content={<>
-          {graphData.nodes.length > 0 && dataFailed ? <div>{feedback}</div> : null}
-          {requestedSystem && bootstrap && !requestedId ? <div>当前星图没有 {requestedSystem}，未定位到该星系。</div> : null}
-        </>} />
+        <Alert className="map-status-alert" variant="destructive">
+          <CircleAlert aria-hidden="true" />
+          <AlertDescription>
+            {graphData.nodes.length > 0 && dataFailed ? <div>{feedback}</div> : null}
+            {requestedSystem && bootstrap && !requestedId ? <div>当前星图没有 {requestedSystem}，未定位到该星系。</div> : null}
+          </AlertDescription>
+        </Alert>
       ) : null}
 
       <section className="star-map-stage sentry-map-stage" id="workbench-map-panel" aria-label="星图工作区">
@@ -242,9 +265,14 @@ export function WorkbenchPage() {
         <section className="sentry-map-metrics" aria-label="态势统计">
           <MetricValue label="当前敌对人数" value={bootstrap ? currentHostileCount : "—"} tone={currentHostileCount > 0 ? "danger" : undefined} />
           <MetricValue label="在线监控星系" value={bootstrap && !dataFailed && onlineMonitorNodeCount === 0 ? (
-            <Tooltip trigger={["hover", "focus"]} content="暂无在线监控，暂不能判断星系是否安全">
-              <span className="star-map-coverage-hint" tabIndex={0} aria-label="在线监控星系 0，暂无监控覆盖">0 <small>未覆盖</small></span>
-            </Tooltip>
+            <TooltipProvider delayDuration={300}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="star-map-coverage-hint" tabIndex={0} aria-label="在线监控星系 0，暂无监控覆盖">0 <small>未覆盖</small></span>
+                </TooltipTrigger>
+                <TooltipContent sideOffset={5}>暂无在线监控，暂不能判断星系是否安全</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
           ) : bootstrap ? onlineMonitorNodeCount : "—"} />
           <MetricValue label="当前有敌星系" value={bootstrap ? hostileSystemNodes.length : "—"} tone={hostileSystemNodes.length > 0 ? "danger" : undefined} />
           <MetricValue label="更新时间" value={formatClock(bootstrap?.generated_at)} />
