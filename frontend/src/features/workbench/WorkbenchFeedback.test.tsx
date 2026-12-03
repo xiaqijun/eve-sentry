@@ -81,7 +81,7 @@ describe("star map feedback and location", () => {
     await open("/?system=S-KSWL");
     expect(container.querySelector('[data-testid="map"]')).toHaveAttribute("data-focus", "30003615");
     expect(useWorkbenchStore.getState().selectedSystemId).toBe(30003615);
-    await act(async () => (container.querySelector('[aria-label="Fit 星图"]') as HTMLButtonElement).click());
+    await act(async () => (container.querySelector('[aria-label="重置视图"]') as HTMLButtonElement).click());
     expect(container.querySelector('[data-testid="map"]')).not.toHaveAttribute("data-focus");
     expect(useWorkbenchStore.getState().selectedSystemId).toBeNull();
   });

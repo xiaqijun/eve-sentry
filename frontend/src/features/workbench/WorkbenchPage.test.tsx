@@ -365,10 +365,10 @@ describe("WorkbenchPage", () => {
     expect(container.querySelector(".map-toolbar")).not.toBeInTheDocument();
     expect(container).not.toHaveTextContent("视图模式：");
     expect(container).not.toHaveTextContent("视图：星图");
-    expect(container.querySelector('[aria-label="Fit 星图"]')).toBeInTheDocument();
+    expect(container.querySelector('[aria-label="重置视图"]')).toBeInTheDocument();
     const mapLegend = container.querySelector("details.sentry-map-legend");
     expect(mapLegend).not.toHaveAttribute("open");
-    expect(mapLegend?.querySelector("summary")).toHaveTextContent("节点状态图例");
+    expect(mapLegend?.querySelector("summary")).toHaveAccessibleName("节点状态图例");
     expect(mapLegend).toHaveTextContent("在线角色");
     expect(mapLegend).toHaveTextContent("监控中");
     expect(mapLegend).toHaveTextContent("来敌");

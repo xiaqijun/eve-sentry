@@ -45,13 +45,13 @@ describe("dashboard data feedback", () => {
     fetchBootstrap.mockReturnValue(new Promise(() => {}));
     await renderPage();
     expect(container.querySelector('[aria-busy="true"]')).toBeInTheDocument();
-    expect(container).toHaveTextContent("正在获取监控与敌情数据");
-    expect(container).not.toHaveTextContent("当前监控范围内没有敌对");
+    expect(container).toHaveTextContent("加载中");
+    expect(container).not.toHaveTextContent("监控范围内无敌对");
     expect(container.querySelector(".overview-metric:first-child dd")).toHaveTextContent("—");
     expect(container.querySelector(".overview-metric:last-child dd")).toHaveTextContent("—");
     expect(container.querySelector(".overview-events")).toBeInTheDocument();
     expect(container.querySelector(".coverage-fold")).toBeInTheDocument();
-    expect(container).not.toHaveTextContent("没有实时敌对告警");
+    expect(container).not.toHaveTextContent("暂无告警");
     expect(container.querySelector("#coverage")).not.toHaveTextContent("0 个节点");
   });
 
@@ -62,18 +62,18 @@ describe("dashboard data feedback", () => {
     expect(container).toHaveTextContent("尚未获取实时数据");
     expect(container.querySelector(".overview-events")).toHaveTextContent("数据暂不可用");
     expect(container.querySelector(".coverage-fold")).toHaveTextContent("数据暂不可用");
-    expect(container).not.toHaveTextContent("当前监控范围内没有敌对");
+    expect(container).not.toHaveTextContent("监控范围内无敌对");
   });
 
   it("distinguishes no monitoring coverage from a confirmed clear system", async () => {
     fetchBootstrap.mockResolvedValue(emptyBootstrap);
     await renderPage();
-    expect(container).toHaveTextContent("暂无在线监控，暂不能判断星系是否安全");
-    expect(container).toHaveTextContent("请先在客户端开启监控");
+    expect(container.querySelector(".overview-systems")).toHaveTextContent("暂无在线监控");
+    expect(container.querySelector(".coverage-fold")).toHaveTextContent("暂无监控节点");
     expect(container).toHaveTextContent("最近成功获取");
     expect(container.querySelector("#coverage")).toHaveTextContent("暂无在线监控");
     expect(container.querySelector(".overview-metric:first-child dd")).toHaveTextContent("—");
-    expect(container).not.toHaveTextContent("当前监控范围内没有敌对");
+    expect(container).not.toHaveTextContent("监控范围内无敌对");
   });
 
   it("labels cached data after refresh failure without discarding the last snapshot", async () => {
@@ -104,7 +104,7 @@ describe("dashboard data feedback", () => {
     expect(fetchBootstrap).toHaveBeenCalledTimes(2);
     expect(container).toHaveTextContent("最近成功获取");
     expect(container.querySelector(".overview-events")).toBe(events);
-    expect(events).toHaveTextContent("没有实时敌对告警");
+    expect(events).toHaveTextContent("暂无告警");
     expect(container.querySelector(".coverage-fold")).toBe(coverage);
     expect(coverage.open).toBe(true);
     expect(container).not.toHaveTextContent("实时态势数据加载失败");

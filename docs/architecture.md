@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Windows 监控客户端 | `client/` | 窗口选择、截图、红框检测、OCR、身份日志校验、心跳和 SSE 预警浮窗 |
 | 情报服务 | `app/server/` | 数据存储、角色解析、敌我分类、实时态、告警、认证和 SSE |
-| Web 管理系统 | `frontend/` | 态势图、来袭报表、账号和管理员功能 |
+| Web 管理系统 | `frontend/` | 星图态势、实时工作台、账号和管理员功能 |
 | QQ 机器人 | `bot/` 由 `app/server/qq_bot_runtime.py` 托管 | 由预警服务主进程在独立 asyncio 线程运行，消费同机持久化事件并发送 QQ 消息；不再需要独立 bot systemd 进程 |
 | ESI Gateway | `esi-gateway/`（独立进程部署） | 公共 ESI 代理、缓存、限流和健康检查 |
 | 下载与更新服务 | `download-site/`、`deploy/cloudflare-download/` | 发布客户端/服务端公开文档，代理签名清单和版本化 Release 附件 |

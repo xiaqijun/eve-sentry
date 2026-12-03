@@ -53,7 +53,7 @@ flowchart LR
     end
 
     subgraph consumers["展示与通知"]
-        web["React 管理系统<br/>态势图 · 来袭报表"]
+        web["React 管理系统<br/>星图态势 · 实时工作台"]
         bot["QQ 机器人"]
         clients["其他预警客户端"]
     end
@@ -119,9 +119,8 @@ flowchart LR
   和敌对人数变化。
 - Web 管理系统提供星图态势、实时处置工作台、设备密钥、用户管理和客户端管理。
 - 实时人员解析仅获取 ESI 身份、军团/联盟及敌我判定所需的声望，不再请求 zKillboard 战绩；星图不显示威胁等级和评分，仍保留按角色 ID 生成的 zKillboard 链接。
-- Web 管理系统直接使用 `@arco-design/web-react` 统一标准业务控件，并支持全局明暗主题
-  切换；个人账号、系统管理、星图 Canvas、ECharts 和 Arco 组件会同步更新，选择会保存
-  在浏览器中。项目未使用 Arco Design Pro 脚手架，星图和图表保留专用实现。
+- Web 管理系统使用 React 19、Tailwind CSS 4 和共享 Radix/Darwin UI 控件，支持系统、浅色和深色主题。
+  后续通用控件采用 [Web 管理台 UI 规范](docs/frontend-ui.md)定义的 shadcn/ui Radix + Mira。
 - 服务端支持 SeAT 版和独立版。SeAT 版使用 GloryNavy_Seat 签发的客户端密钥，独立版使用
   Sentry 本地账号签发的设备密钥。两种版本使用相同的监控和预警客户端，配置见
   [服务端版本](docs/server-deployment.md#服务端版本)。
@@ -204,6 +203,7 @@ npm run build
 - [服务端部署](docs/server-deployment.md)
 - [认证与 EVE 身份校验](docs/authentication.md)
 - [Web 管理系统](docs/web-console.md)
+- [Web 管理台 UI 规范](docs/frontend-ui.md)
 - [完整 API 参考](docs/api-reference.md)
 - [预警消息 API 接入指南](docs/alert-api.md)
 - [SSE 性能与重连约束](docs/sse-performance-guardrails.md)

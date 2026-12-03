@@ -29,8 +29,8 @@ interface TacticalStarMapProps {
 
 const MAP_FONT_FAMILY = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
 const CANVAS_PALETTE = {
-  light: { label: "#22262f", quietLabel: "#575d68", quietLink: "#c3c9d1", route: "#6c819e", surface: "#f6f7f9", monitor: "#2167cf", selected: "#26354b", online: "#167144", quiet: "#8795a8", hostile: "#b83241" },
-  dark: { label: "#f2f3f5", quietLabel: "#adb5c1", quietLink: "#525965", route: "#91a5c1", surface: "#1a1d23", monitor: "#79b0ff", selected: "#fcfcff", online: "#267b51", quiet: "#7a889a", hostile: "#af3042" },
+  light: { label: "#22262f", quietLabel: "#575d68", quietLink: "#c3c9d1", route: "#6c819e", surface: "#f6f7f9", monitor: "#2167cf", selected: "#26354b", online: "#167144", onlineWithHostiles: "#475569", quiet: "#8795a8", hostile: "#b83241" },
+  dark: { label: "#f2f3f5", quietLabel: "#adb5c1", quietLink: "#525965", route: "#91a5c1", surface: "#1a1d23", monitor: "#79b0ff", selected: "#fcfcff", online: "#267b51", onlineWithHostiles: "#4b5d73", quiet: "#7a889a", hostile: "#af3042" },
 };
 
 function animationTime(): number {
@@ -124,6 +124,7 @@ function drawNode(
   const pilots = node.onlinePilots ?? [];
   const monitoring = pilots.some(pilot => pilot.monitoring);
   const hostiles = node.currentHostileKnown === false ? 0 : node.hostileCount;
+  const onlineColor = hostiles > 0 ? palette.onlineWithHostiles : palette.online;
   const radius = (pilots.length ? 11 : 4.5) / globalScale;
   const x = node.x ?? 0;
   const y = node.y ?? 0;
@@ -138,7 +139,7 @@ function drawNode(
   }
   context.beginPath();
   context.arc(x, y, radius, 0, 2 * Math.PI);
-  context.fillStyle = pilots.length ? palette.online : palette.quiet;
+  context.fillStyle = pilots.length ? onlineColor : palette.quiet;
   context.fill();
   context.textBaseline = "middle";
   context.textAlign = "center";
