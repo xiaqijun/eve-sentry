@@ -174,6 +174,37 @@ def test_server_cli_binds_embedded_qq_bot_settings():
     assert argv[-2:] == ["--qq-bot-source", "/srv/eve/bot/src"]
 
 
+@pytest.mark.parametrize(("enabled", "app_id", "app_secret", "configured"), [
+    (False, " app ", " secret ", True),
+    (True, "app", "   ", False),
+    (True, "", "secret", False),
+    (True, " app ", " secret ", True),
+])
+def test_bot_integration_status_reads_startup_flags(tmp_path, monkeypatch, enabled, app_id, app_secret, configured):
+    store = IntelStore(tmp_path / "intel.json", systems={}, links=[])
+    monkeypatch.setattr(server_main, "_build_store", lambda *args, **kwargs: store)
+    monkeypatch.setenv("EVE_SENTRY_SERVER_QQ_BOT_APP_ID", app_id)
+    monkeypatch.setenv("EVE_SENTRY_SERVER_QQ_BOT_APP_SECRET", app_secret)
+
+    def verify_status():
+        integration = store._qq_bot_integration
+        assert integration.snapshot() == {
+            "id": "qq", "enabled": enabled, "credentials_configured": configured, "running": False,
+        }
+        if enabled:
+            assert integration.runtime.config.events_url.endswith("/api/v1/events")
+            assert ":0/" not in integration.runtime.config.events_url
+        else:
+            assert integration.runtime is None
+
+    monkeypatch.setattr(server_main, "_wait_for_shutdown", verify_status)
+    source = str(tmp_path / "absent-bot") if enabled else "~unused-bot-source"
+    options = ["--storage", "json", "--port", "0", "--qq-bot-source", source]
+    if enabled:
+        options.append("--enable-qq-bot")
+    assert server_main.main(options) == 0
+
+
 def test_server_cli_requires_an_explicit_alert_consumption_flag():
     assert build_arg_parser().parse_args(["--allow-alert-consumption"]).allow_alert_consumption is True
 

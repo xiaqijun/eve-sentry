@@ -1,0 +1,47 @@
+.bot-platform-list {
+  display: grid;
+  gap: var(--page-gap, 14px);
+  width: min(100%, 72rem);
+}
+
+.sentry-workspace .management-content .bot-platform-card {
+  margin: 0;
+  border: 1px solid var(--pane-line);
+  border-radius: var(--workspace-card-radius, 12px);
+  background: var(--pane-surface);
+  box-shadow: none;
+}
+
+.bot-platform-card > .ui-card-header {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--pane-line);
+}
+
+.bot-platform-card > .ui-card-body {
+  padding: 12px 16px;
+}
+
+.bot-platform-card .ui-descriptions-item {
+  align-items: center;
+}
+
+.bot-platform-setup dl {
+  margin: 12px 0 0;
+}
+
+.bot-platform-setup dl > div {
+  display: grid;
+  grid-template-columns: minmax(6rem, .35fr) minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.bot-platform-setup dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}

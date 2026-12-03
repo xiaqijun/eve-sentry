@@ -4,12 +4,19 @@ import argparse
 import logging
 import signal
 import threading
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from app.server.http_server import IntelHTTPServer
 from app.server.intel_store import IntelStore
 from app.server.map_config import MapConfigStore
+from app.server.qq_bot_runtime import (
+    EmbeddedEventSource,
+    QQBotIntegrationStatus,
+    QQBotRuntime,
+    QQBotRuntimeConfig,
+)
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -263,26 +270,25 @@ def main(argv: list[str] | None = None) -> int:
         personnel_settings = PersonnelSettings(store, args, resolver, auth_service)
         configure_personnel(store, args, resolver, configuration=personnel_settings.startup_values())
         store._personnel_settings = personnel_settings
-        server.start()
-        started = True
+        bot_source = ""
         if args.enable_qq_bot:
-            from app.server.qq_bot_runtime import (
-                EmbeddedEventSource,
-                QQBotRuntime,
-                QQBotRuntimeConfig,
-            )
-
             bot_source = str(args.qq_bot_source or "").strip()
             if not bot_source:
                 bot_source = str(Path(__file__).resolve().parents[2] / "bot" / "src")
-            embedded_event_source = EmbeddedEventSource(server)
+        bot_config = QQBotRuntimeConfig.from_environment(bot_source, events_url="")
+        bot_integration = QQBotIntegrationStatus(
+            enabled=args.enable_qq_bot,
+            credentials_configured=bool(bot_config.app_id and bot_config.app_secret),
+        )
+        store._qq_bot_integration = bot_integration
+        server.start()
+        started = True
+        if args.enable_qq_bot:
             qq_bot_runtime = QQBotRuntime(
-                QQBotRuntimeConfig.from_environment(
-                    bot_source,
-                    events_url=f"{server.url}/api/v1/events",
-                ),
-                event_source=embedded_event_source,
+                replace(bot_config, events_url=f"{server.url}/api/v1/events"),
+                event_source=EmbeddedEventSource(server),
             )
+            bot_integration.runtime = qq_bot_runtime
             qq_bot_runtime.start()
         print(f"Intel map: {server.url}")
         _wait_for_shutdown()

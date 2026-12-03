@@ -70,6 +70,7 @@ describe("ManagementShell", () => {
     expect(container).toHaveTextContent("工作台内容");
     expect(container.querySelector('a[href="/dashboard"]')).toHaveAttribute("aria-current", "page");
     expect(container.querySelector('a[href="/admin/clients"]')).toBeInTheDocument();
+    expect(container.querySelector('[aria-label="设置"] a[href="/admin/bot-integrations"]')).toHaveAccessibleName("BOT 接入");
     expect(container.querySelector('a[href="/account/security"]')).not.toBeInTheDocument();
 
     const accountButton = container.querySelector('[aria-label="账号设置"]') as HTMLButtonElement;
@@ -96,6 +97,7 @@ describe("ManagementShell", () => {
     });
 
     expect(container).toHaveTextContent("公开模式");
+    expect(container.querySelector('a[href="/admin/bot-integrations"]')).not.toBeInTheDocument();
     expect(container).toHaveTextContent("工作台内容");
     expect(container).not.toHaveTextContent("设备密钥");
     expect(container).not.toHaveTextContent("账号安全");
@@ -126,6 +128,7 @@ describe("ManagementShell", () => {
     });
 
     expect(container).toHaveTextContent("设备密钥");
+    expect(container.querySelector('a[href="/admin/bot-integrations"]')).not.toBeInTheDocument();
     expect(container).not.toHaveTextContent("账号安全");
     expect(container).not.toHaveTextContent("用户管理");
     expect(container).not.toHaveTextContent("客户端管理");

@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Drawer, Spin, WorkspaceBrand } from "@/components/ui";
 import {
-  Cloud, KeyRound, LayoutDashboard, Link2, PanelLeft, Monitor, Orbit, Radar, Users,
+  Bot, Cloud, KeyRound, LayoutDashboard, Link2, PanelLeft, Monitor, Orbit, Radar, Users,
 } from "lucide-react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { ToolbarSlot, useDesktopWindow } from "./WindowToolbar";
@@ -20,6 +20,7 @@ const resourceLinks = [
 ];
 const connectionLinks = [
   { to: "/admin/seat-integration", label: "SeAT 接入", icon: <Link2 />, tint: "teal" },
+  { to: "/admin/bot-integrations", label: "BOT 接入", icon: <Bot />, tint: "indigo" },
   { to: "/admin/esi-gateway", label: "ESI 网关观测", icon: <Cloud />, tint: "slate" },
 ];
 const keyLink = { to: "/account/keys", label: "设备密钥", icon: <KeyRound />, tint: "amber" };

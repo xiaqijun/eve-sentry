@@ -22,7 +22,7 @@ from app.intel.config import IntelConfigStore
 from app.intel.enrichment import ThreatEnricher
 from app.intel.scoring import ScoringEngine, Watchlist
 from app.server.api_client import IntelApiClient
-from app.server.auth import AuthService
+from app.server.auth import SESSION_COOKIE_NAME, AuthService
 from app.server.auth_http import build_admin_clients_payload
 from app.server.auth_store import AuthRepository
 from app.server.client_status import monitored_system_names
@@ -38,6 +38,7 @@ from app.server.http_server import (
 )
 from app.server.intel_store import IntelStore, StarSystem
 from app.server.map_config import MapConfigStore
+from app.server.qq_bot_runtime import QQBotIntegrationStatus
 from tests.auth_test_store import AuthTestStore
 
 
@@ -4383,6 +4384,60 @@ def test_admin_can_toggle_key_risk_control_from_web(tmp_path):
     finally:
         server.stop()
         auth.close()
+        store.close()
+
+
+def test_bot_integrations_only_exposes_runtime_flags_to_admin_sessions(tmp_path):
+    store = AuthTestStore(tmp_path / "intel.json")
+    auth = AuthService(AuthRepository(store._connect), AuthTestResolver())
+    admin = auth.create_user("admin", "admin-password-123", role="admin")
+    auth.create_user("pilot", "pilot-password-123", role="member")
+    admin_key = auth.create_api_key(admin["user_id"], "admin API", admin["user_id"])
+    server = IntelHTTPServer(store, port=0, auth_service=auth)
+    server.start()
+    try:
+        def session(username):
+            token = auth.login(username, f"{username}-password-123")["session_token"]
+            return {"Cookie": f"{SESSION_COOKIE_NAME}={token}"}
+
+        url = f"{server.url}/api/v1/admin/bot-integrations"
+        admin_session = session("admin")
+        assert authenticated_request(url)[0] == 401
+        assert authenticated_request(url, headers=session("pilot"))[0] == 403
+        bearer = {"Authorization": f"Bearer {admin_key['secret']}"}
+        assert authenticated_request(url, headers=bearer)[0] == 403
+        status, response_headers, data = authenticated_request(url, headers=admin_session)
+        assert status == 200
+        assert response_headers["Cache-Control"] == "no-store"
+        assert data == {"platforms": [
+            {"id": "qq", "enabled": False, "credentials_configured": False, "running": False},
+        ]}
+
+        runtime = SimpleNamespace(running=False, last_error="private diagnostic")
+        store._qq_bot_integration = QQBotIntegrationStatus(
+            enabled=True, credentials_configured=True, runtime=runtime,
+        )
+        for running in (False, True, False):
+            runtime.running = running
+            status, _, data = authenticated_request(url, headers=admin_session)
+            assert status == 200
+            assert data == {"platforms": [
+                {"id": "qq", "enabled": True, "credentials_configured": True, "running": running},
+            ]}
+    finally:
+        server.stop()
+        auth.close()
+        store.close()
+
+
+def test_bot_integrations_unavailable_without_auth_service(tmp_path):
+    store = IntelStore(tmp_path / "intel.json")
+    server = IntelHTTPServer(store, port=0)
+    server.start()
+    try:
+        assert authenticated_request(f"{server.url}/api/v1/admin/bot-integrations")[0] == 404
+    finally:
+        server.stop()
         store.close()
 
 

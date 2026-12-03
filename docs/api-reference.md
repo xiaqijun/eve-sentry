@@ -313,6 +313,7 @@ SeAT 密钥管理使用独立的服务端 Bearer Token，不接受网页登录�
 | `DELETE` | `/api/v1/me/keys/{id}/record` | 删除已吊销的本地或历史密钥记录。Seat key 返回 `410 seat_key_management_required` |
 | `GET/POST` | `/api/v1/admin/users` | 用户列表和创建用户 |
 | `GET` | `/api/v1/admin/clients` | 管理员读取包含归属信息的完整客户端心跳和状态 |
+| `GET` | `/api/v1/admin/bot-integrations` | 管理员登录会话读取通知平台状态 |
 | `GET` | `/api/v1/admin/esi-gateway` | ESI Gateway 健康和客户端指标（管理员） |
 | `GET/POST` | `/api/v1/admin/esi-gateway/settings` | 读取或验证并保存 ESI 网关接入配置 |
 | `POST` | `/api/v1/admin/esi-gateway/test` | 测试当前网关鉴权 |
@@ -322,6 +323,10 @@ SeAT 密钥管理使用独立的服务端 Bearer Token，不接受网页登录�
 | `POST` | `/api/v1/admin/users/{id}/keys` | 独立版管理员为指定用户签发设备密钥 |
 | `POST` | `/api/v1/admin/users/{id}/service-keys` | 已下线，返回 `410 seat_key_management_required` |
 | `GET` | `/api/v1/admin/audit` | 审计日志 |
+
+BOT 接口返回 `platforms` 列表。QQ 平台的 `id` 为 `qq`，`enabled` 表示已启用嵌入式机器人启动选项，
+`credentials_configured` 表示服务启动时读取的 App ID 和 App Secret 均有值。
+`running` 表示读取时机器人线程存活，QQ 鉴权及消息送达状态需另行确认。
 
 ### Web 管理员配置 ESI 网关
 

@@ -373,6 +373,23 @@ class QQBotRuntimeConfig:
         )
 
 
+@dataclass
+class QQBotIntegrationStatus:
+    """Report startup configuration and current worker state to administrators."""
+
+    enabled: bool = False
+    credentials_configured: bool = False
+    runtime: QQBotRuntime | None = None
+
+    def snapshot(self) -> dict[str, str | bool]:
+        return {
+            "id": "qq",
+            "enabled": self.enabled,
+            "credentials_configured": self.credentials_configured,
+            "running": self.runtime is not None and self.runtime.running,
+        }
+
+
 class QQBotRuntime:
     """Lifecycle wrapper for the botpy client used by the warning server."""
 
