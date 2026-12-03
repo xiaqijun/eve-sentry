@@ -1,9 +1,111 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
 from app.ui.main_window import MainWindow
+
+
+def test_background_heartbeat_cannot_restore_positions_after_quit():
+    submitted = {}
+    posted = []
+    started = Event()
+    release = Event()
+
+    def post_heartbeat(**payload):
+        names = [pilot["character_name"] for pilot in payload["details"]["pilot_positions"]]
+        if names:
+            started.set()
+            assert release.wait(2)
+        posted.append(names)
+
+    window = SimpleNamespace(
+        _intel_client=SimpleNamespace(post_heartbeat=post_heartbeat),
+        _network_tasks=SimpleNamespace(submit_latest=lambda key, task, _metadata: submitted.update({key: task})),
+        _detected_window_contexts={"pilot": {"character_name": "Pilot"}},
+        _is_monitoring=lambda: False,
+        _intel_system="R-YWID", _intel_system_source="chatlog",
+        _heartbeat_runtime={"client_version": "test", "host": "test"},
+        _heartbeat_client_id="detector-client:test", _heartbeat_interval=10,
+        _heartbeat_last_action="startup", _heartbeat_last_error="", _heartbeat_last_success_at="",
+        _window_combo=SimpleNamespace(currentText=lambda: "EVE - Pilot"),
+        _popup_alerts_enabled=False,
+    )
+    MainWindow._publish_heartbeat(window, task_key="heartbeat:pilot_positions")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        earlier = pool.submit(submitted["heartbeat"])
+        assert started.wait(1)
+        window._shutdown_in_progress = True
+        MainWindow._publish_heartbeat(window, monitoring_override=False, task_key="heartbeat:offline")
+        terminal = pool.submit(submitted["heartbeat:offline"])
+        release.set()
+        earlier.result(timeout=2)
+        terminal.result(timeout=2)
+    submitted["heartbeat"]()  # Delayed callback from before the user clicked Quit.
+    assert posted == [["Pilot"], []]
+
+
+def test_window_and_location_changes_send_latest_roster_before_periodic_tick():
+    window = MainWindow.__new__(MainWindow)
+    window._intel_client = Mock()
+    window._upload_manager = Mock()
+    window._intel_system = "Unknown"
+    window._intel_system_source = "default"
+    window._heartbeat_runtime = {"client_version": "test", "host": "test"}
+    window._heartbeat_client_id = "detector-client:test"
+    window._heartbeat_interval = 10
+    window._heartbeat_last_success_at = window._heartbeat_last_error = ""
+    window._heartbeat_last_action = "startup"
+    window._popup_alerts_enabled = False
+    window._window_combo = SimpleNamespace(currentText=lambda: "EVE - Pilot", currentData=lambda: 1)
+    window._worker_contexts = window._workers = {}
+    window._worker = None
+    window._location_refresh_ttl = 5
+    window._apply_local_system_detection = Mock()
+    window._refresh_monitor_window_action_labels = Mock()
+    window._refresh_window_status_table = Mock()
+    window._refresh_status_cards = Mock()
+    open_windows = [{"title": "EVE - Pilot", "hwnd": 1}]
+    context = {"cache_key": "pilot", "character_name": "Pilot"}
+    submit = window._upload_manager.submit_heartbeat
+
+    window._refresh_detected_window_contexts([])
+    window._refresh_detected_window_contexts(open_windows)
+    window._refresh_detected_window_contexts(open_windows)
+    for system in ("R-YWID", "R-YWID", "S-KSWL", None, "S-KSWL"):
+        detection = SimpleNamespace(system_name=system) if system else None
+        window._handle_local_system_result(detection, context)
+    window._local_system_pending = {"pilot"}
+    window._refresh_detected_window_contexts([])
+    window._refresh_detected_window_contexts(open_windows)
+    window._handle_local_system_result(SimpleNamespace(system_name="S-KSWL"), context)
+    window._handle_local_system_result(SimpleNamespace(system_name="R-YWID"), context)
+    window._local_system_pending = {"pilot"}
+    window._refresh_detected_window_contexts([{"title": "EVE - Pilot", "hwnd": 2}])
+    window._handle_local_system_result(SimpleNamespace(system_name="R-YWID"), context)
+    window._handle_local_system_result(SimpleNamespace(system_name="S-KSWL"), context)
+    window._refresh_detected_window_contexts([])
+
+    snapshots = []
+    for call in submit.call_args_list:
+        payload, metadata = call.args
+        assert metadata["task_key"] == "heartbeat:pilot_positions"
+        snapshots.append([(p["character_name"], p["system_name"]) for p in payload["details"]["pilot_positions"]])
+    assert snapshots == [
+        [("Pilot", "Unknown")], [("Pilot", "R-YWID")], [("Pilot", "S-KSWL")],
+        [("Pilot", "Unknown")], [("Pilot", "S-KSWL")], [],
+        [("Pilot", "Unknown")], [("Pilot", "R-YWID")],
+        [("Pilot", "Unknown")], [("Pilot", "S-KSWL")], [],
+    ]
+    window._publish_heartbeat()
+    assert submit.call_args.args[1]["task_key"] == "heartbeat"
+    window._shutdown_in_progress = True
+    window._refresh_detected_window_contexts(open_windows)
+    window._publish_heartbeat()
+    window._publish_heartbeat(monitoring_override=True, task_key="heartbeat:online")
+    assert submit.call_count == len(snapshots) + 1
 
 
 @pytest.mark.parametrize(

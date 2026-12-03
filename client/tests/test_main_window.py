@@ -3347,7 +3347,7 @@ def test_refresh_recovers_only_worker_that_exits(
     window._refresh_monitor_window_action_labels = lambda: None
     window._refresh_status_cards = lambda: None
     window._refresh_intel_location = lambda **_kwargs: None
-    window._publish_heartbeat = lambda: None
+    window._publish_heartbeat = lambda **_kwargs: None
     window._set_heartbeat_enabled = lambda _enabled: None
     window._alert_controller = None
     window._ocr = object()

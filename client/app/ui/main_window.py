@@ -1391,9 +1391,23 @@ class MainWindow(QMainWindow):
             if _instance_attr(self, "_intel_system_source", "default") == "env"
             else "Unknown"
         )
+        windows_by_key = {self._window_monitor_key(window): window for window in windows}
+        closed_keys = previous_contexts.keys() - windows_by_key.keys()
+        if closed_keys:
+            closed_names = {
+                str(previous_contexts[key].get("character_name") or "").casefold() for key in closed_keys
+            }
+            for key in previous_contexts.keys() & windows_by_key.keys():
+                closed_names.discard(str(previous_contexts[key].get("character_name") or "").casefold())
+            cache = _instance_attr(self, "_local_system_cache", {})
+            for name in closed_names:
+                cache.pop(name, None)
+            # A lookup queued for the closed window may return after the same pilot logs in again.
+            retired = _instance_attr(self, "_retired_location_requests", set())
+            retired.update(closed_names.intersection(_instance_attr(self, "_local_system_pending", set())))
+            self._retired_location_requests = retired
         contexts: dict[str, dict] = {}
-        for window in windows:
-            key = self._window_monitor_key(window)
+        for key, window in windows_by_key.items():
             running = worker_contexts.get(key)
             title = str(window.get("title") or key).strip()
             previous = dict(running or previous_contexts.get(key) or {})
@@ -1441,6 +1455,7 @@ class MainWindow(QMainWindow):
                 self._refresh_intel_location(context=context)
             contexts[key] = context
         self._detected_window_contexts = contexts
+        self._publish_heartbeat(task_key="heartbeat:pilot_positions")
         self._refresh_monitor_window_action_labels()
         self._refresh_window_status_table()
 
@@ -2493,6 +2508,7 @@ class MainWindow(QMainWindow):
         key = str(metadata.get("cache_key") or "")
         pending = _instance_attr(self, "_local_system_pending", set())
         pending.discard(key)
+        _instance_attr(self, "_retired_location_requests", set()).discard(key)
         self._local_system_pending = pending
         message = str(exc)
         if message != self._last_local_system_error:
@@ -2504,6 +2520,10 @@ class MainWindow(QMainWindow):
         pending = _instance_attr(self, "_local_system_pending", set())
         pending.discard(cache_key)
         self._local_system_pending = pending
+        retired = _instance_attr(self, "_retired_location_requests", set())
+        if cache_key in retired:
+            retired.remove(cache_key)
+            return
         detection = result
         cache = _instance_attr(self, "_local_system_cache", {})
         cache[cache_key] = (
@@ -2512,6 +2532,7 @@ class MainWindow(QMainWindow):
         )
         self._local_system_cache = cache
         if detection is None:
+            self._publish_heartbeat(task_key="heartbeat:pilot_positions")
             return
         character_key = str(metadata.get("character_name") or "").strip().casefold()
         applied = False
@@ -2537,6 +2558,7 @@ class MainWindow(QMainWindow):
                             candidate["_hostile_icon_count"] = 0
         if not applied and metadata.get("context") is None:
             self._apply_local_system_detection(self, detection)
+        self._publish_heartbeat(task_key="heartbeat:pilot_positions")
         self._last_local_system_error = ""
         controller = _instance_attr(self, "_alert_controller")
         if controller is not None:
@@ -3616,13 +3638,22 @@ class MainWindow(QMainWindow):
         monitoring_override: bool | None = None,
         task_key: str = "heartbeat",
     ) -> None:
-        if self._intel_client is None:
+        if _instance_attr(self, "_intel_client") is None:
+            return
+        position_change = task_key == "heartbeat:pilot_positions"
+        quitting = _instance_attr(self, "_shutdown_in_progress", False)
+        if quitting and task_key != "heartbeat:offline":
             return
         monitoring = (
             self._is_monitoring()
             if monitoring_override is None
             else bool(monitoring_override)
         )
+        positions = MainWindow._pilot_positions(self, monitoring)
+        locations = frozenset((pilot["character_name"], pilot["system_name"]) for pilot in positions)
+        if position_change and locations == _instance_attr(self, "_last_pilot_locations", frozenset()):
+            return
+        self._last_pilot_locations = locations
         contexts = list(getattr(self, "_worker_contexts", {}).values())
         context_errors = [
             f"{str(context.get('character_name') or context.get('window_title') or 'EVE')}: "
@@ -3651,7 +3682,7 @@ class MainWindow(QMainWindow):
             host=self._heartbeat_runtime["host"],
             last_success_at=self._heartbeat_last_success_at,
         )
-        details["pilot_positions"] = MainWindow._pilot_positions(self, monitoring)
+        details["pilot_positions"] = positions
         if contexts:
             capture_offline_count = sum(
                 1
@@ -3736,9 +3767,19 @@ class MainWindow(QMainWindow):
         runner = _instance_attr(self, "_network_tasks")
         if runner is not None:
             client = self._intel_client
+            lock = _instance_attr(self, "_background_heartbeat_lock")
+            if lock is None:
+                lock = self._background_heartbeat_lock = threading.Lock()
+
+            def send_heartbeat():
+                with lock:
+                    if not quitting and _instance_attr(self, "_shutdown_in_progress", False):
+                        return None
+                    return client.post_heartbeat(**payload)
+
             runner.submit_latest(
-                task_key,
-                lambda: client.post_heartbeat(**payload),
+                "heartbeat" if position_change else task_key,
+                send_heartbeat,
                 {"kind": "heartbeat"},
             )
             return
