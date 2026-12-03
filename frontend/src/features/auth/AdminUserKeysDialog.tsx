@@ -1,8 +1,10 @@
 import { useEffect, useState, type RefObject } from "react";
-import { Button, ConfirmDialog, Field, Input, Modal } from "@/components/ui";
+import { ConfirmDialog, Field, Input, Modal } from "@/components/ui";
+import { Button } from "@pikoloo/darwin-ui/button";
 import { KeyStatusTag } from "@/components/ManagementPage";
 import { useOperationFeedback } from "@/components/operationFeedback";
 import { copyToClipboard } from "@/lib/clipboard";
+import { Copy, KeyRound } from "lucide-react";
 
 import { createAdminDeviceKey, deleteKey, enableKey, fetchSeatIntegration, revokeKey } from "./api";
 import type { AdminUser, ApiKeyRecord } from "./types";
@@ -14,6 +16,16 @@ const KEY_SOURCES: Record<ApiKeyRecord["key_type"], string> = {
   service_readonly: "只读服务",
   desktop: "历史客户端",
 };
+
+function KeyIdentity({ record, context }: { record: ApiKeyRecord; context: string }) {
+  return <div className="admin-key-identity">
+    <span className="admin-key-icon" aria-hidden="true"><KeyRound size={16} /></span>
+    <div className="admin-key-name">
+      <strong>{record.name}</strong>
+      <small>{context}<span aria-hidden="true"> · </span><code>{record.key_prefix}…</code></small>
+    </div>
+  </div>;
+}
 
 export function AdminUserKeysDialog({ user, updateOnly, close, reload, returnFocusRef, onIssued }: {
   user: AdminUser;
@@ -100,20 +112,22 @@ export function AdminUserKeysDialog({ user, updateOnly, close, reload, returnFoc
     const { previous, secret } = replacement;
     const oldKeyActive = !replacement.revoked && user.keys.some((key) => key.key_id === previous.key_id && key.status === "active");
     const back = () => { dialog.setError(""); setReplacement(undefined); };
-    return <Modal title="更新密钥" size="compact" className="admin-key-dialog" busy={dialog.busy} close={back}
+    return <Modal title="更新密钥" size="compact" layout="darwin" className="admin-key-dialog" busy={dialog.busy} close={back}
       returnFocusRef={returnFocusRef} footer={<>
-        <Button variant="outline" onClick={back} disabled={dialog.busy}>返回</Button>
+        <Button type="button" variant="secondary" data-dialog-action="secondary" onClick={back} disabled={dialog.busy}>返回</Button>
         {secret ? (
-          oldKeyActive ? <Button variant="destructive" disabled={dialog.busy} onClick={() => void finishReplacement()}>吊销旧密钥</Button> : null
-        ) : <Button disabled={dialog.busy} onClick={() => void issueReplacement()}>签发新密钥</Button>}
+          oldKeyActive ? <Button type="button" variant="destructive" data-dialog-action="destructive" disabled={dialog.busy} onClick={() => void finishReplacement()}>吊销旧密钥</Button> : null
+        ) : <Button type="button" variant="primary" data-dialog-action="primary" disabled={dialog.busy} onClick={() => void issueReplacement()}>签发新密钥</Button>}
       </>}>
       <div className="admin-key-replacement">
-        <p>{user.username} · {previous.name} · {previous.key_prefix}…</p>
+        <div className="admin-key-target"><KeyIdentity record={previous} context={user.username} /></div>
         {secret ? <>
-          <Field label="新密钥"><Input.Password value={secret} readOnly /></Field>
-          <Button variant="outline" onClick={() => void copyReplacement(secret)}>复制新密钥</Button>
-          <p>{oldKeyActive ? "设备换用新密钥后，再吊销旧密钥。" : "旧密钥已吊销。"}</p>
-        </> : <p>先签发并复制新密钥。新密钥仅在本次弹窗中显示。</p>}
+          <div className="admin-key-secret">
+            <Field label="新密钥"><Input.Password value={secret} readOnly /></Field>
+            <Button type="button" variant="secondary" size="sm" data-dialog-action="secondary" leftIcon={<Copy size={14} aria-hidden="true" />} aria-label="复制新密钥" onClick={() => void copyReplacement(secret)}>复制</Button>
+          </div>
+          <p className="admin-key-hint" role="status">{oldKeyActive ? "设备换用新密钥后，再吊销旧密钥。" : "旧密钥已吊销。"}</p>
+        </> : <p className="admin-key-hint">签发新密钥后，旧密钥仍然有效。</p>}
         {error}
       </div>
     </Modal>;
@@ -126,32 +140,28 @@ export function AdminUserKeysDialog({ user, updateOnly, close, reload, returnFoc
     unavailable: "签发设置暂不可用",
   }[issuance];
 
-  return <Modal title={`${updateOnly ? "更新密钥" : "客户端密钥"} · ${user.username}`} className="admin-key-dialog" close={close} busy={dialog.busy} returnFocusRef={returnFocusRef}>
+  return <Modal title={`${updateOnly ? "更新密钥" : "客户端密钥"} · ${user.username}`} layout="darwin" className="admin-key-dialog" close={close} busy={dialog.busy} returnFocusRef={returnFocusRef}>
     <div className="admin-key-list">
-      {visibleKeys.map((key) => (
+      {visibleKeys.length > 0 ? <div className="admin-key-items">{visibleKeys.map((key) => (
         <div key={key.key_id} className="admin-key-row">
-          <div className="admin-key-name">
-            <strong>{key.name}</strong>
-            <small>{KEY_SOURCES[key.key_type]} · {key.key_prefix}…</small>
-          </div>
+          <KeyIdentity record={key} context={KEY_SOURCES[key.key_type]} />
           <div className="admin-key-actions">
             <KeyStatusTag status={key.status} />
             {key.key_type === "seat" ? <small>在 SeAT「预警平台」更新</small> : (
               key.status === "active" ? <>
                 {key.key_type === "local_client" && localIssuance && user.status === "active" ?
-                  <Button aria-label={`更新 ${key.name}`} variant="outline" size="xs" disabled={dialog.busy} onClick={() => { dialog.setError(""); setReplacement({ previous: key }); }}>更新</Button> : null}
+                  <Button type="button" aria-label={`更新 ${key.name}`} variant="secondary" size="sm" data-dialog-action="secondary" disabled={dialog.busy} onClick={() => { dialog.setError(""); setReplacement({ previous: key }); }}>更新</Button> : null}
                 {updateOnly ? issuanceStatus && <small>{issuanceStatus}</small> :
-                  <Button aria-label={`吊销 ${key.name}`} variant="ghost" size="xs" disabled={dialog.busy} onClick={() => { dialog.setError(""); setConfirmation({ action: "revoke", key }); }}>吊销</Button>}
+                  <Button type="button" aria-label={`吊销 ${key.name}`} variant="ghost" size="sm" data-dialog-action="ghost" disabled={dialog.busy} onClick={() => { dialog.setError(""); setConfirmation({ action: "revoke", key }); }}>吊销</Button>}
               </> : <>
                 {["revoked by user", "revoked by administrator"].includes(key.revoked_reason || "") ?
-                  <Button aria-label={`重新启用 ${key.name}`} variant="ghost" size="xs" disabled={dialog.busy} onClick={() => void restoreKey(key.key_id)}>重新启用</Button> : null}
-                <Button aria-label={`删除 ${key.name}`} variant="ghost" size="xs" disabled={dialog.busy} onClick={() => { dialog.setError(""); setConfirmation({ action: "delete", key }); }}>删除</Button>
+                  <Button type="button" aria-label={`重新启用 ${key.name}`} variant="ghost" size="sm" data-dialog-action="ghost" disabled={dialog.busy} onClick={() => void restoreKey(key.key_id)}>重新启用</Button> : null}
+                <Button type="button" aria-label={`删除 ${key.name}`} variant="ghost" size="sm" data-dialog-action="ghost" disabled={dialog.busy} onClick={() => { dialog.setError(""); setConfirmation({ action: "delete", key }); }}>删除</Button>
               </>
             )}
           </div>
         </div>
-      ))}
-      {visibleKeys.length === 0 ? <p className="admin-empty">暂无密钥</p> : null}
+      ))}</div> : <p className="admin-key-hint">暂无密钥</p>}
       {error}
     </div>
   </Modal>;

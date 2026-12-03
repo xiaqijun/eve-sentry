@@ -257,7 +257,7 @@ describe("split management pages", () => {
     expect(apiMocks.createAdminDeviceKey).toHaveBeenCalledWith("user-1", "监控设备");
     expect(apiMocks.revokeKey).not.toHaveBeenCalled();
     expect(resetDialog.querySelector('input[type="password"]')).toHaveValue("fixture-new-key");
-    await clickDialogButton(resetDialog, "复制新密钥");
+    await clickDialogButton(resetDialog, "复制");
     expect(copy).toHaveBeenCalledWith("fixture-new-key");
     await clickDialogButton(resetDialog, "吊销旧密钥");
     expect(apiMocks.revokeKey).toHaveBeenCalledExactlyOnceWith("old-key");
