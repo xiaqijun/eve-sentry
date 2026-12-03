@@ -508,6 +508,14 @@ npm run build
    连接。服务端会在 `eve-sentry.service` 内嵌启动 `bot/src`，通过进程内事件桥消费
    当前状态，不再配置或下发 `EVE_SENTRY_API_KEY`，也不再启动独立 bot systemd 单元。手动
    战报分析的 worker 仍可按需部署，详见 `bot/README.md`。
+
+   服务支持通过「设置 → BOT 接入」配置内置 QQ 插件。首次网页保存前使用启动配置。
+   保存后该插件使用数据库中加密的配置，启停仅影响机器人进程内的工作线程。
+   加密密钥位于服务器配置文件旁的 `.bot-plugins.key` 文件，备份和迁移时应与数据库一并保留。
+
+   使用 PostgreSQL 的部署也可在同一页面配置飞书群机器人。在飞书群设置中添加
+   [自定义机器人](https://open.feishu.cn/document/client-docs/bot-v3/add-custom-bot?lang=zh-CN)，
+   将 Webhook 和已启用的签名密钥填入「飞书群机器人 → 配置」，再启用并保存。
 5. 使用对应版本的设备密钥验证桌面客户端的 OCR、心跳和 SSE。
 6. 旧配置完成初始化后切换到 `enforce`。重启服务并验证健康和网页登录。
 

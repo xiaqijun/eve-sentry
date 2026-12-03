@@ -22,7 +22,7 @@ from eve_risk.alerts import (
     startup_subscription_action,
 )
 from eve_risk.clients.qq import QQOpenAPIClient
-from eve_risk.config import get_settings
+from eve_risk.config import Settings, get_settings
 from eve_risk.domain import AnalysisRequest
 from eve_risk.health import app as health_app
 from eve_risk.parser import (
@@ -148,10 +148,11 @@ class RiskBotClient(botpy.Client):
         self,
         *args: object,
         sentry_status_source: EmbeddedSentryStatusSource | None = None,
+        settings: Settings | None = None,
         **kwargs: object,
     ) -> None:
         super().__init__(*args, **kwargs)
-        settings = get_settings()
+        settings = settings if settings is not None else get_settings()
         self.settings = settings
         self._group_bot_members: dict[str, tuple[str, float]] = {}
         self._group_bot_member_lock = asyncio.Lock()
@@ -218,6 +219,23 @@ class RiskBotClient(botpy.Client):
             offline_threshold=settings.eve_server_offline_threshold,
         )
         self.server_status_task: asyncio.Task[None] | None = None
+
+    async def close(self) -> None:
+        if self.is_closed():
+            return
+        tasks = {*self.query_tasks, self.alert_task, self.watch_task, self.server_status_task}
+        tasks.discard(None)
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        try:
+            await super().close()
+        finally:
+            await asyncio.gather(
+                self.http_client.aclose(), self.redis.aclose(), self.queue.close(),
+                self.watch_engine.dispose(), return_exceptions=True,
+            )
 
     async def _bot_login(self, token: object) -> None:
         await super()._bot_login(token)

@@ -15,8 +15,7 @@ import os
 import queue
 import sys
 import threading
-import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -342,9 +341,9 @@ class QQBotRuntimeConfig:
     source_root: Path
     events_url: str
     app_id: str
-    app_secret: str
-    database_url: str
-    redis_url: str
+    app_secret: str = field(repr=False)
+    database_url: str = field(repr=False)
+    redis_url: str = field(repr=False)
     public_url: str = ""
     alert_min_level: str = ""
 
@@ -373,23 +372,6 @@ class QQBotRuntimeConfig:
         )
 
 
-@dataclass
-class QQBotIntegrationStatus:
-    """Report startup configuration and current worker state to administrators."""
-
-    enabled: bool = False
-    credentials_configured: bool = False
-    runtime: QQBotRuntime | None = None
-
-    def snapshot(self) -> dict[str, str | bool]:
-        return {
-            "id": "qq",
-            "enabled": self.enabled,
-            "credentials_configured": self.credentials_configured,
-            "running": self.runtime is not None and self.runtime.running,
-        }
-
-
 class QQBotRuntime:
     """Lifecycle wrapper for the botpy client used by the warning server."""
 
@@ -402,10 +384,10 @@ class QQBotRuntime:
         self.config = config
         self.event_source = event_source
         self._thread: threading.Thread | None = None
-        self._client: object | None = None
         self._client_loop: asyncio.AbstractEventLoop | None = None
+        self._client_task: asyncio.Task | None = None
         self._started = threading.Event()
-        self._stopped = threading.Event()
+        self._stop_requested = threading.Event()
         self._last_error: str = ""
 
     @property
@@ -451,42 +433,23 @@ class QQBotRuntime:
         return self.running
 
     def stop(self, timeout: float = 5.0) -> None:
-        """Close the bot client within one bounded shutdown budget.
-
-        The embedded bot runs on a daemon thread.  A remote QQ websocket or
-        SSE read must not hold the server shutdown path for two independent
-        15-second waits; after the budget is exhausted the process supervisor
-        can finish stopping the service without waiting on that thread.
-        """
-        deadline = time.monotonic() + max(1.0, float(timeout))
+        """Cancel the client and keep the thread visible until it actually exits."""
+        already_stopping = self._stop_requested.is_set()
+        self._stop_requested.set()
         if self.event_source is not None:
             self.event_source.close()
-        client = self._client
-        loop = self._client_loop
-        if client is not None and loop is not None and not loop.is_closed():
-            close = getattr(client, "close", None)
-            if callable(close):
-                future = None
-                try:
-                    future = asyncio.run_coroutine_threadsafe(close(), loop)
-                    future.result(timeout=max(0.1, deadline - time.monotonic()))
-                except TimeoutError:
-                    if future is not None:
-                        future.cancel()
-                    logger.warning(
-                        "Embedded QQ bot close exceeded %.1fs; continuing shutdown",
-                        max(1.0, float(timeout)),
-                    )
-                except Exception:
-                    logger.warning("Embedded QQ bot close failed", exc_info=True)
+        loop, task = self._client_loop, self._client_task
+        if not already_stopping and loop is not None and task is not None:
+            try:
+                loop.call_soon_threadsafe(task.cancel)
+            except RuntimeError:
+                pass  # The worker closed its loop concurrently.
         thread = self._thread
         if thread is not None and thread.is_alive():
-            thread.join(timeout=max(0.0, deadline - time.monotonic()))
+            thread.join(timeout=max(1.0, float(timeout)))
             if thread.is_alive():
-                logger.error(
-                    "Embedded QQ bot did not stop within %.1fs",
-                    max(1.0, float(timeout)),
-                )
+                logger.error("Embedded QQ bot did not stop within %.1fs", max(1.0, float(timeout)))
+                return
         self._thread = None
 
     def status(self) -> dict[str, object]:
@@ -506,55 +469,59 @@ class QQBotRuntime:
             source = str(self.config.source_root.resolve())
             if source not in sys.path:
                 sys.path.insert(0, source)
-            self._prepare_environment()
-
-            import botpy  # type: ignore[import-not-found]
-            from eve_risk.bot import RiskBotClient
-
-            intents = botpy.Intents(public_messages=True, interaction=True)
-            client = RiskBotClient(
-                intents=intents,
-                bot_log=False,
-                sentry_status_source=self.event_source.server if self.event_source else None,
-            )
-            if self.event_source is not None:
-                client.embedded_event_bridge = EmbeddedBotBridge()
-                client.embedded_event_bridge_source = self.event_source
-            self._client = client
-            self._started.set()
-            logger.info("Embedded QQ bot starting")
-            client.run(appid=self.config.app_id, secret=self.config.app_secret)
+            self._client_task = loop.create_task(self._serve())
+            if not self._stop_requested.is_set():
+                loop.run_until_complete(self._client_task)
+        except asyncio.CancelledError:
+            pass
         except Exception as exc:
-            self._last_error = str(exc)
-            self._started.set()
-            logger.exception("Embedded QQ bot stopped unexpectedly")
+            self._last_error = type(exc).__name__
+            logger.error("Embedded QQ bot stopped unexpectedly (%s)", self._last_error)
         finally:
-            self._client = None
+            self._started.set()
+            self._client_task = None
             self._client_loop = None
-            self._stopped.set()
+            if self.event_source is not None:
+                self.event_source.close()
             try:
+                tasks = asyncio.all_tasks(loop)
+                for task in tasks:
+                    task.cancel()
+                if tasks:
+                    loop.run_until_complete(asyncio.gather(*tasks, return_exceptions=True))
+                loop.run_until_complete(loop.shutdown_asyncgens())
+            finally:
                 loop.close()
-            except Exception:
-                logger.debug("Embedded QQ bot event loop close failed", exc_info=True)
-            asyncio.set_event_loop(None)
+                asyncio.set_event_loop(None)
 
-    def _prepare_environment(self) -> None:
-        """Map server-scoped settings to the bot's existing settings names."""
+    async def _serve(self) -> None:
+        import botpy  # type: ignore[import-not-found]
+        from eve_risk.bot import RiskBotClient
+        from eve_risk.config import Settings
+
+        # Override this client only. Other plugins and a later restart must
+        # never inherit this worker's credentials or cached settings.
         mappings = {
-            "QQ_APP_ID": self.config.app_id,
-            "QQ_APP_SECRET": self.config.app_secret,
-            "DATABASE_URL": self.config.database_url,
-            "REDIS_URL": self.config.redis_url,
-            "EVE_SENTRY_EVENTS_URL": self.config.events_url,
-            "EVE_SENTRY_PUBLIC_URL": self.config.public_url,
-            "EVE_SENTRY_ALERT_MIN_LEVEL": self.config.alert_min_level,
+            "database_url": self.config.database_url,
+            "redis_url": self.config.redis_url,
+            "eve_sentry_public_url": self.config.public_url,
+            "eve_sentry_alert_min_level": self.config.alert_min_level,
         }
-        for name, value in mappings.items():
-            if value:
-                os.environ[name] = value
-        # The embedded bot uses the in-process server interface. Do not reuse a
-        # Bearer key from a retired standalone bot environment.
-        os.environ["EVE_SENTRY_API_KEY"] = ""
-        os.environ["EVE_SENTRY_EMBEDDED_DIRECT"] = (
-            "1" if self.event_source is not None else "0"
+        settings = Settings(
+            qq_app_id=self.config.app_id, qq_app_secret=self.config.app_secret,
+            eve_sentry_events_url=self.config.events_url, eve_sentry_api_key="",
+            **{name: value for name, value in mappings.items() if value},
         )
+        client = RiskBotClient(
+            intents=botpy.Intents(public_messages=True, interaction=True),
+            bot_log=False,
+            sentry_status_source=self.event_source.server if self.event_source else None,
+            settings=settings,
+        )
+        if self.event_source is not None:
+            client.embedded_event_bridge = EmbeddedBotBridge()
+            client.embedded_event_bridge_source = self.event_source
+        self._started.set()
+        logger.info("Embedded QQ bot starting")
+        async with client:
+            await client.start(appid=self.config.app_id, secret=self.config.app_secret)

@@ -313,7 +313,7 @@ SeAT 密钥管理使用独立的服务端 Bearer Token，不接受网页登录�
 | `DELETE` | `/api/v1/me/keys/{id}/record` | 删除已吊销的本地或历史密钥记录。Seat key 返回 `410 seat_key_management_required` |
 | `GET/POST` | `/api/v1/admin/users` | 用户列表和创建用户 |
 | `GET` | `/api/v1/admin/clients` | 管理员读取包含归属信息的完整客户端心跳和状态 |
-| `GET` | `/api/v1/admin/bot-integrations` | 管理员登录会话读取通知平台状态 |
+| `GET/POST` | `/api/v1/admin/bot-integrations` | 管理员登录会话读取通知插件、保存接入配置及启停 |
 | `GET` | `/api/v1/admin/esi-gateway` | ESI Gateway 健康和客户端指标（管理员） |
 | `GET/POST` | `/api/v1/admin/esi-gateway/settings` | 读取或验证并保存 ESI 网关接入配置 |
 | `POST` | `/api/v1/admin/esi-gateway/test` | 测试当前网关鉴权 |
@@ -324,9 +324,22 @@ SeAT 密钥管理使用独立的服务端 Bearer Token，不接受网页登录�
 | `POST` | `/api/v1/admin/users/{id}/service-keys` | 已下线，返回 `410 seat_key_management_required` |
 | `GET` | `/api/v1/admin/audit` | 审计日志 |
 
-BOT 接口返回 `platforms` 列表。QQ 平台的 `id` 为 `qq`，`enabled` 表示已启用嵌入式机器人启动选项，
-`credentials_configured` 表示服务启动时读取的 App ID 和 App Secret 均有值。
-`running` 表示读取时机器人线程存活，QQ 鉴权及消息送达状态需另行确认。
+BOT 接口返回 `platforms` 列表，每个条目提供 `id`、`title`、`enabled`、`running`、
+`credentials_configured`、`editable`、`revision`、`configuration_error` 和 `fields`。
+字段描述含 `key`、`label`、`secret`、`configured`、`max_length`。仅非密钥字段返回 `value`。
+`running` 表示读取时机器人线程存活，平台鉴权及消息送达状态需另行确认。
+
+管理员通过带 CSRF 令牌的 POST 提交 `{id,revision,enabled,fields}`。
+QQ 的 `id` 为 `qq`，接入字段为 `app_id`、`app_secret`、`database_url` 和 `redis_url`。
+省略字段或将密钥字段留空会保留现有值。未知插件返回 404，版本已更新返回 409，
+配置存储不可用或机器人仍在停止时返回 503。保存成功返回与 GET 一致的状态列表。
+新的数据库或 Redis 地址使用相应协议，主机限本机或服务端启动配置中已有的对应主机，不支持查询参数。
+
+飞书的 `id` 为 `feishu`，接入字段为 `webhook_url` 和可选的 `signing_secret`，
+只接受飞书开放平台的 HTTPS 群机器人地址。签名密钥提交 `null` 会移除原配置。
+飞书状态可包含 `delivery_failed`，表示最近一次尝试的投递结果。
+飞书在 PostgreSQL 持久事件存储下发送来敌、敌对事件和清空。修改配置会从当时的最新事件序号开始，
+服务重启后从此配置已确认的序号继续处理，只尝试投递最近 60 秒内的事件。
 
 ### Web 管理员配置 ESI 网关
 

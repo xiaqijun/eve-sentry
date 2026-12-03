@@ -1,4 +1,5 @@
 import asyncio
+import threading
 from pathlib import Path
 
 from app.server.qq_bot_runtime import (
@@ -68,6 +69,26 @@ def test_embedded_event_source_coalesces_store_markers():
     source.notify()
     assert source._wakeups.qsize() == 1
     source.close()
+
+
+def test_embedded_bot_can_cancel_its_worker_without_leaving_a_live_thread(tmp_path, monkeypatch):
+    (tmp_path / "eve_risk").mkdir()
+    runtime = QQBotRuntime(QQBotRuntimeConfig(tmp_path, "", "app", "secret", "", ""))
+    closed = threading.Event()
+
+    async def serve():
+        runtime._started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            closed.set()
+
+    monkeypatch.setattr(runtime, "_serve", serve)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    assert runtime.start()
+    runtime.stop()
+    assert closed.is_set()
+    assert not runtime.running
 
 
 def test_embedded_bridge_maps_durable_state_events():
