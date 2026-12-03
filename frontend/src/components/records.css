@@ -220,3 +220,31 @@ body:has(.record-workspace) .ui-drawer:is(.admin-client-drawer, .management-user
   .record-workspace .collection-command .search-field-clear { min-width: 44px; }
   .record-workspace .collection-command .search-field input { padding-inline-end: 44px; }
 }
+
+.ui-modal-body > .admin-create-user-form {
+  --create-user-control-size: 40px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 16px;
+}
+.admin-create-user-details {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 16px;
+}
+.admin-create-user-form .ui-form-item {
+  min-width: 0;
+  margin: 0;
+}
+.admin-create-user-form .ui-form-label-item {
+  line-height: 20px;
+}
+.admin-create-user-form :is(.ui-input:not(.ui-input-inner-wrapper .ui-input), .ui-input-inner-wrapper, .ui-select-trigger) {
+  width: 100%;
+  height: var(--create-user-control-size);
+  min-height: var(--create-user-control-size);
+}
+@media (any-pointer: coarse) {
+  .ui-modal-body > .admin-create-user-form {
+    --create-user-control-size: 44px;
+  }
+}
