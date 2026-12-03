@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { DropdownMenu } from "radix-ui";
-import { ActionMenuItem } from "@/components/ui";
-import { ChevronDown, MapPin } from "lucide-react";
+import { Badge } from "@/components/ui/mira/badge";
+import { Button } from "@/components/ui/mira/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/mira/dropdown-menu";
+import { Check, ChevronDown, MapPin } from "lucide-react";
 import ForceGraph2D, {
   type ForceGraphMethods,
   type NodeObject,
@@ -400,7 +401,8 @@ export function TacticalStarMap({
     restoreFocus();
   }, [onSelectSystem, restoreFocus]);
   const locationOptions = useMemo(() => locationOpen
-    ? graphData.nodes.filter(node => node.kind !== "hostile-summary").sort((a, b) => a.name.localeCompare(b.name))
+    ? graphData.nodes.filter(node => node.kind !== "hostile-summary").sort((a, b) =>
+        Number(b.isSelected) - Number(a.isSelected) || a.name.localeCompare(b.name))
     : [], [graphData.nodes, locationOpen]);
   const locationName = selected?.name ?? "全部星系";
   const selectNode = useCallback((node: TacticalGraphNode) => {
@@ -413,27 +415,38 @@ export function TacticalStarMap({
       data-testid="tactical-star-map"
     >
       {locationSlot && createPortal(
-        <DropdownMenu.Root open={locationOpen} onOpenChange={setLocationOpen}>
-          <DropdownMenu.Trigger ref={locationTrigger} disabled={!hasGraphData}
-            className="ui-btn ui-btn-outline inline-flex items-center gap-2 px-3 py-1"
-            aria-label={`定位星系，当前${locationName}`}>
-            <MapPin size={15} aria-hidden="true" />{locationName}<ChevronDown size={14} aria-hidden="true" />
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Portal>
-            <DropdownMenu.Content align="start" sideOffset={5} collisionPadding={8} aria-label="定位星系"
-              className="ui-menu-content overflow-y-auto" style={{ maxHeight: "min(22rem, var(--radix-dropdown-menu-content-available-height))" }}
-              onCloseAutoFocus={event => { if (document.querySelector(".system-inspector, .system-inspector-drawer")) event.preventDefault(); }}>
+        <DropdownMenu open={locationOpen} onOpenChange={setLocationOpen}>
+          <DropdownMenuTrigger asChild>
+            <Button ref={locationTrigger} variant="outline" disabled={!hasGraphData} aria-label={`定位星系，当前${locationName}`}>
+              <MapPin data-icon="inline-start" aria-hidden="true" />
+              <span className="truncate">{locationName}</span>
+              <ChevronDown data-icon="inline-end" aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent sideOffset={5} collisionPadding={8} aria-label="定位星系"
+            className="map-location-menu"
+            onCloseAutoFocus={event => { if (document.querySelector(".system-inspector, .system-inspector-sheet")) event.preventDefault(); }}>
+            <DropdownMenuGroup>
               {locationOptions.map(node => (
-                <ActionMenuItem key={node.id} textValue={node.name} onSelect={() => {
-                  selectNode(node);
-                  onLocateSystem?.(node.name);
-                }}>
-                  {node.name}{node.hostileCount > 0 && <span className="ms-auto ps-3">{node.hostileCount} 名敌对</span>}
-                </ActionMenuItem>
+                <DropdownMenuItem key={node.id} textValue={node.name} className="map-location-option"
+                  aria-current={node.isSelected || undefined}
+                  aria-label={node.hostileCount > 0 ? `${node.name}，${node.hostileCount} 名敌对` : node.name}
+                  onSelect={() => {
+                    selectNode(node);
+                    onLocateSystem?.(node.name);
+                  }}>
+                  <span className="map-location-check" aria-hidden="true">
+                    {node.isSelected && <Check />}
+                  </span>
+                  <span className="truncate">{node.name}</span>
+                  {node.hostileCount > 0 && <Badge variant="destructive" className="map-location-threat" aria-hidden="true">
+                    敌 {node.hostileCount}
+                  </Badge>}
+                </DropdownMenuItem>
               ))}
-            </DropdownMenu.Content>
-          </DropdownMenu.Portal>
-        </DropdownMenu.Root>, locationSlot)}
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>, locationSlot)}
       <div className="tactical-plot" ref={containerRef}>
       {hasGraphData ? <ForceGraph2D<TacticalGraphNode, TacticalGraphLink>
         ref={graphRef}

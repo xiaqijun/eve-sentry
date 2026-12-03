@@ -128,7 +128,7 @@ describe("TacticalStarMap", () => {
       expect(locate).toHaveBeenCalledWith(hostile.name);
       expect(select).toHaveBeenCalledWith(hostile.systemId);
       expect(container.querySelector("aside")).toHaveAccessibleName("NCG-PW 星系详情");
-      expect(container.querySelector('[data-kind="hostile"]')).toHaveAttribute("aria-pressed", "true");
+      expect(container.querySelector('[data-kind="hostile"]')).toHaveAttribute("aria-selected", "true");
     } finally {
       await act(async () => root.unmount());
       toolbar.remove();
@@ -452,7 +452,7 @@ describe("TacticalStarMap", () => {
       expect(detail.querySelector('[aria-label="2 人待识别"]')).toHaveTextContent("+2待识别");
       const person = detail.querySelector<HTMLButtonElement>(".system-person")!;
       expect(person).toHaveTextContent("Pilot One");
-      expect(person.querySelector("img")?.src).toContain("/characters/90000001/portrait");
+      expect(person.querySelector('[data-slot="avatar-fallback"]')).toHaveTextContent("PO");
       expect(detail.querySelector(".system-online-preview")).toHaveAccessibleName("查看全部 1 名在线角色");
       await act(async () => person.click());
       expect(detail.querySelector(".system-online-preview")).toBeNull();
@@ -490,11 +490,12 @@ describe("TacticalStarMap", () => {
         graphData={{ ...graphData, nodes: [graphData.nodes[0], current] }} onSelectSystem={choose} />));
       const drawer = document.querySelector('[role="dialog"]')!;
       expect(drawer).toHaveAccessibleName("NCG-PW 星系详情");
+      expect(drawer).toHaveAttribute("data-side", "bottom");
       const choice = drawer.querySelector<HTMLButtonElement>('[data-kind="hostile"]')!;
       expect(choice).toHaveAccessibleName("敌对 · 未知");
-      await act(async () => choice.click());
+      await act(async () => choice.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
       expect(drawer).toHaveTextContent("暂无敌情数据");
-      await act(async () => drawer.querySelector<HTMLButtonElement>('.ui-drawer-header button')!.click());
+      await act(async () => drawer.querySelector<HTMLButtonElement>('[data-slot="sheet-close"]')!.click());
       expect(choose).toHaveBeenCalledWith(null);
     } finally {
       await act(async () => root.unmount());
@@ -515,7 +516,7 @@ describe("TacticalStarMap", () => {
     try {
       await act(async () => root.render(<ThemeProvider><TacticalStarMap
         graphData={{nodes: [neighbor, selected], links: graphData.links}} onSelectSystem={choose} /></ThemeProvider>));
-      const roster = container.querySelector('[aria-label="在线名单"]')!;
+      const roster = container.querySelector('[role="tabpanel"][data-state="active"]')!;
       expect(roster.querySelectorAll("li")).toHaveLength(40);
       expect(roster).toHaveTextContent("Pilot 40");
       const gate = container.querySelector<HTMLButtonElement>('[aria-label="查看相邻星系 0-UVHJ"]')!;

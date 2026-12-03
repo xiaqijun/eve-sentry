@@ -281,32 +281,41 @@ describe("WorkbenchPage", () => {
 
   test("remembers the activity neighborhood when the map is reopened", async () => {
     const key = "eve-sentry-map-activity-hops";
+    const scrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
     localStorage.setItem(key, "99");
     const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const container = document.createElement("div");
+    const container = document.body.appendChild(document.createElement("div"));
     const root = createRoot(container);
     const showMap = (visit: number) => act(async () => root.render(
       <ToastProvider><QueryClientProvider client={query}>
         <MemoryRouter><WorkbenchPage key={visit} /></MemoryRouter>
       </QueryClientProvider></ToastProvider>,
     ));
-    const selector = () => container.querySelector<HTMLSelectElement>('[aria-label="活动周边跳数"]')!;
+    const selector = () => container.querySelector<HTMLButtonElement>('[aria-label="活动周边跳数"]')!;
     try {
       await showMap(0);
-      expect(selector()).toHaveValue("2");
+      expect(selector()).toHaveTextContent("2 跳");
       for (const value of ["3", "1", "2"]) {
         await act(async () => {
-          selector().value = value;
-          selector().dispatchEvent(new Event("change", { bubbles: true }));
+          selector().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        });
+        const option = [...document.querySelectorAll('[role="option"]')].find(item => item.textContent?.trim() === `${value} 跳`);
+        expect(option).toBeDefined();
+        await act(async () => {
+          option!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
         });
         await showMap(Number(value));
-        expect(selector()).toHaveValue(value);
+        expect(selector()).toHaveTextContent(`${value} 跳`);
         expect(localStorage.getItem(key)).toBe(value);
       }
     } finally {
       await act(async () => root.unmount());
+      container.remove();
       query.clear();
       localStorage.removeItem(key);
+      if (scrollIntoView) Object.defineProperty(HTMLElement.prototype, "scrollIntoView", scrollIntoView);
+      else Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
     }
   });
 
@@ -373,7 +382,7 @@ describe("WorkbenchPage", () => {
     expect(mapLegend).toHaveTextContent("监控中");
     expect(mapLegend).toHaveTextContent("来敌");
     expect(mapLegend).toHaveTextContent("活动间路径");
-    expect(container.querySelector('[aria-label="活动周边跳数"]')).toHaveValue("2");
+    expect(container.querySelector('[aria-label="活动周边跳数"]')).toHaveTextContent("2 跳");
     expect(mapLegend?.querySelectorAll(".map-legend-items > span")).toHaveLength(4);
     expect(mapLegend).not.toHaveTextContent("高安全区");
     expect(mapLegend).not.toHaveTextContent("低安全区");
