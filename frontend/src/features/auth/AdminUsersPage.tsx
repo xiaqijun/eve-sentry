@@ -182,12 +182,16 @@ export function AdminUsersPage() {
 
   const columns = [
     { title: "用户", render: (_: unknown, user: AdminUser) => (
-      <button type="button" className="console-data-link" aria-label={`查看 ${user.display_name || user.username}`}
+      <button type="button" className="console-data-link" aria-label={`查看 ${user.username}`}
         aria-expanded={selectedUserId === user.user_id}
-        onClick={event => { inspectorTrigger.current = event.currentTarget; openUser(user.user_id); }}><span className="record-glyph record-initial" aria-hidden="true">{(user.display_name || user.username).slice(0, 1).toUpperCase()}</span><span>{user.display_name || user.username}</span></button>
+        onClick={event => { inspectorTrigger.current = event.currentTarget; openUser(user.user_id); }}><span className="record-glyph record-initial" aria-hidden="true">{user.username.slice(0, 1).toUpperCase()}</span><span>{user.username}</span></button>
     ) },
-    { title: "状态", dataIndex: "status", render: (status: AdminUser["status"]) => <AccountStatusTag status={status} /> },
-    { title: "最近更新", render: (_: unknown, user: AdminUser) => <SnapshotTime value={user.updated_at} now={Date.now()} /> },
+    { title: "备注", dataIndex: "display_name", render: (_: unknown, user: AdminUser) => {
+      const note = user.display_name?.trim();
+      return note && note !== user.username ? <span className="user-record-note" title={note}>{note}</span> : "—";
+    } },
+    { title: "状态", dataIndex: "status", width: 80, render: (status: AdminUser["status"]) => <AccountStatusTag status={status} /> },
+    { title: "最近更新", width: 120, render: (_: unknown, user: AdminUser) => <SnapshotTime value={user.updated_at} now={Date.now()} /> },
   ];
 
   return (
@@ -206,7 +210,7 @@ export function AdminUsersPage() {
                   options={[{ value: "all", label: "全部状态" }, { value: "active", label: "正常" }, { value: "disabled", label: "已禁用" }]} />
               </div>
             </div>
-            <Table<AdminUser> className="admin-record-table" border={false} columns={columns} data={pagedUsers} loading={loading} noDataElement="没有符合条件的用户" pagination={false} rowKey="user_id" />
+            <Table<AdminUser> className="admin-record-table user-record-table" border={false} columns={columns} data={pagedUsers} loading={loading} noDataElement="没有符合条件的用户" pagination={false} rowKey="user_id" />
             {filteredUsers.length > pageSize ? <Pagination current={page} pageSize={pageSize} showTotal total={filteredUsers.length} onChange={setPage} /> : null}
           </Card>
 

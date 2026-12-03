@@ -89,12 +89,21 @@ describe("split management pages", () => {
   };
 
   it("keeps user lifecycle and service keys on the user page", async () => {
+    apiMocks.listAdminUsers.mockResolvedValue([
+      user,
+      { ...user, display_name: "scout", role: "member", user_id: "user-2", username: "scout" },
+    ]);
     await render(<AdminUsersPage />);
     expect(container).toHaveTextContent("用户列表");
     const table = container.querySelector("table")!;
-    expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["用户", "状态", "最近更新"]);
+    expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["用户", "备注", "状态", "最近更新"]);
+    const rows = table.querySelectorAll("tbody tr");
+    const adminButton = rows[0].querySelector<HTMLButtonElement>('[aria-label="查看 admin"]')!;
+    expect(adminButton).toHaveTextContent("admin");
+    expect(rows[0].querySelectorAll("td")[1]).toHaveTextContent("舰队管理员");
+    expect(rows[1].querySelectorAll("td")[1]).toHaveTextContent("—");
     expect(table).not.toHaveTextContent("有效密钥");
-    await act(async () => table.querySelector<HTMLButtonElement>('[aria-label="查看 舰队管理员"]')!.click());
+    await act(async () => adminButton.click());
     const drawer = document.querySelector('[role="dialog"][aria-label="用户详情"]');
     expect(drawer).toHaveTextContent("@admin");
     expect(drawer).toHaveTextContent("管理员");
@@ -111,7 +120,7 @@ describe("split management pages", () => {
     await render(<AdminUsersPage />);
 
     const buttons = Array.from(container.querySelectorAll("button"));
-    const viewScout = buttons.find((button) => button.getAttribute("aria-label") === "查看 侦察员");
+    const viewScout = buttons.find((button) => button.getAttribute("aria-label") === "查看 scout");
     expect(viewScout).toBeDefined();
     await act(async () => viewScout?.click());
 
@@ -130,7 +139,7 @@ describe("split management pages", () => {
     expect(apiMocks.deleteUser).toHaveBeenCalledWith("user-2");
     expect(document.querySelector('[role="alertdialog"]')).toBeNull();
 
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="查看 舰队管理员"]')?.click());
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="查看 admin"]')?.click());
     const trigger = document.querySelector('[aria-label="用户操作"]');
     await act(async () => trigger?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
     expect(document.querySelector('[role="menu"]')).not.toHaveTextContent("删除用户");
@@ -139,7 +148,7 @@ describe("split management pages", () => {
   it("uses a masked password form and keeps it open on a failed reset", async () => {
     apiMocks.resetUserPassword.mockRejectedValueOnce(new Error("重置暂不可用")).mockResolvedValueOnce(undefined);
     await render(<AdminUsersPage />);
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="查看 舰队管理员"]')?.click());
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="查看 admin"]')?.click());
     await openUserAction("重置密码");
     const initialDialog = document.querySelector('.ui-modal')!;
     await act(async () => initialDialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
@@ -172,7 +181,7 @@ describe("split management pages", () => {
     await render(<AdminUsersPage />);
 
     const viewScout = Array.from(container.querySelectorAll("button"))
-      .find((button) => button.getAttribute("aria-label") === "查看 侦察员");
+      .find((button) => button.getAttribute("aria-label") === "查看 scout");
     await act(async () => viewScout?.click());
 
     const drawer = document.querySelector('[role="dialog"][aria-label="用户详情"]');
@@ -199,7 +208,7 @@ describe("split management pages", () => {
     await render(<AdminUsersPage />);
 
     const viewMember = Array.from(container.querySelectorAll("button"))
-      .find((button) => button.getAttribute("aria-label") === "查看 侦察员");
+      .find((button) => button.getAttribute("aria-label") === "查看 scout");
     await act(async () => viewMember?.click());
     const actionButton = document.querySelector(
       '[aria-label="用户操作"]',
