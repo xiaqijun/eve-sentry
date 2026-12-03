@@ -1,15 +1,17 @@
 import "@/components/records.css";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ActionMenu, ActionMenuItem, Button, Card, ConfirmDialog, Field, FormDialog, Input, Pagination, Select, Space, Table } from "@/components/ui";
-import { RecordInspector } from "../../components/RecordInspector";
+import { ActionMenu, ActionMenuItem, Button, Card, ConfirmDialog, Field, FormDialog, Input, Pagination, Select, Table } from "@/components/ui";
 import { useRecordPage, useRecordPageSize } from "@/components/useRecordPagination";
 import { SnapshotTime } from "../dashboard/QuickIntelLinks";
 import { Ellipsis as IconMore, Plus as IconPlus, Users as IconUserGroup } from "lucide-react";
 import {
-  Ban,
-  RotateCcw,
+  Copy,
+  KeyRound,
+  Pencil,
+  RefreshCw,
   Trash2,
 } from "lucide-react";
+import { copyToClipboard } from "@/lib/clipboard";
 
 import {
   AccountStatusTag,
@@ -20,36 +22,39 @@ import {
 import { useOperationFeedback } from "../../components/operationFeedback";
 import {
   createUser,
-  deleteKey,
   deleteUser,
-  enableKey,
   listAdminUsers,
   resetUserPassword,
-  revokeKey,
   setUserActive,
+  updateUserProfile,
 } from "./api";
 import { useAuth } from "./AuthContext";
-import type { AdminUser, ApiKeyRecord } from "./types";
+import type { AdminUser } from "./types";
 import { useManagementDialogAction } from "./useManagementDialogAction";
+import { AdminUserKeysDialog } from "./AdminUserKeysDialog";
 
 type UserStatusFilter = "all" | "active" | "disabled";
 type UserAction =
+  | { type: "edit-user"; target: AdminUser }
   | { type: "delete-user"; target: AdminUser }
-  | { type: "reset-password"; target: AdminUser }
-  | { type: "delete-key"; target: ApiKeyRecord };
+  | { type: "reset-password"; target: AdminUser };
+
+function userNote(user: AdminUser): string {
+  const note = user.display_name?.trim();
+  return note && note !== user.username ? note : "";
+}
 
 export function AdminUsersPage() {
   const feedback = useOperationFeedback();
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, refresh: refreshAuth } = useAuth();
   const [users, setUsers] = useState<AdminUser[]>([]);
-  const [selectedUserId, setSelectedUserId] = useState("");
+  const [keyDialog, setKeyDialog] = useState<{ userId: string; updateOnly: boolean }>();
+  const issuedKeys = useRef(new Map<string, { keyId: string; secret: string }>());
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<UserStatusFilter>("all");
   const [createRole, setCreateRole] = useState<"admin" | "member">("member");
   const [createOpen, setCreateOpen] = useState(false);
-  const [actionsOpen, setActionsOpen] = useState(false);
-  const actionsTrigger = useRef<HTMLButtonElement>(null);
-  const inspectorTrigger = useRef<HTMLButtonElement>(null);
+  const dialogTrigger = useRef<HTMLButtonElement>(null);
   const [pendingAction, setPendingAction] = useState<UserAction | null>(null);
   const dialog = useManagementDialogAction();
   const [error, setError] = useState("");
@@ -60,8 +65,13 @@ export function AdminUsersPage() {
     setError("");
     try {
       const nextUsers = await listAdminUsers();
+      for (const [userId, issued] of issuedKeys.current) {
+        const owner = nextUsers.find((user) => user.user_id === userId);
+        if (!owner?.keys.some((key) => key.key_id === issued.keyId && key.status === "active")) {
+          issuedKeys.current.delete(userId);
+        }
+      }
       setUsers(nextUsers);
-      setSelectedUserId((current) => nextUsers.some((user) => user.user_id === current) ? current : "");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "用户数据加载失败");
     } finally {
@@ -70,7 +80,7 @@ export function AdminUsersPage() {
   };
   useEffect(() => { void load(); }, []);
 
-  const selectedUser = users.find((item) => item.user_id === selectedUserId);
+  const keyOwner = users.find((user) => user.user_id === keyDialog?.userId);
   const activeUsers = users.filter((item) => item.status === "active").length;
   const activeKeys = users.reduce(
     (total, item) => total + item.keys.filter((key) => key.status === "active").length,
@@ -117,28 +127,31 @@ export function AdminUsersPage() {
     });
   };
 
-  const openUser = (userId: string) => {
-    setSelectedUserId(userId);
-    setActionsOpen(false);
+  const confirmDeletion = async () => {
+    if (pendingAction?.type !== "delete-user" || pendingAction.target.user_id === currentUser?.user_id) return;
+    if (!await dialog.submit(() => deleteUser(pendingAction.target.user_id), "删除用户失败")) return;
+    setPendingAction(null);
+    await load();
   };
 
-  const canEnableKey = (key: ApiKeyRecord) => [
-    "revoked by user",
-    "revoked by administrator",
-  ].includes(key.revoked_reason || "");
-
-  const confirmDeletion = async () => {
-    if (!pendingAction || pendingAction.type === "reset-password") return;
-    if (pendingAction.type === "delete-user") {
-      if (pendingAction.target.user_id === currentUser?.user_id) return;
-      const userId = pendingAction.target.user_id;
-      if (!await dialog.submit(() => deleteUser(userId), "删除用户失败")) return;
-      setSelectedUserId("");
-    } else if (pendingAction.type === "delete-key") {
-      const keyId = pendingAction.target.key_id;
-      if (!await dialog.submit(() => deleteKey(keyId), "删除密钥失败")) return;
-    }
+  const submitProfile = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (pendingAction?.type !== "edit-user") return;
+    const userId = pendingAction.target.user_id;
+    const fields = new FormData(event.currentTarget);
+    const saved = await dialog.submit(async () => {
+      const updated = await updateUserProfile(userId, {
+        username: String(fields.get("username") ?? "").trim(),
+        display_name: String(fields.get("display_name") ?? "").trim(),
+      });
+      setUsers((current) => current.map((user) => user.user_id === userId ? { ...user, ...updated } : user));
+    }, "保存用户失败");
+    if (!saved) return;
     setPendingAction(null);
+    feedback.success("用户资料已保存");
+    if (userId === currentUser?.user_id) {
+      void refreshAuth().catch(() => feedback.warning("当前账号资料暂未刷新"));
+    }
     await load();
   };
 
@@ -161,37 +174,73 @@ export function AdminUsersPage() {
     setPendingAction(null);
   };
 
-  const runSelectedUserAction = (action: string) => {
-    if (!selectedUser) return;
-    setActionsOpen(false);
-    if (action === "toggle-status") {
-      void run(() => setUserActive(
-        selectedUser.user_id,
-        selectedUser.status !== "active",
-        "管理员操作",
-      ));
+  const copyUserKey = async (user: AdminUser) => {
+    const issued = issuedKeys.current.get(user.user_id);
+    if (issued && user.keys.some((key) => key.key_id === issued.keyId && key.status === "active")) {
+      try {
+        await copyToClipboard(issued.secret);
+        feedback.success("密钥已复制");
+      } catch (reason) {
+        feedback.operationError(reason, "复制密钥失败");
+      }
       return;
     }
-    if (action === "reset-password" && selectedUser.role === "admin") {
-      setPendingAction({ type: "reset-password", target: selectedUser });
-    }
-    if (action === "delete-user" && selectedUser.user_id !== currentUser?.user_id) {
-      setPendingAction({ type: "delete-user", target: selectedUser });
+    if (user.keys.some((key) => key.key_type === "local_client" && key.status === "active")) {
+      feedback.warning("请通过「更新密钥」签发后复制新密钥");
+    } else if (user.keys.some((key) => key.key_type === "seat" && key.status === "active")) {
+      feedback.warning("请在 SeAT「预警平台」复制密钥");
+    } else {
+      feedback.warning("暂无可复制的客户端密钥");
     }
   };
 
   const columns = [
-    { title: "用户", render: (_: unknown, user: AdminUser) => (
-      <button type="button" className="console-data-link" aria-label={`查看 ${user.username}`}
-        aria-expanded={selectedUserId === user.user_id}
-        onClick={event => { inspectorTrigger.current = event.currentTarget; openUser(user.user_id); }}><span className="record-glyph record-initial" aria-hidden="true">{user.username.slice(0, 1).toUpperCase()}</span><span>{user.username}</span></button>
-    ) },
-    { title: "备注", dataIndex: "display_name", render: (_: unknown, user: AdminUser) => {
-      const note = user.display_name?.trim();
-      return note && note !== user.username ? <span className="user-record-note" title={note}>{note}</span> : "—";
+    { title: "用户", render: (_: unknown, user: AdminUser) => {
+      const name = <><span className="record-glyph record-initial" aria-hidden="true">{user.username.slice(0, 1).toUpperCase()}</span><span>{user.username}</span></>;
+      return user.role === "admin" || user.role === "member" ? (
+        <button type="button" className="console-data-link" aria-label={`编辑 ${user.username}`}
+          onClick={(event) => {
+            dialogTrigger.current = event.currentTarget;
+            setPendingAction({ type: "edit-user", target: user });
+          }}>{name}</button>
+      ) : <span className="console-data-link">{name}</span>;
     } },
-    { title: "状态", dataIndex: "status", width: 80, render: (status: AdminUser["status"]) => <AccountStatusTag status={status} /> },
+    { title: "备注", dataIndex: "display_name", render: (_: unknown, user: AdminUser) => {
+      const note = userNote(user);
+      return note ? <span className="user-record-note" title={note}>{note}</span> : "—";
+    } },
+    { title: "状态", dataIndex: "status", width: "var(--user-status-width, 80px)", render: (status: AdminUser["status"]) => <AccountStatusTag status={status} /> },
     { title: "最近更新", width: 120, render: (_: unknown, user: AdminUser) => <SnapshotTime value={user.updated_at} now={Date.now()} /> },
+    { title: "操作", width: "var(--user-actions-width, 158px)", render: (_: unknown, user: AdminUser) => {
+      const editable = user.role === "admin" || user.role === "member";
+      return <div className="user-row-controls">
+        {editable ? <Button variant="ghost" size="icon-sm" icon={<Pencil />} title="编辑" aria-label={`编辑用户 ${user.username}`} onClick={(event) => {
+          dialogTrigger.current = event.currentTarget;
+          setPendingAction({ type: "edit-user", target: user });
+        }} /> : null}
+        <Button variant="ghost" size="icon-sm" icon={<Copy />} title="复制" aria-label={`复制密钥 ${user.username}`} onClick={() => void copyUserKey(user)} />
+        <Button variant="ghost" size="icon-sm" icon={<RefreshCw />} title="更新" aria-label={`更新密钥 ${user.username}`} onClick={(event) => {
+          if (!user.keys.some((key) => key.status === "active" && (key.key_type === "local_client" || key.key_type === "seat"))) {
+            feedback.warning("暂无可更新的客户端密钥");
+            return;
+          }
+          dialogTrigger.current = event.currentTarget;
+          setKeyDialog({ userId: user.user_id, updateOnly: true });
+        }} />
+        <ActionMenu label="用户操作菜单" trigger={
+          <button type="button" aria-label={`${user.username} 的操作`} className="ui-btn ui-btn-text management-icon-button" data-slot="button" data-size="icon-sm"
+            onFocus={(event) => { dialogTrigger.current = event.currentTarget; }}
+            onPointerDown={(event) => { dialogTrigger.current = event.currentTarget; }}><IconMore /></button>
+        }>
+          {user.keys.length > 0 ? <ActionMenuItem onSelect={() => setKeyDialog({ userId: user.user_id, updateOnly: false })}><KeyRound size={14} aria-hidden="true" />客户端密钥</ActionMenuItem> : null}
+          {editable ? <>
+            <ActionMenuItem onSelect={() => void run(() => setUserActive(user.user_id, user.status !== "active", "管理员操作"))}>{user.status === "active" ? "禁用用户" : "解禁用户"}</ActionMenuItem>
+            {user.role === "admin" ? <ActionMenuItem onSelect={() => setPendingAction({ type: "reset-password", target: user })}>重置密码</ActionMenuItem> : null}
+            {user.user_id !== currentUser?.user_id ? <ActionMenuItem destructive onSelect={() => setPendingAction({ type: "delete-user", target: user })}><Trash2 size={14} aria-hidden="true" />删除用户</ActionMenuItem> : null}
+          </> : null}
+        </ActionMenu>
+      </div>;
+    } },
   ];
 
   return (
@@ -244,55 +293,23 @@ export function AdminUsersPage() {
           </div>
         </FormDialog> : null}
 
-        <RecordInspector
-          className="management-user-drawer"
-          label="用户详情"
-          title={selectedUser ? (
-            <div className="management-drawer-header-content">
-              <div className="admin-user-heading">
-                <span className="admin-user-avatar">{(selectedUser.display_name || selectedUser.username).slice(0, 1).toUpperCase()}</span>
-                <div><span className="admin-user-heading-meta">用户详情</span><h2>{selectedUser.display_name || selectedUser.username}</h2><p>@{selectedUser.username} · {selectedUser.role === "admin" ? "管理员" : "普通用户"}</p></div>
-              </div>
-              <ActionMenu label="用户操作菜单" open={actionsOpen} onOpenChange={setActionsOpen}
-                trigger={<button type="button" ref={actionsTrigger} aria-label="用户操作" title="用户操作"
-                  className="ui-btn ui-btn-text management-icon-button" data-slot="button" data-size="icon-sm"><IconMore /></button>}>
-                <ActionMenuItem onSelect={() => runSelectedUserAction("toggle-status")}>{selectedUser.status === "active" ? "禁用用户" : "解禁用户"}</ActionMenuItem>
-                {selectedUser.role === "admin" ? <ActionMenuItem onSelect={() => runSelectedUserAction("reset-password")}>重置密码</ActionMenuItem> : null}
-                {selectedUser.user_id !== currentUser?.user_id ? <ActionMenuItem destructive onSelect={() => runSelectedUserAction("delete-user")}><Trash2 size={14} aria-hidden="true" />删除用户</ActionMenuItem> : null}
-              </ActionMenu>
-            </div>
-          ) : "用户详情"}
-          recordId={selectedUser?.user_id} trigger={inspectorTrigger}
-          onClose={() => { setActionsOpen(false); setSelectedUserId(""); }}
-        >
-          {selectedUser ? (
-            <div className="management-drawer-body">
-                <div className="management-drawer-status"><span>账号状态</span><AccountStatusTag status={selectedUser.status} /></div>
-                <div className="management-drawer-status"><span>最近更新</span><SnapshotTime value={selectedUser.updated_at} now={Date.now()} /></div>
-                <section className="management-drawer-section">
-                  <div className="admin-section-heading"><h3>Seat 客户端密钥</h3><span>{selectedUser.keys.length} 个 · 有效 {selectedUser.keys.filter((key) => key.status === "active").length} 个</span></div>
-                  <div className="compact-list">
-                    {selectedUser.keys.map((key) => (
-                      <div key={key.key_id}>
-                        <span>{key.name}<small>{key.key_prefix}… · {key.key_type}</small></span>
-                        <span className="compact-key-actions">
-                          <em className={`status-text ${key.status}`}>{key.status === "active" ? "有效" : "已吊销"}</em>
-                          {key.key_type !== "seat" && key.status === "active" ? <Button aria-label={`吊销 ${key.name}`} icon={<Ban size={14} />} shape="circle" size="xs" title="吊销密钥" variant="ghost" onClick={() => void run(() => revokeKey(key.key_id))} /> : null}
-                          {key.key_type !== "seat" && key.status === "revoked" && canEnableKey(key) ? <Button aria-label={`重新启用 ${key.name}`} icon={<RotateCcw size={14} />} shape="circle" size="xs" title="重新启用密钥" variant="ghost" onClick={() => void run(() => enableKey(key.key_id))} /> : null}
-                          {key.key_type !== "seat" && key.status === "revoked" ? <Button aria-label={`删除 ${key.name}`} icon={<Trash2 size={14} />} shape="circle" size="xs" status="danger" title="永久删除密钥" variant="ghost" onClick={() => setPendingAction({ type: "delete-key", target: key })} /> : null}
-                        </span>
-                      </div>
-                    ))}
-                    {selectedUser.keys.length === 0 ? <p className="admin-empty">暂无密钥</p> : null}
-                  </div>
-                </section>
-            </div>
-          ) : null}
-        </RecordInspector>
       </div>
 
-      {pendingAction?.type === "reset-password" ? (
-        <FormDialog title="重置密码" submitLabel="重置密码" className="management-dialog-form" busy={dialog.busy} close={closeAction} onSubmit={submitPassword} returnFocusRef={actionsTrigger}>
+      {keyOwner && keyDialog ? <AdminUserKeysDialog user={keyOwner} updateOnly={keyDialog.updateOnly} close={() => setKeyDialog(undefined)} reload={load} returnFocusRef={dialogTrigger}
+        onIssued={(keyId, secret) => issuedKeys.current.set(keyOwner.user_id, { keyId, secret })} /> : null}
+
+      {pendingAction?.type === "edit-user" ? (
+        <FormDialog title="编辑用户" className="management-dialog-form" busy={dialog.busy} close={closeAction} onSubmit={submitProfile} returnFocusRef={dialogTrigger}>
+          <Field label="用户名">
+            <Input name="username" defaultValue={pendingAction.target.username} required minLength={3} maxLength={64} disabled={dialog.busy} />
+          </Field>
+          <Field label="备注">
+            <Input name="display_name" defaultValue={userNote(pendingAction.target)} placeholder="选填" disabled={dialog.busy} />
+          </Field>
+          {dialog.error ? <p role="alert" className="ui-dialog-error">{dialog.error}</p> : null}
+        </FormDialog>
+      ) : pendingAction?.type === "reset-password" ? (
+        <FormDialog title="重置密码" submitLabel="重置密码" className="management-dialog-form" busy={dialog.busy} close={closeAction} onSubmit={submitPassword} returnFocusRef={dialogTrigger}>
           <Field label="新密码">
             <Input.Password name="password" placeholder="至少 12 位" required minLength={12} autoComplete="new-password" disabled={dialog.busy} />
           </Field>
@@ -300,12 +317,10 @@ export function AdminUsersPage() {
         </FormDialog>
       ) : pendingAction ? (
         <ConfirmDialog
-          title={pendingAction.type === "delete-user" ? "删除用户" : "永久删除密钥"}
-          description={pendingAction.type === "delete-user"
-            ? `确定删除用户“${pendingAction.target.display_name || pendingAction.target.username}”吗？该用户的密钥和角色记录也会删除。`
-            : `确定永久删除密钥“${pendingAction.target.name}”吗？`}
+          title="删除用户"
+          description={`确定删除用户“${pendingAction.target.display_name || pendingAction.target.username}”吗？该用户的密钥和角色记录也会删除。`}
           confirmLabel="删除" busy={dialog.busy} error={dialog.error} onClose={closeAction} onConfirm={() => void confirmDeletion()}
-          returnFocusRef={pendingAction.type === "delete-user" ? actionsTrigger : undefined}
+          returnFocusRef={dialogTrigger}
         />
       ) : null}
     </div>

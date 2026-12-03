@@ -8,22 +8,27 @@ import { AccountKeysPage } from "./AccountKeysPage";
 import { AdminUsersPage } from "./AdminUsersPage";
 
 const apiMocks = vi.hoisted(() => ({
+  createAdminDeviceKey: vi.fn(),
   createMyKey: vi.fn(),
   createUser: vi.fn(),
   deleteKey: vi.fn(),
   deleteUser: vi.fn(),
   enableKey: vi.fn(),
+  fetchSeatIntegration: vi.fn(),
   listAdminUsers: vi.fn(),
   listMyKeys: vi.fn(),
   resetUserPassword: vi.fn(),
   revokeKey: vi.fn(),
   setUserActive: vi.fn(),
+  updateUserProfile: vi.fn(),
 }));
 
+const copy = vi.hoisted(() => vi.fn());
 vi.mock("./api", () => apiMocks);
+vi.mock("@/lib/clipboard", () => ({ copyToClipboard: copy }));
 vi.mock("./AuthContext", () => ({
   useAuth: () => ({
-    refresh: vi.fn(),
+    refresh: vi.fn().mockResolvedValue(undefined),
     user: {
       display_name: "舰队管理员",
       role: "admin",
@@ -56,6 +61,7 @@ describe("split management pages", () => {
     document.body.appendChild(container);
     root = createRoot(container);
     Object.values(apiMocks).forEach((mock) => mock.mockReset());
+    copy.mockReset().mockResolvedValue(undefined);
     apiMocks.listAdminUsers.mockResolvedValue([user]);
     apiMocks.listMyKeys.mockResolvedValue({ keys: [], localIssuance: false });
   });
@@ -72,10 +78,18 @@ describe("split management pages", () => {
     });
   };
 
-  const openUserAction = async (action: string) => {
-    const trigger = document.querySelector('[aria-label="用户操作"]');
+  const openUserMenu = async (username = "admin") => {
+    const trigger = container.querySelector<HTMLButtonElement>(`[aria-label="${username} 的操作"]`);
     expect(trigger).toBeInTheDocument();
-    await act(async () => trigger?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+    await act(async () => {
+      trigger?.focus();
+      trigger?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    });
+    return document.querySelector('[role="menu"][aria-label="用户操作菜单"]');
+  };
+
+  const openUserAction = async (action: string, username = "admin") => {
+    await openUserMenu(username);
     const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
       .find((element) => element.textContent?.includes(action));
     expect(item).toBeInTheDocument();
@@ -88,7 +102,7 @@ describe("split management pages", () => {
     await act(async () => button?.click());
   };
 
-  it("keeps user lifecycle and service keys on the user page", async () => {
+  it("opens editing directly from the user list", async () => {
     apiMocks.listAdminUsers.mockResolvedValue([
       user,
       { ...user, display_name: "scout", role: "member", user_id: "user-2", username: "scout" },
@@ -96,20 +110,50 @@ describe("split management pages", () => {
     await render(<AdminUsersPage />);
     expect(container).toHaveTextContent("用户列表");
     const table = container.querySelector("table")!;
-    expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["用户", "备注", "状态", "最近更新"]);
+    expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["用户", "备注", "状态", "最近更新", "操作"]);
     const rows = table.querySelectorAll("tbody tr");
-    const adminButton = rows[0].querySelector<HTMLButtonElement>('[aria-label="查看 admin"]')!;
+    const adminButton = rows[0].querySelector<HTMLButtonElement>('[aria-label="编辑 admin"]')!;
     expect(adminButton).toHaveTextContent("admin");
+    expect(rows[0].querySelector('[aria-label="编辑用户 admin"]')).toBeInTheDocument();
+    expect(rows[0].querySelector('[aria-label="复制密钥 admin"]')).toBeInTheDocument();
+    expect(rows[0].querySelector('[aria-label="更新密钥 admin"]')).toBeInTheDocument();
     expect(rows[0].querySelectorAll("td")[1]).toHaveTextContent("舰队管理员");
     expect(rows[1].querySelectorAll("td")[1]).toHaveTextContent("—");
     expect(table).not.toHaveTextContent("有效密钥");
     await act(async () => adminButton.click());
-    const drawer = document.querySelector('[role="dialog"][aria-label="用户详情"]');
-    expect(drawer).toHaveTextContent("@admin");
-    expect(drawer).toHaveTextContent("管理员");
-    expect(drawer).toHaveTextContent("有效 0 个");
+    expect(document.querySelector('form[aria-label="编辑用户"]')).toBeInTheDocument();
+    expect(document.querySelector('[aria-label="用户详情"]')).not.toBeInTheDocument();
     expect(container).not.toHaveTextContent("允许军团");
     expect(container).not.toHaveTextContent("审计记录");
+  });
+
+  it("edits a user's profile and keeps the form open after a save error", async () => {
+    const updated = { ...user, username: "fleet-admin", display_name: "更新备注" };
+    apiMocks.listAdminUsers.mockResolvedValueOnce([user]).mockResolvedValue([updated]);
+    apiMocks.updateUserProfile.mockRejectedValueOnce(new Error("用户名已存在")).mockResolvedValueOnce(updated);
+    await render(<AdminUsersPage />);
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="编辑用户 admin"]')?.click());
+
+    const form = document.querySelector<HTMLFormElement>('form[aria-label="编辑用户"]')!;
+    const username = form.elements.namedItem("username") as HTMLInputElement;
+    const note = form.elements.namedItem("display_name") as HTMLInputElement;
+    expect(username).toHaveValue("admin");
+    expect(note).toHaveValue("舰队管理员");
+    username.value = updated.username;
+    note.value = updated.display_name;
+    const submit = () => act(async () => { form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+
+    await submit();
+    expect(form.querySelector('[role="alert"]')).toHaveTextContent("用户名已存在");
+    expect(note).toHaveValue(updated.display_name);
+    await submit();
+    expect(apiMocks.updateUserProfile).toHaveBeenLastCalledWith("user-1", {
+      username: updated.username,
+      display_name: updated.display_name,
+    });
+    expect(form).not.toBeInTheDocument();
+    expect(container.querySelector("table")).toHaveTextContent(updated.display_name);
+    expect(container.querySelector('[aria-label="编辑 fleet-admin"]')).toBeInTheDocument();
   });
 
   it("offers deletion for another user but not the current administrator", async () => {
@@ -119,42 +163,33 @@ describe("split management pages", () => {
     ]);
     await render(<AdminUsersPage />);
 
-    const buttons = Array.from(container.querySelectorAll("button"));
-    const viewScout = buttons.find((button) => button.getAttribute("aria-label") === "查看 scout");
-    expect(viewScout).toBeDefined();
-    await act(async () => viewScout?.click());
-
-    await openUserAction("删除用户");
+    await openUserAction("删除用户", "scout");
     const confirmation = document.querySelector('[role="alertdialog"]')!;
     expect(confirmation).toHaveTextContent("侦察员");
     expect(apiMocks.deleteUser).not.toHaveBeenCalled();
     await clickDialogButton(confirmation, "取消");
     expect(apiMocks.deleteUser).not.toHaveBeenCalled();
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-    expect(document.activeElement).toBe(document.querySelector('[aria-label="用户操作"]'));
+    expect(document.activeElement).toBe(document.querySelector('[aria-label="scout 的操作"]'));
 
-    await openUserAction("删除用户");
+    await openUserAction("删除用户", "scout");
     await clickDialogButton(document.querySelector('[role="alertdialog"]')!, "删除");
     expect(apiMocks.deleteUser).toHaveBeenCalledTimes(1);
     expect(apiMocks.deleteUser).toHaveBeenCalledWith("user-2");
     expect(document.querySelector('[role="alertdialog"]')).toBeNull();
 
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="查看 admin"]')?.click());
-    const trigger = document.querySelector('[aria-label="用户操作"]');
-    await act(async () => trigger?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
-    expect(document.querySelector('[role="menu"]')).not.toHaveTextContent("删除用户");
+    expect(await openUserMenu()).not.toHaveTextContent("删除用户");
   });
 
   it("uses a masked password form and keeps it open on a failed reset", async () => {
     apiMocks.resetUserPassword.mockRejectedValueOnce(new Error("重置暂不可用")).mockResolvedValueOnce(undefined);
     await render(<AdminUsersPage />);
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="查看 admin"]')?.click());
     await openUserAction("重置密码");
     const initialDialog = document.querySelector('.ui-modal')!;
     await act(async () => initialDialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     expect(initialDialog).not.toBeInTheDocument();
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-    expect(document.activeElement).toBe(document.querySelector('[aria-label="用户操作"]'));
+    expect(document.activeElement).toBe(document.querySelector('[aria-label="admin 的操作"]'));
     await openUserAction("重置密码");
 
     const form = document.querySelector<HTMLFormElement>('form[aria-label="重置密码"]')!;
@@ -173,27 +208,15 @@ describe("split management pages", () => {
     expect(form).not.toBeInTheDocument();
   });
 
-  it("places user lifecycle actions in the drawer header menu", async () => {
+  it("places user lifecycle actions in the table row menu", async () => {
     apiMocks.listAdminUsers.mockResolvedValue([
       user,
       { ...user, display_name: "侦察员", role: "member", user_id: "user-2", username: "scout" },
     ]);
     await render(<AdminUsersPage />);
 
-    const viewScout = Array.from(container.querySelectorAll("button"))
-      .find((button) => button.getAttribute("aria-label") === "查看 scout");
-    await act(async () => viewScout?.click());
-
-    const drawer = document.querySelector('[role="dialog"][aria-label="用户详情"]');
-    const header = drawer?.querySelector(".management-drawer-header-content");
-    const body = drawer?.querySelector(".management-drawer-body");
-    expect(header?.querySelector('[aria-label="用户操作"]')).toBeInTheDocument();
-    expect(body).not.toHaveTextContent("禁用用户");
-
-    const actionButton = header?.querySelector('[aria-label="用户操作"]') as HTMLButtonElement | null;
-    await act(async () => actionButton?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
-    expect(document.querySelector('[role="menu"][aria-label="用户操作菜单"]')).toHaveTextContent("禁用用户");
-    expect(body).not.toHaveTextContent("禁用用户");
+    expect(await openUserMenu("scout")).toHaveTextContent("禁用用户");
+    expect(document.querySelector('[aria-label="用户详情"]')).not.toBeInTheDocument();
   });
 
   it("does not expose local client-key issuance for a member", async () => {
@@ -207,16 +230,43 @@ describe("split management pages", () => {
     apiMocks.listAdminUsers.mockResolvedValue([user, member]);
     await render(<AdminUsersPage />);
 
-    const viewMember = Array.from(container.querySelectorAll("button"))
-      .find((button) => button.getAttribute("aria-label") === "查看 scout");
-    await act(async () => viewMember?.click());
-    const actionButton = document.querySelector(
-      '[aria-label="用户操作"]',
-    ) as HTMLButtonElement | null;
-    expect(actionButton).toBeInTheDocument();
-    await act(async () => actionButton?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
-    expect(document.querySelector('[role="menu"][aria-label="用户操作菜单"]'))
-      .not.toHaveTextContent("创建设备密钥");
+    expect(await openUserMenu("scout")).not.toHaveTextContent("客户端密钥");
+  });
+
+  it("replaces a standalone key in two steps and identifies SeAT-managed keys", async () => {
+    const localKey = { key_id: "old-key", key_type: "local_client", status: "active", name: "监控设备", key_prefix: "eve_old" };
+    const seatKey = { ...localKey, key_id: "seat-key", key_type: "seat", name: "SeAT 设备", key_prefix: "eve_seat" };
+    const newKey = { ...localKey, key_id: "new-key", key_prefix: "eve_new" };
+    apiMocks.listAdminUsers.mockResolvedValueOnce([{ ...user, keys: [localKey, seatKey] }])
+      .mockResolvedValue([{ ...user, keys: [localKey, seatKey, newKey] }]);
+    apiMocks.fetchSeatIntegration.mockResolvedValue({ local_issuance: true });
+    apiMocks.createAdminDeviceKey.mockResolvedValue({ ...newKey, secret: "fixture-new-key" });
+    await render(<AdminUsersPage />);
+
+    const copyButton = () => container.querySelector<HTMLButtonElement>('[aria-label="复制密钥 admin"]')!;
+    await act(async () => copyButton().click());
+    expect(copy).not.toHaveBeenCalled();
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="更新密钥 admin"]')?.click());
+    const keyDialog = document.querySelector('[role="dialog"]')!;
+    expect(keyDialog).toHaveTextContent("在 SeAT「预警平台」更新");
+    expect([...keyDialog.querySelectorAll("button")].filter((button) => button.textContent === "更新")).toHaveLength(1);
+    await clickDialogButton(keyDialog, "更新");
+    expect(apiMocks.createAdminDeviceKey).not.toHaveBeenCalled();
+    const resetDialog = document.querySelector('[role="dialog"]')!;
+    await clickDialogButton(resetDialog, "签发新密钥");
+    expect(apiMocks.createAdminDeviceKey).toHaveBeenCalledWith("user-1", "监控设备");
+    expect(apiMocks.revokeKey).not.toHaveBeenCalled();
+    expect(resetDialog.querySelector('input[type="password"]')).toHaveValue("fixture-new-key");
+    await clickDialogButton(resetDialog, "复制新密钥");
+    expect(copy).toHaveBeenCalledWith("fixture-new-key");
+    await clickDialogButton(resetDialog, "吊销旧密钥");
+    expect(apiMocks.revokeKey).toHaveBeenCalledExactlyOnceWith("old-key");
+    expect(resetDialog).toHaveTextContent("旧密钥已吊销");
+    await clickDialogButton(resetDialog, "返回");
+    await act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label="关闭"]')?.click());
+    await act(async () => copyButton().click());
+    expect(copy).toHaveBeenCalledTimes(2);
+    expect(copy).toHaveBeenLastCalledWith("fixture-new-key");
   });
 
   it("keeps device credentials separate from password settings", async () => {

@@ -844,6 +844,38 @@ class AuthService:
             )
         }
 
+    def update_user_profile(
+        self,
+        user_id: str,
+        *,
+        username: str,
+        display_name: str,
+        actor_user_id: str,
+    ) -> dict[str, Any]:
+        username = username.strip()
+        if not 3 <= len(username) <= 64 or "\x00" in username:
+            raise AuthError("用户名须为 3 至 64 个字符", 400, "invalid_username")
+        if "\x00" in display_name:
+            raise AuthError("备注包含无效字符", 400, "invalid_display_name")
+        try:
+            updated = self.repository.update_user_profile(
+                user_id,
+                username=username,
+                username_key=_username_key(username),
+                display_name=display_name.strip() or username,
+                audit=self._audit_record(actor_user_id, user_id, "user.profile_updated", {}),
+            )
+        except Exception as exc:
+            if (
+                getattr(exc, "sqlstate", None) == "23505"
+                or getattr(exc, "sqlite_errorname", None) == "SQLITE_CONSTRAINT_UNIQUE"
+            ):
+                raise AuthError("用户名已存在", 409, "username_exists") from exc
+            raise
+        if updated is None:
+            raise AuthError("用户不存在", 404, "user_not_found")
+        return _public_user(updated)
+
     def set_user_status(
         self,
         user_id: str,

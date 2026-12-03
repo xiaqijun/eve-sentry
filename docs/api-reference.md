@@ -312,6 +312,7 @@ SeAT 密钥管理使用独立的服务端 Bearer Token，不接受网页登录�
 | `POST` | `/api/v1/me/keys/{id}/enable` | 重新启用手动吊销的本地或历史密钥。Seat key 返回 `410 seat_key_management_required` |
 | `DELETE` | `/api/v1/me/keys/{id}/record` | 删除已吊销的本地或历史密钥记录。Seat key 返回 `410 seat_key_management_required` |
 | `GET/POST` | `/api/v1/admin/users` | 用户列表和创建用户 |
+| `POST` | `/api/v1/admin/users/{id}/profile` | 修改平台用户的用户名和备注 |
 | `GET` | `/api/v1/admin/clients` | 管理员读取包含归属信息的完整客户端心跳和状态 |
 | `GET/POST` | `/api/v1/admin/bot-integrations` | 管理员登录会话读取通知插件、保存接入配置及启停 |
 | `GET` | `/api/v1/admin/esi-gateway` | ESI Gateway 健康和客户端指标（管理员） |
@@ -323,6 +324,11 @@ SeAT 密钥管理使用独立的服务端 Bearer Token，不接受网页登录�
 | `POST` | `/api/v1/admin/users/{id}/keys` | 独立版管理员为指定用户签发设备密钥 |
 | `POST` | `/api/v1/admin/users/{id}/service-keys` | 已下线，返回 `410 seat_key_management_required` |
 | `GET` | `/api/v1/admin/audit` | 审计日志 |
+
+修改用户资料需要管理员登录会话和 `X-CSRF-Token`。请求包含 `username` 和 `display_name` 两个字符串，
+分别对应登录用户名和备注。用户名去掉首尾空格后须为 3 至 64 个字符，按大小写不敏感方式查重，
+重名返回 `409 username_exists`。传空字符串可清除备注。成功返回 `{"ok":true,"user":{...}}`，
+响应中的 `user_id` 标识所修改的用户。改名后使用新用户名和原密码登录。
 
 BOT 接口返回 `platforms` 列表，每个条目提供 `id`、`title`、`enabled`、`running`、
 `credentials_configured`、`editable`、`revision`、`configuration_error` 和 `fields`。

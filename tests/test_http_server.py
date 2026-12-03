@@ -4948,6 +4948,59 @@ def test_browser_session_requires_csrf_and_service_key_is_read_only(tmp_path):
         server.stop()
 
 
+def test_administrator_can_edit_user_profile_over_http(tmp_path):
+    store = AuthTestStore(tmp_path / "intel.json")
+    auth = AuthService(AuthRepository(store._connect), AuthTestResolver())
+    admin = auth.create_user("admin", "admin-password-123", role="admin")
+    member = auth.create_user("pilot", "pilot-password-123", display_name="原备注")
+    admin_session = auth.login("admin", "admin-password-123")
+    member_session = auth.login("pilot", "pilot-password-123")
+    server = IntelHTTPServer(store, port=0, auth_service=auth)
+    server.start()
+
+    def session_headers(session):
+        return {
+            "Cookie": f"{SESSION_COOKIE_NAME}={session['session_token']}",
+            "X-CSRF-Token": session["csrf_token"],
+        }
+
+    def edit(payload, headers=None):
+        return authenticated_request(
+            f"{server.url}/api/v1/admin/users/{member['user_id']}/profile",
+            method="POST",
+            payload=payload,
+            headers=headers,
+        )
+
+    try:
+        profile = {"username": "Scout", "display_name": "新备注"}
+        admin_headers = session_headers(admin_session)
+        assert edit(profile)[0] == 401
+        assert edit(profile, session_headers(member_session))[0] == 403
+        status, _, payload = edit(profile, {"Cookie": admin_headers["Cookie"]})
+        assert (status, payload["code"]) == (403, "invalid_csrf_token")
+        assert edit({**profile, "role": "admin"}, admin_headers)[0] == 400
+
+        status, _, payload = edit({**profile, "username": "ADMIN"}, admin_headers)
+        assert (status, payload["code"]) == (409, "username_exists")
+        assert auth.repository.user_by_id(member["user_id"])["display_name"] == "原备注"
+
+        status, _, payload = edit(profile, admin_headers)
+        assert status == 200
+        assert payload["user"] == {**member, **profile, "updated_at": payload["user"]["updated_at"]}
+        assert auth.repository.user_by_username("pilot") is None
+        assert auth.login("scout", "pilot-password-123")["user"]["user_id"] == member["user_id"]
+        assert auth.authenticate_session(member_session["session_token"]).user_id == member["user_id"]
+        audit = next(record for record in auth.repository.list_audit() if record["action"] == "user.profile_updated")
+        assert audit["actor_user_id"] == admin["user_id"]
+
+        status, _, payload = edit({**profile, "display_name": ""}, admin_headers)
+        assert status == 200
+        assert payload["user"]["display_name"] == "Scout"
+    finally:
+        server.stop()
+
+
 def test_administrator_can_delete_another_user_over_http(tmp_path):
     store = AuthTestStore(tmp_path / "intel.json")
     auth = AuthService(AuthRepository(store._connect), AuthTestResolver())

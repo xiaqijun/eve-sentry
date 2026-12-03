@@ -157,6 +157,15 @@ export async function createMyKey(name: string): Promise<ApiKeyRecord & { secret
   return payload.key;
 }
 
+export async function createAdminDeviceKey(userId: string, name: string): Promise<ApiKeyRecord & { secret: string }> {
+  const { key } = await apiRequest<{ key: ApiKeyRecord & { secret: string } }>(`/api/v1/admin/users/${encodeURIComponent(userId)}/keys`, {
+    method: "POST",
+    body: JSON.stringify({ name }),
+  });
+  if (!key?.secret) throw new ApiError("未收到新密钥，请重新检查密钥列表", 502, "invalid_key_response");
+  return key;
+}
+
 export async function revokeKey(keyId: string): Promise<void> {
   await apiRequest(`/api/v1/me/keys/${encodeURIComponent(keyId)}`, { method: "DELETE" });
 }
@@ -185,6 +194,17 @@ export async function createUser(input: {
   role: "admin" | "member";
 }): Promise<void> {
   await apiRequest("/api/v1/admin/users", { method: "POST", body: JSON.stringify(input) });
+}
+
+export async function updateUserProfile(userId: string, input: {
+  username: string;
+  display_name: string;
+}): Promise<AuthUser> {
+  const { user } = await apiRequest<{ user: AuthUser }>(`/api/v1/admin/users/${encodeURIComponent(userId)}/profile`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return user;
 }
 
 export async function setUserActive(userId: string, active: boolean, reason = ""): Promise<void> {
