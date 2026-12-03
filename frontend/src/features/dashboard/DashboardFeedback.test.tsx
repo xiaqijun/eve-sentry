@@ -50,7 +50,7 @@ describe("dashboard data feedback", () => {
     expect(container.querySelector(".overview-metric:first-child dd")).toHaveTextContent("—");
     expect(container.querySelector(".overview-metric:last-child dd")).toHaveTextContent("—");
     expect(container.querySelector(".overview-events")).toBeInTheDocument();
-    expect(container.querySelector(".coverage-fold")).toBeInTheDocument();
+    expect(container.querySelector(".overview-coverage")).toHaveTextContent("加载中");
     expect(container).not.toHaveTextContent("暂无告警");
     expect(container.querySelector("#coverage")).not.toHaveTextContent("0 个节点");
   });
@@ -61,7 +61,7 @@ describe("dashboard data feedback", () => {
     expect(container).toHaveTextContent("数据暂不可用");
     expect(container).toHaveTextContent("尚未获取实时数据");
     expect(container.querySelector(".overview-events")).toHaveTextContent("数据暂不可用");
-    expect(container.querySelector(".coverage-fold")).toHaveTextContent("数据暂不可用");
+    expect(container.querySelector(".overview-coverage")).toHaveTextContent("数据暂不可用");
     expect(container).not.toHaveTextContent("监控范围内无敌对");
   });
 
@@ -69,7 +69,7 @@ describe("dashboard data feedback", () => {
     fetchBootstrap.mockResolvedValue(emptyBootstrap);
     await renderPage();
     expect(container.querySelector(".overview-systems")).toHaveTextContent("暂无在线监控");
-    expect(container.querySelector(".coverage-fold")).toHaveTextContent("暂无监控节点");
+    expect(container.querySelector(".overview-coverage")).toHaveTextContent("暂无监控节点");
     expect(container).toHaveTextContent("最近成功获取");
     expect(container.querySelector("#coverage")).toHaveTextContent("暂无在线监控");
     expect(container.querySelector(".overview-metric:first-child dd")).toHaveTextContent("—");
@@ -96,8 +96,7 @@ describe("dashboard data feedback", () => {
     fetchBootstrap.mockRejectedValueOnce(new Error("offline")).mockResolvedValue(emptyBootstrap);
     await renderPage();
     const events = container.querySelector(".overview-events");
-    const coverage = container.querySelector<HTMLDetailsElement>(".coverage-fold")!;
-    coverage.open = true;
+    const coverage = container.querySelector(".overview-coverage");
     const refresh = [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("刷新实时数据"))!;
     await act(async () => refresh.click());
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
@@ -105,8 +104,8 @@ describe("dashboard data feedback", () => {
     expect(container).toHaveTextContent("最近成功获取");
     expect(container.querySelector(".overview-events")).toBe(events);
     expect(events).toHaveTextContent("暂无告警");
-    expect(container.querySelector(".coverage-fold")).toBe(coverage);
-    expect(coverage.open).toBe(true);
+    expect(container.querySelector(".overview-coverage")).toBe(coverage);
+    expect(coverage?.querySelector(".overview-empty")).toBeVisible();
     expect(container).not.toHaveTextContent("实时态势数据加载失败");
     expect(container.querySelector('a[href="/"]')).toHaveTextContent("打开星图");
     expect(container.querySelectorAll('a[href="/reports/history"]')).toHaveLength(0);

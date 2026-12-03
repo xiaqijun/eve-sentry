@@ -123,7 +123,10 @@ describe("DashboardPage", () => {
     expect(container.querySelector("#coverage")).toHaveTextContent(/在线监控 \d+ 个星系/);
     expect(container.querySelector(".overview-systems-header .overview-metric:first-child dt")).toHaveTextContent("敌对人数");
     expect(container.querySelector(".overview-systems-header .overview-metric:last-child dt")).toHaveTextContent("有敌星系");
-    expect(container.querySelector(".coverage-fold")).not.toHaveAttribute("open");
+    const coverage = container.querySelector(".overview-coverage");
+    expect(coverage).toHaveAccessibleName("监控覆盖");
+    expect(coverage?.querySelector("summary")).toBeNull();
+    expect(coverage?.querySelector('[aria-label="监控节点列表"]')).toBeVisible();
     expect(container.querySelector(".overview-systems-header .overview-metric:first-child dd")).toHaveTextContent("1");
     expect(container.querySelector(".overview-systems-header .overview-metric:last-child dd")).toHaveTextContent("1");
     expect(container).not.toHaveTextContent("监控节点异常");

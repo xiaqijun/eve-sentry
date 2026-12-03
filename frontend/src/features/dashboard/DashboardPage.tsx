@@ -156,7 +156,7 @@ export function DashboardPage() {
   const desktop = useDesktopWindow();
   const [detailId, setDetailId] = useState<string | null>(null);
   const [roster, setRoster] = useState<DashboardAlert | null>(null);
-  const coverageRef = useRef<HTMLDetailsElement>(null);
+  const coverageRef = useRef<HTMLDivElement>(null);
   const detailTrigger = useRef<HTMLButtonElement | null>(null);
   const rosterTrigger = useRef<HTMLButtonElement | null>(null);
   const eventsHeading = useRef<HTMLHeadingElement>(null);
@@ -205,7 +205,6 @@ export function DashboardPage() {
   useEffect(() => {
     const showLinkedCoverage = () => {
       if (window.location.hash === "#coverage" && coverageRef.current) {
-        coverageRef.current.open = true;
         coverageRef.current.scrollIntoView?.({ block: "start" });
       }
     };
@@ -237,13 +236,8 @@ export function DashboardPage() {
   const actions = (
     <div className="workspace-page-actions dashboard-actions">
       <Button variant="ghost" size="icon" asChild>
-        <a href="#coverage" title="跳到监控覆盖" aria-label="跳到监控覆盖" onClick={() => {
-          const coverage = coverageRef.current;
-          if (coverage) {
-            coverage.open = true;
-            coverage.querySelector("summary")?.focus({ preventScroll: true });
-          }
-        }}>
+        <a href="#coverage" title="跳到监控覆盖" aria-label="跳到监控覆盖"
+          onClick={() => coverageRef.current?.focus({ preventScroll: true })}>
           <MonitorCheck aria-hidden="true" />
         </a>
       </Button>
@@ -377,26 +371,24 @@ export function DashboardPage() {
           </Card>
         </div>
       </section>
-      <Card className="overview-card overview-coverage">
-        <CardContent className="overview-coverage-content">
-          <details className="console-fold coverage-fold" ref={coverageRef} open={desktop}>
-            <summary id="coverage">
-              <span className="coverage-label">
-                <span className="fold-title"><MonitorCheck size={16} aria-hidden="true" />监控覆盖</span>
-                {abnormalNodes > 0 && <span className="coverage-warning">异常节点 <b>{abnormalNodes}</b></span>}
-              </span>
-              {hasData && <span>{clients.length} 个节点
-                {coveredSystems > 0 && coveredSystems !== onlineSystems && ` · 覆盖 ${coveredSystems} 个星系`} · {onlineSystems > 0
-                  ? `在线监控 ${onlineSystems} 个星系`
-                  : <span className="coverage-warning">暂无在线监控</span>}
-              </span>}
-            </summary>
-            {clients.length > 0 ? (
-              <div className="overview-coverage-list" role="region" aria-label="监控节点列表" tabIndex={0}>
-                <Table<ClientStatusRow> border={false} columns={clientColumns} data={clients} rowKey="id" />
-              </div>
-            ) : <OverviewEmpty icon={MonitorCheck}>{hasData ? "暂无监控节点" : initialFeedback}</OverviewEmpty>}
-          </details>
+      <Card className="overview-card overview-coverage" role="region" aria-labelledby="coverage-heading">
+        <CardHeader className="overview-panel-header overview-coverage-header" id="coverage" ref={coverageRef} tabIndex={-1}>
+          <div className="coverage-label">
+            <CardTitle><h2 id="coverage-heading"><MonitorCheck size={17} aria-hidden="true" />监控覆盖</h2></CardTitle>
+            {abnormalNodes > 0 && <span className="coverage-warning">异常节点 <b>{abnormalNodes}</b></span>}
+          </div>
+          {hasData && <span className="coverage-summary">{clients.length} 个节点
+            {coveredSystems > 0 && coveredSystems !== onlineSystems && ` · 覆盖 ${coveredSystems} 个星系`} · {onlineSystems > 0
+              ? `在线监控 ${onlineSystems} 个星系`
+              : <span className="coverage-warning">暂无在线监控</span>}
+          </span>}
+        </CardHeader>
+        <CardContent className="overview-panel-body overview-coverage-content">
+          {clients.length > 0 ? (
+            <div className="overview-coverage-list" role="region" aria-label="监控节点列表" tabIndex={0}>
+              <Table<ClientStatusRow> border={false} columns={clientColumns} data={clients} rowKey="id" />
+            </div>
+          ) : <OverviewEmpty icon={MonitorCheck}>{hasData ? "暂无监控节点" : initialFeedback}</OverviewEmpty>}
         </CardContent>
       </Card>
       <Drawer title={roster ? `${roster.systemName} 告警名单` : "告警名单"}
