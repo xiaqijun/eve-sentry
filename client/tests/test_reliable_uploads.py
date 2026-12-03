@@ -441,6 +441,38 @@ def test_reliable_uploader_rate_limits_bursty_heartbeat_submissions(tmp_path):
         manager.shutdown()
 
 
+def test_periodic_tick_keeps_pending_position_change_urgent(tmp_path):
+    first_started = threading.Event()
+    release_first = threading.Event()
+    second_sent = threading.Event()
+    calls = []
+
+    class Client:
+        def post_heartbeat(self, **payload):
+            calls.append(payload)
+            if len(calls) == 1:
+                first_started.set()
+                assert release_first.wait(2)
+            else:
+                second_sent.set()
+            return {"ok": True}
+
+    manager = ReliableUploadManager(Client(), clock=lambda: 100.0, state_path=tmp_path / "uploads.json")
+    try:
+        initial = {"heartbeat_interval_seconds": 10, "details": {"pilot_positions": []}}
+        moved = {**initial, "details": {"pilot_positions": [{"character_name": "Pilot", "system_name": "R-YWID"}]}}
+        manager.submit_heartbeat(initial)
+        assert first_started.wait(1)
+        manager.submit_heartbeat(moved, {"task_key": "heartbeat:pilot_positions"})
+        manager.submit_heartbeat({**moved, "label": "latest"}, {"task_key": "heartbeat"})
+        release_first.set()
+        assert second_sent.wait(1)
+        assert calls == [initial, {**moved, "label": "latest"}]
+    finally:
+        release_first.set()
+        manager.shutdown()
+
+
 def test_reliable_uploader_sends_state_transition_heartbeat_immediately(tmp_path):
     calls = []
     first_sent = threading.Event()

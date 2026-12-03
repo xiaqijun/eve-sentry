@@ -3,8 +3,8 @@ import { Alert, Button, MetricValue, Tooltip } from "@/components/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 
-import { connectAlerts, fetchBootstrap, fetchGateMap } from "./api";
-import { mergeBootstrapStreamUpdate } from "./bootstrapStream";
+import { connectAlerts, fetchGateMap } from "./api";
+import { applyLiveBootstrap, bootstrapKey, fetchLiveBootstrap } from "./liveBootstrap";
 import { useWorkbenchStore } from "./store";
 import { activityNeighborhood, currentMapSystems, indexGates, projectActivityMap } from "./activityMap";
 import type { TacticalGraphNode } from "./tacticalGraph";
@@ -73,14 +73,15 @@ export function WorkbenchPage() {
   } = useWorkbenchStore();
   const queryClient = useQueryClient();
   const bootstrapQuery = useQuery({
-    queryKey: ["bootstrap"],
-    queryFn: fetchBootstrap,
-    refetchInterval: BOOTSTRAP_REFRESH_INTERVAL_MS,
+    queryKey: bootstrapKey,
+    queryFn: () => fetchLiveBootstrap(queryClient),
+    refetchInterval: streamFailed ? 15_000 : BOOTSTRAP_REFRESH_INTERVAL_MS,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
   });
 
   const bootstrap = bootstrapQuery.data;
+  const hasBootstrap = Boolean(bootstrap);
   const topology = useQuery({
     queryKey: ["stargate-topology", bootstrap?.monitoring_scope?.version],
     queryFn: fetchGateMap, enabled: Boolean(bootstrap), staleTime: 30 * 60_000,
@@ -107,16 +108,18 @@ export function WorkbenchPage() {
   const selectedName = selectedSystemId === null ? undefined : gates.byId.get(selectedSystemId)?.name;
   const selectedIsActive = selectedName !== undefined && activeNames.includes(selectedName);
   const selectedInArea = selectedName !== undefined && area.visible.has(selectedName);
-  const previousSelection = useRef<{ id: number | null; active: boolean; inArea: boolean } | null>(null);
+  const hasActivity = activeNames.length > 0;
+  const previousSelection = useRef<{ id: number | null; active: boolean; inArea: boolean; hasActivity: boolean } | null>(null);
   useEffect(() => {
-    if (!bootstrap || topology.isPending || dataFailed) return;
+    if (!bootstrap || topology.isPending || bootstrapQuery.isError) return;
     const previous = previousSelection.current;
-    previousSelection.current = { id: selectedSystemId, active: selectedIsActive, inArea: selectedInArea };
-    if (selectedSystemId === null || (previous && previous.id !== selectedSystemId)) return;
+    previousSelection.current = { id: selectedSystemId, active: selectedIsActive, inArea: selectedInArea, hasActivity };
+    const mapWentQuiet = previous?.hasActivity && !hasActivity;
+    if (selectedSystemId === null || (!mapWentQuiet && previous && previous.id !== selectedSystemId)) return;
     const lostActivity = previous?.active && !selectedIsActive;
     // A stored selection can also leave the live area while the map is closed.
     const leftArea = (previous?.inArea ?? true) && !selectedInArea && requestedId !== selectedSystemId;
-    if (!lostActivity && !leftArea) return;
+    if (!lostActivity && !leftArea && !mapWentQuiet) return;
     setSelectedSystemId(null);
     if (requestedId === selectedSystemId) {
       setSearchParams(previous => {
@@ -125,16 +128,16 @@ export function WorkbenchPage() {
         return next;
       }, { replace: true });
     }
-  }, [bootstrap, topology.isPending, dataFailed, selectedSystemId, selectedIsActive, selectedInArea,
+  }, [bootstrap, topology.isPending, bootstrapQuery.isError, selectedSystemId, selectedIsActive, selectedInArea, hasActivity,
     requestedId, setSelectedSystemId, setSearchParams]);
   const graphData = useMemo(() => projectActivityMap(gates, live, area, selectedSystemId, dataFailed),
     [gates, live, area, selectedSystemId, dataFailed]);
   useEffect(() => {
-    if (!bootstrapQuery.isSuccess) {
-      return undefined;
-    }
+    if (!hasBootstrap) return;
+    let subscribed = true;
     const stream = connectAlerts(
       (alert: AlertItem) => {
+        if (!subscribed) return;
         queryClient.setQueryData<BootstrapPayload>(["bootstrap"], (current) => {
           if (!current) {
             return current;
@@ -144,24 +147,18 @@ export function WorkbenchPage() {
         });
       },
       bootstrap?.generated_at,
-      () => setStreamFailed(true),
+      () => { if (subscribed) setStreamFailed(true); },
       (nextBootstrap) => {
+        if (!subscribed) return;
         setStreamFailed(false);
-        const previousScope = queryClient.getQueryData<BootstrapPayload>(["bootstrap"])?.monitoring_scope?.version;
-        if (nextBootstrap.monitoring_scope?.version !== undefined && nextBootstrap.monitoring_scope.version !== previousScope) {
-          void queryClient.invalidateQueries({ queryKey: ["bootstrap"] });
-        }
-        queryClient.setQueryData<BootstrapPayload>(["bootstrap"], (current) => (
-          current
-            ? mergeBootstrapStreamUpdate(current, nextBootstrap)
-            : nextBootstrap as BootstrapPayload
-        ));
+        applyLiveBootstrap(queryClient, nextBootstrap);
       },
     );
     return () => {
+      subscribed = false;
       stream.close();
     };
-  }, [bootstrapQuery.isSuccess, queryClient]);
+  }, [hasBootstrap, queryClient]);
 
   const hostileSystemNodes = graphData.nodes.filter(
     (item) => item.kind === "system" && item.hostileCount > 0,

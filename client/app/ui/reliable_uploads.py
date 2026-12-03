@@ -174,10 +174,23 @@ class ReliableUploadManager(QObject):
         with self._condition:
             generation = (self._heartbeat.generation + 1) if self._heartbeat else 1
             ttl_seconds = max(1.0, float(ttl))
+            metadata = dict(metadata or {})
+            pending = self._heartbeat
+            if (
+                pending is not None
+                and pending.metadata.get("task_key") == "heartbeat:pilot_positions"
+                and metadata.get("task_key", "heartbeat") == "heartbeat"
+            ):
+                # A timer tick may arrive while a real position change is queued or in flight.
+                if pending.payload == payload:
+                    pending.expires_at = self._clock() + ttl_seconds
+                    pending.expires_wall_at = time.time() + ttl_seconds
+                    return
+                metadata["task_key"] = "heartbeat:pilot_positions"
             self._heartbeat = _PendingUpload(
                 key="heartbeat",
                 payload=dict(payload),
-                metadata=dict(metadata or {}),
+                metadata=metadata,
                 expires_at=self._clock() + ttl_seconds,
                 generation=generation,
                 expires_wall_at=time.time() + ttl_seconds,

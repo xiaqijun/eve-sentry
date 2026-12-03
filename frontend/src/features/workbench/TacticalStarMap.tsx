@@ -328,11 +328,16 @@ export function TacticalStarMap({
   const hasGraphData = graphData.nodes.length > 0;
 
   useEffect(() => {
+    const graph = graphRef.current;
+    if (!hasGraphData || !graph) {
+      setLocationOpen(false);
+      return;
+    }
     const syncAnimationState = () => {
-      if (hasGraphData && !document.hidden) {
-        graphRef.current?.resumeAnimation();
+      if (document.hidden) {
+        graph.pauseAnimation();
       } else {
-        graphRef.current?.pauseAnimation();
+        graph.resumeAnimation();
       }
     };
 
@@ -340,12 +345,13 @@ export function TacticalStarMap({
     document.addEventListener("visibilitychange", syncAnimationState);
     return () => {
       document.removeEventListener("visibilitychange", syncAnimationState);
-      graphRef.current?.pauseAnimation();
+      graph.pauseAnimation();
     };
   }, [hasGraphData]);
 
   useEffect(() => {
     if (!hasGraphData) {
+      previouslyFocused.current = false;
       return undefined;
     }
     const explicitReset = previousFitSignal.current !== fitSignal;
@@ -428,10 +434,7 @@ export function TacticalStarMap({
           </DropdownMenu.Portal>
         </DropdownMenu.Root>, locationSlot)}
       <div className="tactical-plot" ref={containerRef}>
-      {graphData.nodes.length === 0 ? (
-        <div className="tactical-star-map-empty">{emptyContent}</div>
-      ) : null}
-      <ForceGraph2D<TacticalGraphNode, TacticalGraphLink>
+      {hasGraphData ? <ForceGraph2D<TacticalGraphNode, TacticalGraphLink>
         ref={graphRef}
         graphData={graphData}
         nodeId="id"
@@ -461,7 +464,7 @@ export function TacticalStarMap({
         nodeVisibility={(node) => node.kind !== "hostile-summary"}
         linkVisibility={(link) => link.kind !== "hostile-intel"}
         onNodeClick={selectNode}
-      />
+      /> : <div className="tactical-star-map-empty">{emptyContent}</div>}
       </div>
       {selected && <SystemInspector system={selected} neighbors={neighbors} onSelect={onSelectSystem}
         onClose={closeDetails} restoreFocus={restoreFocus} />}

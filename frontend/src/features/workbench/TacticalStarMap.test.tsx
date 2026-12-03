@@ -315,28 +315,38 @@ describe("TacticalStarMap", () => {
     }
   });
 
-  test("shows a readable empty state when there are no live hostile targets", async () => {
+  test("releases the old graph when activity ends and fits a fresh graph when it returns", async () => {
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
+    vi.useFakeTimers();
+    try {
+      const renderMap = (data: TacticalGraphData, focusSystemId?: number) => act(async () => {
+        root.render(<TacticalStarMap graphData={data} focusSystemId={focusSystemId} onSelectSystem={() => {}} />);
+      });
+      await renderMap(graphData, graphData.nodes[0].systemId);
+      const original = container.querySelector('[data-testid="force-graph"]');
+      expect(original).toBeInTheDocument();
+      forceGraphMock.pauseAnimation.mockClear();
 
-    await act(async () => {
-      root.render(
-        <TacticalStarMap
-          graphData={{ links: [], nodes: [] }}
-          onSelectSystem={() => {}}
-        />,
-      );
-    });
+      await renderMap({ links: [], nodes: [] });
+      expect(container.querySelector(".tactical-star-map-empty")).toHaveTextContent("暂无实时敌对目标");
+      expect(original).not.toBeInTheDocument();
+      expect(forceGraphMock.pauseAnimation).toHaveBeenCalled();
 
-    const emptyState = container.querySelector(".tactical-star-map-empty");
-    expect(emptyState).toHaveTextContent("暂无实时敌对目标");
-    expect(container.querySelector('[data-testid="force-graph"]')).toBeInTheDocument();
-
-    await act(async () => {
-      root.unmount();
-    });
-    container.remove();
+      forceGraphMock.centerAt.mockClear();
+      forceGraphMock.resumeAnimation.mockClear();
+      await renderMap(graphData);
+      await act(async () => { vi.advanceTimersByTime(100); });
+      expect(container.querySelector(".tactical-star-map-empty")).toBeNull();
+      expect(container.querySelector('[data-testid="force-graph"]')).toBeInTheDocument();
+      expect(forceGraphMock.resumeAnimation).toHaveBeenCalled();
+      expect(forceGraphMock.centerAt).toHaveBeenCalledWith(140, 135, 0);
+    } finally {
+      await act(async () => root.unmount());
+      vi.useRealTimers();
+      container.remove();
+    }
   });
 
   test("draws system labels and compact threat badges without legacy HUD text", async () => {

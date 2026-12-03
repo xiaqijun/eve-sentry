@@ -326,12 +326,12 @@ describe("WorkbenchPage", () => {
       );
     });
 
-    await act(async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    await vi.waitFor(async () => {
+      await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 0)); });
+      expect(container.querySelector('[data-testid="force-graph"]')).toBeInTheDocument();
     });
 
     expect(container.querySelector('[data-testid="tactical-star-map"]')).toBeInTheDocument();
-    expect(container.querySelector('[data-testid="force-graph"]')).toBeInTheDocument();
     expect(container.querySelector('[data-testid="threat-gauge"]')).not.toBeInTheDocument();
     expect(container.querySelector('[data-testid="echarts-gauge"]')).not.toBeInTheDocument();
     expect(container).not.toHaveTextContent("当前威胁评分");

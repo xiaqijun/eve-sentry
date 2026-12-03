@@ -1,12 +1,10 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { connectAlerts, fetchBootstrap } from "../workbench/api";
-import { mergeBootstrapStreamUpdate } from "../workbench/bootstrapStream";
-import type { AlertItem, BootstrapPayload } from "../workbench/types";
+import { connectAlerts } from "../workbench/api";
+import { applyLiveBootstrap, bootstrapKey, fetchLiveBootstrap } from "../workbench/liveBootstrap";
+import type { AlertItem } from "../workbench/types";
 import { dashboardAlert, mergeDashboardAlerts, type DashboardAlert } from "./dashboardAlerts";
-
-const key = ["bootstrap"] as const;
 
 export function useDashboardLiveData() {
   const client = useQueryClient();
@@ -14,12 +12,8 @@ export function useDashboardLiveData() {
   const [live, setLive] = useState(false);
   const [events, setEvents] = useState<DashboardAlert[]>([]);
   const bootstrapQuery = useQuery({
-    queryKey: key,
-    queryFn: async () => {
-      const snapshot = await fetchBootstrap();
-      const current = client.getQueryData<BootstrapPayload>(key);
-      return current && Date.parse(current.generated_at) > Date.parse(snapshot.generated_at) ? current : snapshot;
-    },
+    queryKey: bootstrapKey,
+    queryFn: () => fetchLiveBootstrap(client),
     refetchInterval: live ? 60_000 : 15_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
@@ -28,22 +22,17 @@ export function useDashboardLiveData() {
 
   useEffect(() => {
     if (!hasSnapshot || !canConnect) return;
+    let subscribed = true;
 
     const addAlert = (item: AlertItem) => {
+      if (!subscribed) return;
       const event = dashboardAlert(item);
       if (event) setEvents((current) => mergeDashboardAlerts([event], current));
     };
-    const stream = connectAlerts(addAlert, undefined, () => setLive(false), (update) => {
-      const current = client.getQueryData<BootstrapPayload>(key);
-      if (!current) return;
+    const stream = connectAlerts(addAlert, undefined, () => { if (subscribed) setLive(false); }, (update) => {
+      if (!subscribed) return;
       setLive(true);
-      if (update.generated_at && Date.parse(update.generated_at) < Date.parse(current.generated_at)) return;
-      const version = update.monitoring_scope?.version;
-      if (version !== undefined && version !== current.monitoring_scope?.version) {
-        void client.invalidateQueries({ queryKey: key }, { cancelRefetch: false });
-        return;
-      }
-      client.setQueryData<BootstrapPayload>(key, mergeBootstrapStreamUpdate(current, update));
+      applyLiveBootstrap(client, update);
     });
     stream.addEventListener("safe", (event) => {
       try {
@@ -53,7 +42,10 @@ export function useDashboardLiveData() {
         // The next valid snapshot still refreshes current state.
       }
     });
-    return () => stream.close();
+    return () => {
+      subscribed = false;
+      stream.close();
+    };
   }, [canConnect, client, hasSnapshot]);
 
   return { bootstrapQuery, events, live };

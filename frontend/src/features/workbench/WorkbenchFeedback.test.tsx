@@ -144,27 +144,79 @@ describe("star map feedback and location", () => {
       expect(useWorkbenchStore.getState().selectedSystemId).toBeNull();
     });
   });
-  it.each(["map", "URL"])("updates a quiet %s selection when its activity neighborhood disappears", async (selection) => {
+  it.each(["map", "URL", "outside"])("clears a quiet %s selection when the whole map loses activity", async (selection) => {
     const quiet = { ...empty, map: { ...empty.map, systems: [
       { name: "Origin", system_id: 1, x: 0, y: 0 }, { name: "Transit", system_id: 2, x: 1, y: 0 },
-    ], links: [{ from: "Origin", to: "Transit" }] } };
+    ], links: selection === "outside" ? [] : [{ from: "Origin", to: "Transit" }] } };
     api.fetchBootstrap.mockResolvedValue({ ...quiet, clients: { ...empty.clients, heartbeats: [{
       client_type: "detector_client", online: true, details: { pilot_positions: [{ character_name: "Local", system_id: 1 }] },
     }] } });
-    await open(selection === "URL" ? "/?system=Transit" : "/");
+    await open(selection === "map" ? "/" : "/?system=Transit");
     const transit = () => container.querySelector<HTMLButtonElement>('[data-system="Transit"]');
     await vi.waitFor(async () => { await flush(); expect(transit()).toHaveTextContent("0"); });
     if (selection === "map") await act(async () => transit()!.click());
     expect(useWorkbenchStore.getState().selectedSystemId).toBe(2);
     await act(async () => update?.(quiet)); await flush();
     expect(container.querySelector('[data-system="Origin"]')).not.toBeInTheDocument();
-    if (selection === "URL") {
-      expect(transit()).toHaveTextContent("0");
-      expect(useWorkbenchStore.getState().selectedSystemId).toBe(2);
-    } else {
-      expect(transit()).not.toBeInTheDocument();
-      expect(useWorkbenchStore.getState().selectedSystemId).toBeNull();
-    }
+    expect(transit()).not.toBeInTheDocument();
+    expect(useWorkbenchStore.getState().selectedSystemId).toBeNull();
+    expect(container.querySelector('[data-testid="map"]')).not.toHaveAttribute("data-focus");
+  });
+  it("clears a stale selection on successful polling during a stream outage and shows the next login", async () => {
+    const quiet = { ...empty, map: { ...empty.map, systems: [{ name: "A", system_id: 1, x: 0, y: 0 }] } };
+    const online = { ...quiet, clients: { ...quiet.clients, heartbeats: [{
+      client_type: "detector_client", online: true, details: { pilot_positions: [{ character_name: "Local", system_id: 1 }] },
+    }] } };
+    api.fetchBootstrap.mockResolvedValue(online);
+    await open("/?system=A");
+    const node = () => container.querySelector('[data-system="A"]');
+    await vi.waitFor(async () => { await flush(); expect(node()).toHaveTextContent("1"); });
+    await act(async () => fail?.());
+    api.fetchBootstrap.mockResolvedValue(quiet);
+    await act(async () => { await query.refetchQueries({ queryKey: ["bootstrap"] }); }); await flush();
+    expect(node()).not.toBeInTheDocument();
+    expect(useWorkbenchStore.getState().selectedSystemId).toBeNull();
+    expect(container.querySelector('[data-testid="map"]')).not.toHaveAttribute("data-focus");
+    api.fetchBootstrap.mockResolvedValue(online);
+    await act(async () => { await query.refetchQueries({ queryKey: ["bootstrap"] }); }); await flush();
+    expect(node()).toHaveTextContent("1");
+  });
+  it("keeps the existing stream during a failed background GET and ignores its events after unmount", async () => {
+    const quiet = { ...empty, map: { ...empty.map, systems: [{ name: "A", system_id: 1, x: 0, y: 0 }] } };
+    const online = { ...quiet, clients: { ...quiet.clients, heartbeats: [{
+      client_type: "detector_client", online: true, details: { pilot_positions: [{ character_name: "Local", system_id: 1 }] },
+    }] } };
+    api.fetchBootstrap.mockResolvedValue(quiet);
+    await open();
+    await vi.waitFor(async () => { await flush(); expect(api.connectAlerts).toHaveBeenCalledTimes(1); });
+    const oldStream = update!;
+    api.fetchBootstrap.mockRejectedValueOnce(new Error("poll failed"));
+    await act(async () => { await query.refetchQueries({ queryKey: ["bootstrap"] }); }); await flush();
+    expect(query.getQueryState(["bootstrap"])?.status).toBe("error");
+    expect(api.close).not.toHaveBeenCalled();
+    await act(async () => oldStream(online)); await flush();
+    expect(container.querySelector('[data-system="A"]')).toHaveTextContent("1");
+    expect(api.connectAlerts).toHaveBeenCalledTimes(1);
+    await act(async () => root.render(null));
+    expect(api.close).toHaveBeenCalledOnce();
+    query.clear();
+    query.setQueryData(["bootstrap"], quiet);
+    await act(async () => oldStream(online));
+    expect(query.getQueryData<BootstrapPayload>(["bootstrap"])?.clients).toEqual(quiet.clients);
+  });
+  it.each(["intel_channel", "eve-sentry-detector"])("keeps a system with ongoing %s intel after its pilot goes offline", async (source) => {
+    const intel = { ...empty, active_intel: [{ id: "intel", source, system_name: "A", name: "Hostile",
+      active: true, metadata: { contact_standing: -5 } }],
+      map: { ...empty.map, systems: [{ name: "A", system_id: 1, x: 0, y: 0 }] } };
+    api.fetchBootstrap.mockResolvedValue({ ...intel, clients: { ...empty.clients, heartbeats: [{
+      client_type: "detector_client", online: true, details: { pilot_positions: [{ character_name: "Local", system_id: 1 }] },
+    }] } });
+    await open("/?system=A");
+    const node = () => container.querySelector('[data-system="A"]');
+    await vi.waitFor(async () => { await flush(); expect(node()).toHaveTextContent("1"); });
+    await act(async () => update?.(intel)); await flush();
+    expect(node()).toHaveTextContent("0");
+    expect(useWorkbenchStore.getState().selectedSystemId).toBe(1);
   });
   it("only describes a clear monitoring area when coverage exists", () => {
     expect(intelFeedback(true, false, 1)).toBe("当前监控范围内没有敌对");
