@@ -673,6 +673,23 @@ class AuthHttpMixin:
             if user_action is None:
                 return False
             user_id, action = user_action
+            if action == "profile":
+                if not principal.is_admin or principal.auth_type != "session":
+                    raise AuthError("请使用管理员会话", 403, "admin_session_required")
+                username = payload.get("username")
+                display_name = payload.get("display_name")
+                if set(payload) != {"username", "display_name"} or not (
+                    isinstance(username, str) and isinstance(display_name, str)
+                ):
+                    raise AuthError("请填写用户名和备注字段", 400, "invalid_user_profile")
+                user = service.update_user_profile(
+                    user_id,
+                    username=username,
+                    display_name=display_name,
+                    actor_user_id=principal.user_id,
+                )
+                self._send_auth_json({"ok": True, "user": user})
+                return True
             if action == "status":
                 user = service.set_user_status(
                     user_id,
@@ -784,7 +801,7 @@ class AuthHttpMixin:
         suffix = path[len(prefix):].strip("/")
         user_id, separator, action = suffix.partition("/")
         if not separator or action not in {
-            "status", "reset-password", "keys", "service-keys",
+            "profile", "status", "reset-password", "keys", "service-keys",
         }:
             return None
         return user_id, action

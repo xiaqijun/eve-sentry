@@ -132,6 +132,7 @@ body[data-theme] .record-workspace .collection-panel .admin-record-table .ui-tab
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.record-workspace .user-row-controls { display: flex; justify-content: flex-end; align-items: center; gap: 2px; }
 .record-workspace .collection-panel .console-snapshot-time {
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
@@ -217,7 +218,6 @@ body:has(.record-workspace) .ui-drawer:is(.admin-client-drawer, .management-user
   .record-workspace .collection-command .search-field { flex: 0 1 8rem; width: 8rem; }
   .record-workspace .record-filter-options { padding-inline: 10px; justify-content: start; }
   .record-workspace .collection-panel .account-record-table .ui-table-td:first-child .record-glyph { display: none; }
-  .record-workspace .collection-panel .user-record-table :is(th, td):nth-child(4) { display: none; }
   .record-workspace .collection-panel .user-record-table .record-glyph { display: none; }
 }
 @media (any-pointer: coarse) {
@@ -225,8 +225,16 @@ body:has(.record-workspace) .ui-drawer:is(.admin-client-drawer, .management-user
   .record-workspace .collection-panel .account-record-table th:last-child { min-width: 120px; }
   .record-workspace .collection-command :is(.ui-tabs-tab,.search-field input,.ui-select-trigger,.ui-btn),
   .record-workspace .collection-panel .console-data-link { min-height: 44px; }
+  .record-workspace .user-record-table { --user-actions-width: 204px; }
+  .record-workspace .user-row-controls .ui-btn,
+  .admin-key-dialog .admin-key-actions .ui-btn { min-width: 44px; min-height: 44px; }
   .record-workspace .collection-command .search-field-clear { min-width: 44px; }
   .record-workspace .collection-command .search-field input { padding-inline-end: 44px; }
+}
+@container records (max-width: 540px) {
+  .record-workspace .user-record-table { --user-actions-width: 108px; --user-status-width: 66px; }
+  .record-workspace .collection-panel .user-record-table :is(th, td):nth-child(4) { display: none; }
+  .record-workspace .user-row-controls { display: grid; grid-template-columns: repeat(2, max-content); }
 }
 
 .ui-modal-body > .admin-create-user-form {
@@ -239,6 +247,23 @@ body:has(.record-workspace) .ui-drawer:is(.admin-client-drawer, .management-user
   display: grid;
   gap: 16px;
 }
+.admin-key-list,
+.admin-key-replacement { display: grid; gap: 12px; }
+.admin-key-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 12px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--pane-line);
+}
+.admin-key-row:last-child { border-bottom: 0; }
+.admin-key-name { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.admin-key-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.admin-key-row small,
+.admin-key-replacement p { color: var(--text-secondary); }
+.admin-key-replacement > .ui-btn { justify-self: start; }
 .admin-create-user-form .ui-form-item {
   min-width: 0;
   margin: 0;

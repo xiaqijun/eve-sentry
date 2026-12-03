@@ -345,6 +345,31 @@ class AuthRepository:
             )
         return self.user_by_id(user_id)
 
+    def update_user_profile(
+        self,
+        user_id: str,
+        *,
+        username: str,
+        username_key: str,
+        display_name: str,
+        audit: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        """Update account details and record the change in one transaction."""
+        with self._connect() as connection:
+            row = connection.execute(
+                """
+                UPDATE auth_users
+                SET username = ?, username_key = ?, display_name = ?, updated_at = ?
+                WHERE user_id = ?
+                RETURNING *
+                """,
+                (username, username_key, display_name, audit["created_at"], user_id),
+            ).fetchone()
+            if row is None:
+                return None
+            self._insert_audit(connection, audit)
+            return dict(row)
+
     def delete_user_and_dependencies(
         self,
         user_id: str,
