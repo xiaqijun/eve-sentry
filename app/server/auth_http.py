@@ -17,7 +17,6 @@ from app.server.auth import (
     AuthPrincipal,
     AuthService,
 )
-from app.server.qq_bot_runtime import QQBotIntegrationStatus
 
 
 _PUBLIC_USER_FIELDS = (
@@ -517,14 +516,10 @@ class AuthHttpMixin:
         if path == "/api/v1/admin/esi-gateway/settings":
             self._handle_esi_gateway_settings("read")
             return True
-        principal = self._require_principal()
         if path == "/api/v1/admin/bot-integrations":
-            if not principal.is_admin or principal.auth_type != "session":
-                self._send_auth_error(AuthError("请使用管理员会话", 403, "admin_session_required"))
-                return True
-            status = getattr(self._store(), "_qq_bot_integration", None)
-            self._send_auth_json({"platforms": [(status or QQBotIntegrationStatus()).snapshot()]})
+            self._handle_bot_integrations(write=False)
             return True
+        principal = self._require_principal()
         if path == "/api/v1/auth/me":
             user = service.repository.user_by_id(principal.user_id)
             payload = principal.to_dict()
@@ -575,6 +570,7 @@ class AuthHttpMixin:
             "/api/v1/me/keys",
             "/api/v1/admin/users",
             "/api/v1/admin/personnel-settings",
+            "/api/v1/admin/bot-integrations",
             "/api/v1/admin/seat-integration",
             "/api/v1/admin/seat-integration/copy-token",
             "/api/v1/admin/esi-gateway/settings",
@@ -589,6 +585,9 @@ class AuthHttpMixin:
             return True
         if path == "/api/v1/admin/seat-integration/copy-token":
             self._handle_seat_admin_token_copy()
+            return True
+        if path == "/api/v1/admin/bot-integrations":
+            self._handle_bot_integrations(write=True)
             return True
         if path in {"/api/v1/admin/esi-gateway/settings", "/api/v1/admin/esi-gateway/test"}:
             self._handle_esi_gateway_settings("test" if path.endswith("/test") else "write")
@@ -693,6 +692,21 @@ class AuthHttpMixin:
             self._send_auth_exception(exc)
             return True
         return False
+
+    def _handle_bot_integrations(self, *, write: bool) -> None:
+        try:
+            principal = self._require_principal()
+            if not principal.is_admin or principal.auth_type != "session":
+                raise AuthError("请使用管理员会话", 403, "admin_session_required")
+            integrations = getattr(self._store(), "_bot_integrations", None)
+            if integrations is None:
+                if write:
+                    raise AuthError("BOT 配置暂不可用", 503, "bot_settings_unavailable")
+                self._send_auth_json({"platforms": []})
+                return
+            self._send_auth_json(integrations.update(self._read_json()) if write else integrations.snapshot())
+        except (AuthError, ValueError, json.JSONDecodeError) as exc:
+            self._send_auth_exception(exc)
 
     def _handle_esi_gateway_settings(self, action: str) -> None:
         try:

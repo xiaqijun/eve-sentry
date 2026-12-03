@@ -187,15 +187,13 @@ def test_bot_integration_status_reads_startup_flags(tmp_path, monkeypatch, enabl
     monkeypatch.setenv("EVE_SENTRY_SERVER_QQ_BOT_APP_SECRET", app_secret)
 
     def verify_status():
-        integration = store._qq_bot_integration
-        assert integration.snapshot() == {
-            "id": "qq", "enabled": enabled, "credentials_configured": configured, "running": False,
-        }
-        if enabled:
-            assert integration.runtime.config.events_url.endswith("/api/v1/events")
-            assert ":0/" not in integration.runtime.config.events_url
-        else:
-            assert integration.runtime is None
+        qq, feishu = store._bot_integrations.snapshot()["platforms"]
+        assert qq["id"] == "qq"
+        assert qq["enabled"] is enabled
+        assert qq["credentials_configured"] is configured
+        assert qq["running"] is False
+        assert qq["editable"] is False
+        assert feishu["id"] == "feishu" and not feishu["enabled"]
 
     monkeypatch.setattr(server_main, "_wait_for_shutdown", verify_status)
     source = str(tmp_path / "absent-bot") if enabled else "~unused-bot-source"

@@ -28,20 +28,14 @@
   align-items: center;
 }
 
-.bot-platform-setup dl {
-  margin: 12px 0 0;
-}
-
-.bot-platform-setup dl > div {
+.bot-platform-setup {
   display: grid;
-  grid-template-columns: minmax(6rem, .35fr) minmax(0, 1fr);
-  gap: 8px;
-  padding: 8px 0;
-  border-top: 1px solid var(--border);
+  gap: 12px;
 }
 
-.bot-platform-setup dd {
-  min-width: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
+.bot-platform-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }

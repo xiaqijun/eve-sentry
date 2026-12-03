@@ -38,7 +38,10 @@ from app.server.http_server import (
 )
 from app.server.intel_store import IntelStore, StarSystem
 from app.server.map_config import MapConfigStore
-from app.server.qq_bot_runtime import QQBotIntegrationStatus
+from app.server.bot_integrations import BotIntegrations
+from app.server.qq_bot_plugin import QQBotPlugin
+from app.server.qq_bot_runtime import QQBotRuntimeConfig
+from app.server.seat_token_vault import EncryptedSettingVault
 from tests.auth_test_store import AuthTestStore
 
 
@@ -4394,11 +4397,18 @@ def test_bot_integrations_only_exposes_runtime_flags_to_admin_sessions(tmp_path)
     auth.create_user("pilot", "pilot-password-123", role="member")
     admin_key = auth.create_api_key(admin["user_id"], "admin API", admin["user_id"])
     server = IntelHTTPServer(store, port=0, auth_service=auth)
+    vault = EncryptedSettingVault(auth.repository, tmp_path / "bot-plugins.key", "bot_plugin.qq")
+    config = QQBotRuntimeConfig(tmp_path, "", "existing-app", "private-startup-value", "", "")
+    plugin = QQBotPlugin(server, config, False, vault)
+    store._bot_integrations = BotIntegrations(plugin)
     server.start()
     try:
         def session(username):
-            token = auth.login(username, f"{username}-password-123")["session_token"]
-            return {"Cookie": f"{SESSION_COOKIE_NAME}={token}"}
+            login = auth.login(username, f"{username}-password-123")
+            return {
+                "Cookie": f"{SESSION_COOKIE_NAME}={login['session_token']}",
+                "X-CSRF-Token": login["csrf_token"],
+            }
 
         url = f"{server.url}/api/v1/admin/bot-integrations"
         admin_session = session("admin")
@@ -4409,21 +4419,23 @@ def test_bot_integrations_only_exposes_runtime_flags_to_admin_sessions(tmp_path)
         status, response_headers, data = authenticated_request(url, headers=admin_session)
         assert status == 200
         assert response_headers["Cache-Control"] == "no-store"
-        assert data == {"platforms": [
-            {"id": "qq", "enabled": False, "credentials_configured": False, "running": False},
-        ]}
-
-        runtime = SimpleNamespace(running=False, last_error="private diagnostic")
-        store._qq_bot_integration = QQBotIntegrationStatus(
-            enabled=True, credentials_configured=True, runtime=runtime,
-        )
-        for running in (False, True, False):
-            runtime.running = running
-            status, _, data = authenticated_request(url, headers=admin_session)
-            assert status == 200
-            assert data == {"platforms": [
-                {"id": "qq", "enabled": True, "credentials_configured": True, "running": running},
-            ]}
+        [initial] = data["platforms"]
+        assert initial["id"] == "qq" and initial["editable"]
+        assert initial["credentials_configured"] and not initial["running"]
+        assert "private-startup-value" not in json.dumps(data)
+        update = {"id": "qq", "enabled": False, "revision": initial["revision"],
+                  "fields": {"app_secret": "private-web-value"}}
+        for headers, code in ((None, 401), (bearer, 403), (session("pilot"), 403),
+                              ({"Cookie": admin_session["Cookie"]}, 403)):
+            assert authenticated_request(url, "POST", update, headers)[0] == code
+        status, _, data = authenticated_request(url, "POST", update, admin_session)
+        assert status == 200
+        assert data["platforms"][0]["revision"] != initial["revision"]
+        assert "private-web-value" not in json.dumps(data)
+        assert "private-web-value" not in auth.repository.setting("bot_plugin.qq")
+        assert QQBotPlugin(server, config, True, vault).config.app_secret == "private-web-value"
+        assert not QQBotPlugin(server, config, True, vault).enabled
+        assert authenticated_request(url, "POST", update, admin_session)[0] == 409
     finally:
         server.stop()
         auth.close()

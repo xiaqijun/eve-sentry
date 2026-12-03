@@ -4,19 +4,17 @@ import argparse
 import logging
 import signal
 import threading
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from app.server.bot_integrations import BotIntegrations
+from app.server.feishu_bot_plugin import FeishuBotPlugin
 from app.server.http_server import IntelHTTPServer
 from app.server.intel_store import IntelStore
 from app.server.map_config import MapConfigStore
-from app.server.qq_bot_runtime import (
-    EmbeddedEventSource,
-    QQBotIntegrationStatus,
-    QQBotRuntime,
-    QQBotRuntimeConfig,
-)
+from app.server.qq_bot_plugin import QQBotPlugin
+from app.server.qq_bot_runtime import QQBotRuntimeConfig
+from app.server.seat_token_vault import EncryptedSettingVault
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -263,39 +261,34 @@ def main(argv: list[str] | None = None) -> int:
         server_options["auth_service"] = auth_service
     server = IntelHTTPServer(store, **server_options)
     started = False
-    qq_bot_runtime = None
+    bot_integrations = None
     try:
         from app.esi.personnel_setup import configure_personnel
         from app.server.personnel_settings import PersonnelSettings
         personnel_settings = PersonnelSettings(store, args, resolver, auth_service)
         configure_personnel(store, args, resolver, configuration=personnel_settings.startup_values())
         store._personnel_settings = personnel_settings
-        bot_source = ""
-        if args.enable_qq_bot:
-            bot_source = str(args.qq_bot_source or "").strip()
-            if not bot_source:
-                bot_source = str(Path(__file__).resolve().parents[2] / "bot" / "src")
+        bot_source = str(args.qq_bot_source or "").strip() or Path(__file__).resolve().parents[2] / "bot" / "src"
         bot_config = QQBotRuntimeConfig.from_environment(bot_source, events_url="")
-        bot_integration = QQBotIntegrationStatus(
-            enabled=args.enable_qq_bot,
-            credentials_configured=bool(bot_config.app_id and bot_config.app_secret),
+        key_path = Path(args.config).with_suffix(".bot-plugins.key")
+        qq_vault = feishu_vault = None
+        if auth_service is not None:
+            qq_vault = EncryptedSettingVault(auth_service.repository, key_path, "bot_plugin.qq")
+            feishu_vault = EncryptedSettingVault(auth_service.repository, key_path, "bot_plugin.feishu")
+        bot_integrations = BotIntegrations(
+            QQBotPlugin(server, bot_config, args.enable_qq_bot, qq_vault),
+            FeishuBotPlugin(server, feishu_vault),
         )
-        store._qq_bot_integration = bot_integration
+        store._bot_integrations = bot_integrations
         server.start()
         started = True
-        if args.enable_qq_bot:
-            qq_bot_runtime = QQBotRuntime(
-                replace(bot_config, events_url=f"{server.url}/api/v1/events"),
-                event_source=EmbeddedEventSource(server),
-            )
-            bot_integration.runtime = qq_bot_runtime
-            qq_bot_runtime.start()
+        bot_integrations.start()
         print(f"Intel map: {server.url}")
         _wait_for_shutdown()
     finally:
         try:
-            if qq_bot_runtime is not None:
-                qq_bot_runtime.stop()
+            if bot_integrations is not None:
+                bot_integrations.stop()
         finally:
             try:
                 if started:
