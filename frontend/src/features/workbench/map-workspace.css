@@ -89,16 +89,6 @@ body[data-theme] .sentry-map-stage .tactical-star-map-empty {
   padding: 16px;
   text-align: center;
 }
-.star-map-empty-feedback .star-map-empty-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  pointer-events: auto;
-}
-.star-map-empty-actions > :is(a, button) {
-  min-height: 34px;
-}
 .sentry-map-workspace > .map-status-alert { margin-block-end: 8px; border-color: var(--border); }
 .map-scope-dialog {
   max-width: min(30rem, calc(100vw - 24px));
@@ -200,7 +190,6 @@ body[data-theme] .sentry-map-stage .tactical-star-map-empty {
   .map-scope-dialog [data-slot="dialog-footer"] button,
   .map-scope-fields > [data-slot="button"],
   .map-scope-fields .ui-select-trigger,
-  .star-map-empty-actions > :is(a, button),
   .map-status-bar .sentry-map-legend > summary { min-height: 44px; }
 }
 @media (min-width: 1001px) {

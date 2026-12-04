@@ -65,17 +65,19 @@ describe("star map feedback and location", () => {
     expect(container.querySelector('[aria-label="态势统计"] .workspace-metric-value')).toHaveTextContent("—");
     expect(container).not.toHaveTextContent("暂无实时敌对目标");
   });
-  it("explains missing coverage and offers recovery paths", async () => {
+  it("leaves the map canvas clear when there is no activity", async () => {
     api.fetchBootstrap.mockResolvedValue(empty); await open();
-    expect(container).toHaveTextContent("暂无在线监控，暂不能判断星系是否安全");
-    expect(container.querySelector('a[href="/dashboard#coverage"]')).toHaveTextContent("查看监控覆盖");
+    expect(container.querySelector('[data-testid="map"]')).toBeEmptyDOMElement();
+    expect(container.querySelector('[aria-label="态势统计"]')).toHaveTextContent("未覆盖");
   });
-  it("labels initial failure and lets a refresh recover", async () => {
+  it("shows initial failure and clears the canvas after data recovers", async () => {
     api.fetchBootstrap.mockRejectedValueOnce(new Error("offline")).mockResolvedValue(empty); await open();
     expect(container).toHaveTextContent("实时态势数据加载失败，请刷新后重试");
-    const refresh = [...container.querySelectorAll("button")].find((button) => button.textContent === "刷新数据")!;
-    await act(async () => refresh.click()); await flush();
-    expect(container).toHaveTextContent("暂无在线监控，暂不能判断星系是否安全");
+    const canvas = container.querySelector('[data-testid="map"]');
+    expect(canvas).not.toHaveTextContent("查看监控覆盖");
+    expect(canvas).not.toHaveTextContent("刷新数据");
+    await act(async () => query.refetchQueries({ queryKey: ["bootstrap"] })); await flush();
+    expect(container.querySelector('[data-testid="map"]')).toBeEmptyDOMElement();
   });
   it("keeps stream failure visible until a new snapshot arrives without reconnecting on renders", async () => {
     api.fetchBootstrap.mockResolvedValue(empty); await open();
@@ -83,7 +85,7 @@ describe("star map feedback and location", () => {
     await act(async () => fail?.());
     expect(container).toHaveTextContent("数据更新异常，当前显示上次数据，不代表最新态势");
     await act(async () => update?.(empty)); await flush();
-    expect(container).toHaveTextContent("暂无在线监控，暂不能判断星系是否安全");
+    expect(container.querySelector('[data-testid="map"]')).toBeEmptyDOMElement();
     expect(api.connectAlerts).toHaveBeenCalledTimes(1);
   });
   it("selects a system from the URL and clears the location on reset", async () => {
@@ -184,7 +186,7 @@ describe("star map feedback and location", () => {
     expect(container.querySelector('[data-testid="map"]')).not.toHaveAttribute("data-focus");
     expect(useWorkbenchStore.getState().selectedSystemId).toBeNull();
     await act(async () => update?.(snapshot([]))); await flush();
-    expect(container).toHaveTextContent("暂无在线监控");
+    expect(container.querySelector('[data-testid="map"]')).toBeEmptyDOMElement();
     await act(async () => update?.(snapshot([local]))); await flush();
     expect(node("S-KSWL")).toHaveTextContent("1");
     expect(useWorkbenchStore.getState().selectedSystemId).toBeNull();
@@ -205,7 +207,7 @@ describe("star map feedback and location", () => {
     await open();
     await vi.waitFor(async () => {
       await flush();
-      expect(container).toHaveTextContent("暂无在线监控");
+      expect(container.querySelector('[data-testid="map"]')).toBeEmptyDOMElement();
       expect(node()).not.toBeInTheDocument();
       expect(useWorkbenchStore.getState().selectedSystemId).toBeNull();
     });

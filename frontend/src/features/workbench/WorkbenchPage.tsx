@@ -4,11 +4,10 @@ import { Alert, AlertDescription } from "@/components/ui/mira/alert";
 import { Button } from "@/components/ui/mira/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from "@/components/ui/mira/empty";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/mira/select";
-import { Spinner } from "@/components/ui/mira/spinner";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/mira/tooltip";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, Orbit, Scan, Shapes } from "lucide-react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 
 import { connectAlerts, fetchGateMap } from "./api";
 import { applyLiveBootstrap, bootstrapKey, fetchLiveBootstrap } from "./liveBootstrap";
@@ -194,20 +193,15 @@ export function WorkbenchPage() {
     item.kind === "system" && item.monitorOnlineCount > 0,
   ).length;
   const feedback = intelFeedback(Boolean(bootstrap), dataFailed, onlineMonitorNodeCount);
-  const emptyContent = <Empty className="star-map-empty-feedback" role="status">
-    <EmptyHeader>
-      <EmptyMedia variant="icon"><Orbit aria-hidden="true" /></EmptyMedia>
-      <EmptyDescription>
-        {bootstrap && topology.isPending && requestedSystem ? "正在加载星门拓扑…" : feedback}
-      </EmptyDescription>
-    </EmptyHeader>
-    {(bootstrap || dataFailed) && <div className="star-map-empty-actions">
-      <Button asChild variant="outline"><Link to="/dashboard#coverage">查看监控覆盖</Link></Button>
-      <Button variant="outline" disabled={bootstrapQuery.isFetching} onClick={() => void bootstrapQuery.refetch()}>
-        {bootstrapQuery.isFetching && <Spinner data-icon="inline-start" aria-hidden="true" />}刷新数据
-      </Button>
-    </div>}
-  </Empty>;
+  const loadingRequestedSystem = bootstrap && topology.isPending && requestedSystem;
+  const emptyContent = !bootstrap || dataFailed || loadingRequestedSystem ? (
+    <Empty className="star-map-empty-feedback" role="status">
+      <EmptyHeader>
+        <EmptyMedia variant="icon"><Orbit aria-hidden="true" /></EmptyMedia>
+        <EmptyDescription>{loadingRequestedSystem ? "正在加载星门拓扑…" : feedback}</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  ) : null;
   const missingRequestedSystem = requestedSystem && topology.isSuccess && !topology.isPlaceholderData && requestedId === undefined;
   return (
     <div className="sentry-map-workspace">
@@ -286,7 +280,7 @@ export function WorkbenchPage() {
                 <TooltipTrigger asChild>
                   <span className="star-map-coverage-hint" tabIndex={0} aria-label="在线监控星系 0，暂无监控覆盖">0 <small>未覆盖</small></span>
                 </TooltipTrigger>
-                <TooltipContent sideOffset={5}>暂无在线监控，暂不能判断星系是否安全</TooltipContent>
+                <TooltipContent sideOffset={5}>暂无在线监控</TooltipContent>
               </Tooltip>
             </TooltipProvider>
           ) : bootstrap ? onlineMonitorNodeCount : "—"} />
