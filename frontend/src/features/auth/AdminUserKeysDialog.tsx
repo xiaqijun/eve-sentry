@@ -1,6 +1,5 @@
 import { useEffect, useState, type RefObject } from "react";
-import { ConfirmDialog, Field, Input, Modal } from "@/components/ui";
-import { Button } from "@pikoloo/darwin-ui/button";
+import { Button, ConfirmDialog, Field, Input, Modal } from "@/components/ui";
 import { KeyStatusTag } from "@/components/ManagementPage";
 import { useOperationFeedback } from "@/components/operationFeedback";
 import { copyToClipboard } from "@/lib/clipboard";
@@ -112,19 +111,19 @@ export function AdminUserKeysDialog({ user, updateOnly, close, reload, returnFoc
     const { previous, secret } = replacement;
     const oldKeyActive = !replacement.revoked && user.keys.some((key) => key.key_id === previous.key_id && key.status === "active");
     const back = () => { dialog.setError(""); setReplacement(undefined); };
-    return <Modal title="更新密钥" size="compact" layout="darwin" className="admin-key-dialog" busy={dialog.busy} close={back}
+    return <Modal title="更新密钥" size="compact" layout="record" className="admin-key-dialog" busy={dialog.busy} close={back}
       returnFocusRef={returnFocusRef} footer={<>
         <Button type="button" variant="secondary" data-dialog-action="secondary" onClick={back} disabled={dialog.busy}>返回</Button>
         {secret ? (
           oldKeyActive ? <Button type="button" variant="destructive" data-dialog-action="destructive" disabled={dialog.busy} onClick={() => void finishReplacement()}>吊销旧密钥</Button> : null
-        ) : <Button type="button" variant="primary" data-dialog-action="primary" disabled={dialog.busy} onClick={() => void issueReplacement()}>签发新密钥</Button>}
+        ) : <Button type="button" variant="default" data-dialog-action="primary" disabled={dialog.busy} onClick={() => void issueReplacement()}>签发新密钥</Button>}
       </>}>
       <div className="admin-key-replacement">
         <div className="admin-key-target"><KeyIdentity record={previous} context={user.username} /></div>
         {secret ? <>
           <div className="admin-key-secret">
             <Field label="新密钥"><Input.Password value={secret} readOnly /></Field>
-            <Button type="button" variant="secondary" size="sm" data-dialog-action="secondary" leftIcon={<Copy size={14} aria-hidden="true" />} aria-label="复制新密钥" onClick={() => void copyReplacement(secret)}>复制</Button>
+            <Button type="button" variant="secondary" size="sm" data-dialog-action="secondary" icon={<Copy size={14} aria-hidden="true" />} aria-label="复制新密钥" onClick={() => void copyReplacement(secret)}>复制</Button>
           </div>
           <p className="admin-key-hint" role="status">{oldKeyActive ? "设备换用新密钥后，再吊销旧密钥。" : "旧密钥已吊销。"}</p>
         </> : <p className="admin-key-hint">签发新密钥后，旧密钥仍然有效。</p>}
@@ -140,7 +139,7 @@ export function AdminUserKeysDialog({ user, updateOnly, close, reload, returnFoc
     unavailable: "签发设置暂不可用",
   }[issuance];
 
-  return <Modal title={`${updateOnly ? "更新密钥" : "客户端密钥"} · ${user.username}`} layout="darwin" className="admin-key-dialog" close={close} busy={dialog.busy} returnFocusRef={returnFocusRef}>
+  return <Modal title={`${updateOnly ? "更新密钥" : "客户端密钥"} · ${user.username}`} layout="record" className="admin-key-dialog" close={close} busy={dialog.busy} returnFocusRef={returnFocusRef}>
     <div className="admin-key-list">
       {visibleKeys.length > 0 ? <div className="admin-key-items">{visibleKeys.map((key) => (
         <div key={key.key_id} className="admin-key-row">

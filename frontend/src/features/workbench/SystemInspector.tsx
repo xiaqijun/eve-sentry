@@ -1,10 +1,24 @@
+import {
+  AvatarFallback,
+  AvatarImage,
+  AvatarRoot as Avatar,
+  Button,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyState as Empty,
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@/components/ui";
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight, Crosshair, ExternalLink, Orbit, Radio, UserRound, Users, Waypoints, X } from "lucide-react";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/mira/avatar";
-import { Button } from "@/components/ui/mira/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from "@/components/ui/mira/empty";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/mira/sheet";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/mira/tabs";
+
 import type { TacticalGraphNode, TacticalHostileIntel } from "./tacticalGraph";
 import "./system-inspector.css";
 

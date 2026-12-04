@@ -1,9 +1,27 @@
+import {
+  Alert,
+  Avatar,
+  Badge,
+  Button,
+  CardContent,
+  CardHeader,
+  CardSurface as Card,
+  CardTitle,
+  Descriptions,
+  Drawer,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyState as MiraEmpty,
+  Spin,
+  Table,
+  Tag,
+  Typography,
+  type TableColumnProps,
+} from "@/components/ui";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Alert, Avatar, Descriptions, Drawer, Empty, Spin, Table, Tag, Typography, type TableColumnProps } from "@/components/ui";
-import { Badge } from "@/components/ui/mira/badge";
-import { Button } from "@/components/ui/mira/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/mira/card";
-import { Empty as MiraEmpty, EmptyDescription, EmptyHeader, EmptyMedia } from "@/components/ui/mira/empty";
+
 import { RefreshCw as IconRefresh } from "lucide-react";
 import {
   ChevronRight,
@@ -246,7 +264,7 @@ export function DashboardPage() {
         <IconRefresh aria-hidden="true" className={refreshing ? "motion-safe:animate-spin" : undefined} />
         <span className="sr-only">刷新实时数据</span>
       </Button>
-      <Button asChild><a href="/"><MapPin data-icon="inline-start" aria-hidden="true" />打开星图</a></Button>
+      <Button asChild variant="default"><a href="/"><MapPin data-icon="inline-start" aria-hidden="true" />打开星图</a></Button>
     </div>
   );
   const status = (

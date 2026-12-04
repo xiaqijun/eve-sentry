@@ -1,10 +1,25 @@
+import {
+  AlertDescription,
+  Button,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyState as Empty,
+  InlineAlert as Alert,
+  MetricValue,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectRoot as Select,
+  SelectTrigger,
+  SelectValue,
+  TooltipContent,
+  TooltipProvider,
+  TooltipRoot as Tooltip,
+  TooltipTrigger,
+} from "@/components/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MetricValue } from "@/components/ui";
-import { Alert, AlertDescription } from "@/components/ui/mira/alert";
-import { Button } from "@/components/ui/mira/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from "@/components/ui/mira/empty";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/mira/select";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/mira/tooltip";
+
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, Orbit, Scan, Shapes } from "lucide-react";
 import { useSearchParams } from "react-router-dom";

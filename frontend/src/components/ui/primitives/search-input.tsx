@@ -1,5 +1,6 @@
 import { useRef, type InputHTMLAttributes } from "react";
 import { X } from "lucide-react";
+import { Input } from "../mira/input";
 import { msg } from "@/lib/i18n";
 import "./search-input.css";
 
@@ -20,7 +21,7 @@ export function SearchInput({
   const input = useRef<HTMLInputElement>(null);
   return (
     <div className="search-field">
-      <input
+      <Input
         {...props}
         ref={input}
         type="text"

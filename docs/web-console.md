@@ -90,8 +90,7 @@ ESI 网关观测页以 114 业务缓存为主口径，按完整 OCR 名单中的
 
 ## 组件体系与主题
 
-当前共享组件由 Tailwind CSS、Radix 与部分 Darwin UI 实现。新增和迁移的公共控件采用
-shadcn/ui 的 Radix 基础与 Mira 样式，通过 `frontend/src/components/ui/` 接入。
+共享组件采用 Tailwind CSS 与 shadcn/ui Radix + Mira，通过 `@/components/ui` 接入。
 全局导航和登录页提供系统、浅色、深色三档，选择保存在浏览器中。组件、浮层和 Canvas
 使用统一的主题语义。具体控件规则与迁移方式见 [Web 管理台 UI 规范](frontend-ui.md)。
 

@@ -1,11 +1,24 @@
+import {
+  AlertDescription,
+  Button,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  FieldControl as Field,
+  FieldGroup,
+  FieldLabel,
+  InlineAlert as Alert,
+  MultiSelect,
+  Spinner,
+  SwitchControl as Switch,
+} from "@/components/ui";
 import { useId, useMemo, useState } from "react";
-import { MultiSelect } from "@/components/ui";
-import { Alert, AlertDescription } from "@/components/ui/mira/alert";
-import { Button } from "@/components/ui/mira/button";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/mira/dialog";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/mira/field";
-import { Spinner } from "@/components/ui/mira/spinner";
-import { Switch } from "@/components/ui/mira/switch";
+
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert } from "lucide-react";
 import { useOperationFeedback } from "../../components/operationFeedback";
@@ -117,7 +130,7 @@ export function MapSettingsButton() {
       </div>
       <DialogFooter>
         <DialogClose asChild><Button variant="outline" disabled={saving}>取消</Button></DialogClose>
-        <Button disabled={loading || !draft || count === 0 || saving} aria-busy={saving} onClick={() => void save()}>
+        <Button variant="default" disabled={loading || !draft || count === 0 || saving} aria-busy={saving} onClick={() => void save()}>
           {saving && <Spinner data-icon="inline-start" aria-hidden="true" />}保存并应用
         </Button>
       </DialogFooter>

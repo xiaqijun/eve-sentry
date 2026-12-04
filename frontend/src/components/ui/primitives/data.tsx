@@ -1,4 +1,4 @@
-import { Table as DarwinTable, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from "@pikoloo/darwin-ui/table";
+import { Table as MiraTable, TableBody, TableCell, TableHeader, TableHead, TableRow } from "../mira/table";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState, type ComponentProps, type Key, type ReactNode } from "react";
 import { msg } from "@/lib/i18n";
@@ -28,15 +28,15 @@ export function Table<Row extends object>({ columns, data, rowKey, rowClassName,
   const currentPage = Math.min(page, Math.max(1, Math.ceil(data.length / pageSize)));
   const rows = pagination ? data.slice((currentPage - 1) * pageSize, currentPage * pageSize) : data;
   return (
-    <div className={cn("ui-table darwin-data-table", className)} data-size={size} aria-busy={loading || undefined}>
+    <div className={cn("ui-table sentry-data-table", className)} data-size={size} aria-busy={loading || undefined}>
       <TableViewport style={{ maxHeight: scroll?.y }}>
         <div style={{ minWidth: scroll?.x }}>
-          <DarwinTable>
-            <TableHead><tr>{columns.map((column, index) => (
-              <TableHeaderCell scope="col" key={column.dataIndex ?? index} className="ui-table-th" style={{ width: column.width }}>
+          <MiraTable containerClassName="contents">
+            <TableHeader><tr>{columns.map((column, index) => (
+              <TableHead scope="col" key={column.dataIndex ?? index} className="ui-table-th" style={{ width: column.width }}>
                 {column.title}
-              </TableHeaderCell>
-            ))}</tr></TableHead>
+              </TableHead>
+            ))}</tr></TableHeader>
             <TableBody>
               {rows.map((row, index) => {
                 const values = row as Record<string, Row[keyof Row]>;
@@ -54,7 +54,7 @@ export function Table<Row extends object>({ columns, data, rowKey, rowClassName,
                 {loading ? <Spin /> : <Empty description={noDataElement} />}
               </TableCell></tr>}
             </TableBody>
-          </DarwinTable>
+          </MiraTable>
         </div>
       </TableViewport>
       {pagination && data.length > pageSize &&

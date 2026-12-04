@@ -1,8 +1,15 @@
+import {
+  Badge,
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Badge } from "@/components/ui/mira/badge";
-import { Button } from "@/components/ui/mira/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/mira/dropdown-menu";
+
 import { Check, ChevronDown, MapPin } from "lucide-react";
 import ForceGraph2D, {
   type ForceGraphMethods,

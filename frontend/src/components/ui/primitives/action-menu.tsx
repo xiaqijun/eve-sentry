@@ -1,5 +1,5 @@
 import { type ComponentProps, type ReactElement, type ReactNode } from "react";
-import { DropdownMenu } from "radix-ui";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../mira/dropdown-menu";
 import { cn } from "@/lib/utils";
 import "./controls.css";
 
@@ -11,17 +11,15 @@ export function ActionMenu({ label, trigger, children, ...props }: {
   onOpenChange?: (open: boolean) => void;
 }) {
   return (
-    <DropdownMenu.Root {...props}>
-      <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content className="ui-menu-content" align="end" sideOffset={4} collisionPadding={8} aria-label={label}>
-          {children}
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    <DropdownMenu {...props}>
+      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+      <DropdownMenuContent className="ui-menu-content w-max" align="end" collisionPadding={8} aria-label={label}>
+        {children}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
-export function ActionMenuItem({ className, destructive, ...props }: ComponentProps<typeof DropdownMenu.Item> & { destructive?: boolean }) {
-  return <DropdownMenu.Item {...props} className={cn("ui-menu-item", destructive && "ui-menu-item-destructive", className)} />;
+export function ActionMenuItem({ className, destructive, ...props }: ComponentProps<typeof DropdownMenuItem> & { destructive?: boolean }) {
+  return <DropdownMenuItem variant={destructive ? "destructive" : "default"} {...props} className={cn("ui-menu-item", destructive && "ui-menu-item-destructive", className)} />;
 }

@@ -1,10 +1,14 @@
-import { CircleAlert, Info, LoaderCircle, PackageOpen } from "lucide-react";
-import { Tooltip as TooltipPrimitive } from "radix-ui";
+import { CircleAlert, Info, PackageOpen } from "lucide-react";
+import { Tooltip as MiraTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../mira/tooltip";
+import { Avatar as MiraAvatar, AvatarFallback } from "../mira/avatar";
+import { Alert as MiraAlert, AlertDescription } from "../mira/alert";
+import { Empty as MiraEmpty, EmptyHeader, EmptyMedia, EmptyDescription } from "../mira/empty";
+import { Spinner } from "../mira/spinner";
 import type { ComponentProps, CSSProperties, ReactElement, ReactNode } from "react";
 import { msg } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { Badge, type BadgeVariant } from "@pikoloo/darwin-ui/badge";
-import { Card as Surface, CardContent, CardHeader, CardTitle } from "@pikoloo/darwin-ui/card";
+import { Badge } from "../mira/badge";
+import { Card as Surface, CardContent, CardHeader, CardTitle } from "../mira/card";
 import "./controls.css";
 
 type ContentProps = { children?: ReactNode; className?: string; style?: CSSProperties };
@@ -12,9 +16,9 @@ type ContentProps = { children?: ReactNode; className?: string; style?: CSSPrope
 export function Card({ title, extra, loading, children, className, ...props }:
   Omit<ComponentProps<"div">, "title"> & { title?: ReactNode; extra?: ReactNode; loading?: boolean }) {
   return (
-    <Surface className={cn("ui-card", className)} aria-busy={loading || undefined} {...props}>
+    <Surface className={cn("ui-card gap-0 py-0", className)} aria-busy={loading || undefined} {...props}>
       {title != null || extra != null ? (
-        <CardHeader className="ui-card-header flex-row items-center justify-between gap-3 space-y-0 border-b p-4">
+        <CardHeader className="ui-card-header flex flex-row items-center justify-between gap-3 space-y-0 border-b p-4">
           {typeof title === "string" ? <CardTitle className="ui-card-header-title min-w-0">{title}</CardTitle> :
             <div className="ui-card-header-title min-w-0">{title}</div>}
           {extra != null && <div className="ui-card-extra">{extra}</div>}
@@ -60,37 +64,38 @@ function Title({ heading = 2, className, ...props }: ContentProps & { heading?: 
 
 export const Typography = { Text, Paragraph, Title };
 
-const badgeVariants: Record<string, BadgeVariant> = {
-  red: "destructive", green: "success", orange: "warning", gold: "warning", blue: "info", cyan: "info",
-};
-
 export function Tag({ color = "gray", className, children, style }: ContentProps & { color?: string }) {
-  return <Badge variant={badgeVariants[color] ?? "secondary"} className={cn("ui-tag", className)}
+  return <Badge variant="secondary" className={cn("ui-tag", className)}
     data-tone={color} style={style}>{children}</Badge>;
 }
 
 export function Avatar({ size = 32, children, className }: ContentProps & { size?: number }) {
-  return <span className={cn("ui-avatar inline-grid shrink-0 place-items-center rounded-full bg-accent text-accent-foreground", className)}
-    style={{ width: size, height: size }}>{children}</span>;
+  return <MiraAvatar className={cn("ui-avatar", className)} style={{ width: size, height: size }}>
+    <AvatarFallback>{children}</AvatarFallback>
+  </MiraAvatar>;
 }
 
 export function Alert({ type = "info", content, className, ...props }: { content: ReactNode; type?: "info" | "warning" | "error" | "success"; className?: string; closable?: false }) {
   const Icon = type === "error" || type === "warning" ? CircleAlert : Info;
-  return <div className={cn("ui-alert flex items-start gap-2 rounded-lg border px-3 py-2", className)} data-tone={type}
+  return <MiraAlert className={cn("ui-alert grid-cols-[auto_minmax(0,1fr)] gap-2 border px-3 py-2", className)} data-tone={type}
     role={props.closable === false ? undefined : type === "error" ? "alert" : undefined}>
-    <Icon size={16} aria-hidden="true" className="mt-0.5 shrink-0" /><div className="min-w-0">{content}</div>
-  </div>;
+    <Icon size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+    <AlertDescription className="min-w-0 text-current">{content}</AlertDescription>
+  </MiraAlert>;
 }
 
 export function Empty({ description }: { description?: ReactNode }) {
-  return <div className="ui-empty grid justify-items-center gap-2 text-sm text-muted-foreground">
-    <PackageOpen aria-hidden="true" size={32} /><div className="ui-empty-description">{description ?? msg("暂无数据")}</div>
-  </div>;
+  return <MiraEmpty className="ui-empty border-0 p-0">
+    <EmptyHeader>
+      <EmptyMedia variant="icon"><PackageOpen aria-hidden="true" /></EmptyMedia>
+      <EmptyDescription className="ui-empty-description">{description ?? msg("暂无数据")}</EmptyDescription>
+    </EmptyHeader>
+  </MiraEmpty>;
 }
 
 export function Spin({ tip }: { tip?: ReactNode }) {
   return <span className="ui-spin inline-flex items-center gap-2 text-muted-foreground" role="status">
-    <LoaderCircle aria-hidden="true" size={18} className="animate-spin" />{tip ?? <span className="sr-only">{msg("加载中")}</span>}
+    <Spinner aria-hidden="true" role={undefined} aria-label={undefined} className="size-[18px]" />{tip ?? <span className="sr-only">{msg("加载中")}</span>}
   </span>;
 }
 
@@ -107,12 +112,10 @@ export function Progress({ percent, showText, label }: { percent: number; showTe
 }
 
 export function Tooltip({ content, children }: { content: ReactNode; children: ReactElement; trigger?: ("hover" | "focus")[] }) {
-  return <TooltipPrimitive.Provider delayDuration={300}><TooltipPrimitive.Root>
-    <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
-    <TooltipPrimitive.Portal>
-      <TooltipPrimitive.Content sideOffset={5} className="ui-tooltip z-[1200] max-w-72 rounded-md border border-border bg-card px-2 py-1 text-xs text-foreground shadow-md">{content}</TooltipPrimitive.Content>
-    </TooltipPrimitive.Portal>
-  </TooltipPrimitive.Root></TooltipPrimitive.Provider>;
+  return <TooltipProvider delayDuration={300}><MiraTooltip>
+    <TooltipTrigger asChild>{children}</TooltipTrigger>
+    <TooltipContent sideOffset={5} className="ui-tooltip z-[1200]">{content}</TooltipContent>
+  </MiraTooltip></TooltipProvider>;
 }
 
 function Row({ gutter = 0, className, children }: ContentProps & { gutter?: number | [number, number] }) {

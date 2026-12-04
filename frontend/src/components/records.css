@@ -174,7 +174,7 @@ body[data-theme] .record-workspace .collection-panel .account-record-table :is(.
 .record-workspace .inspector-heading h2 { font-size: 17px; line-height: 1.35; letter-spacing: -.02em; }
 .record-workspace .inspector-body { padding: 8px var(--workspace-card-inset) 16px; }
 .record-workspace .record-inspector,
-body:has(.record-workspace) .ui-drawer:is(.admin-client-drawer, .management-user-drawer, :has(.ui-drawer-body > .ui-descriptions)) {
+body:has(.record-workspace) .ui-drawer:is(.management-user-drawer, :has(.ui-drawer-body > .ui-descriptions)) {
   border-color: var(--pane-line);
   background: var(--pane-surface);
   & :is(.inspector-heading,.ui-drawer-header) {

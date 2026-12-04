@@ -9,6 +9,7 @@
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
+  max-width: none;
   width: min(var(--dialog-width, 440px), calc(100vw - 40px));
   max-height: calc(100dvh - 40px);
   overflow-y: auto;
@@ -120,7 +121,7 @@
   min-width: 0;
 }
 
-.ui-dialog-surface.ui-modal[data-layout="darwin"] {
+.ui-dialog-surface.ui-modal[data-layout="record"] {
   --dialog-width: 520px;
   --dialog-inset: 20px;
   --dialog-control-height: 38px;
@@ -203,10 +204,10 @@
 }
 
 @media (max-width: 600px) {
-  .ui-dialog-surface.ui-modal[data-layout="darwin"] { --dialog-inset: 16px; }
+  .ui-dialog-surface.ui-modal[data-layout="record"] { --dialog-inset: 16px; }
 }
 @media (any-pointer: coarse) {
-  .ui-dialog-surface.ui-modal[data-layout="darwin"] {
+  .ui-dialog-surface.ui-modal[data-layout="record"] {
     --dialog-control-height: 44px;
 
     & :is(.ui-modal-header > button, button[data-dialog-action]) { min-width: 44px; min-height: 44px; }

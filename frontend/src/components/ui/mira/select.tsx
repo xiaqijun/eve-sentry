@@ -50,7 +50,7 @@ function SelectTrigger({
       {children}
       <SelectPrimitive.Icon asChild>
         <ChevronDown aria-hidden="true"
-          className="pointer-events-none size-3.5 text-muted-foreground"
+          className="ui-select-chevron pointer-events-none size-3.5 text-muted-foreground"
         />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
@@ -154,4 +154,6 @@ function SelectScrollDownButton({
   )
 }
 
-export { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue }
+const SelectLabel = SelectPrimitive.Label
+
+export { Select, SelectLabel, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue }

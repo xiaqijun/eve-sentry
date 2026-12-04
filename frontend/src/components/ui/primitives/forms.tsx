@@ -1,6 +1,8 @@
-import { Input as DarwinInput } from "@pikoloo/darwin-ui/input";
+import { Input as MiraInput } from "../mira/input";
 import { ChevronDown, Eye, EyeOff } from "lucide-react";
-import { Popover, Switch as SwitchPrimitive } from "radix-ui";
+import { Popover } from "radix-ui";
+import { Switch as MiraSwitch } from "../mira/switch";
+import { Field as MiraField, FieldLabel } from "../mira/field";
 import { cloneElement, createContext, useContext, useId, useState } from "react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { msg } from "@/lib/i18n";
@@ -14,17 +16,17 @@ type InputProps = Omit<ComponentProps<"input">, "onChange"> & {
   allowClear?: boolean;
 };
 
-function TextInput({ className, onChange, ...props }: Omit<ComponentProps<typeof DarwinInput>, "onChange"> & {
+function TextInput({ className, onChange, type = "text", ...props }: Omit<ComponentProps<typeof MiraInput>, "onChange"> & {
   onChange?: (value: string) => void;
 }) {
-  return <DarwinInput {...props} className={cn("ui-input", className)}
+  return <MiraInput {...props} type={type} className={cn("ui-input", className)}
     onChange={onChange ? (event) => onChange(event.currentTarget.value) : undefined} />;
 }
 
 function Password({ className, onChange, allowClear, ...props }: InputProps) {
   const [visible, setVisible] = useState(false);
   return <div className={cn("ui-input-inner-wrapper", className)}>
-    <input {...props} className="ui-input" type={visible ? "text" : "password"}
+    <MiraInput {...props} className="ui-input" type={visible ? "text" : "password"}
       onChange={onChange ? (event) => onChange(event.currentTarget.value) : undefined} />
     <button type="button" disabled={props.disabled} aria-label={visible ? msg("隐藏密码") : msg("显示密码")} aria-pressed={visible}
       className="ui-input-action" onClick={() => setVisible((value) => !value)}>
@@ -43,18 +45,16 @@ export const Input = Object.assign(TextInput, { Password, Search: SearchInput })
 export function Field({ label, children }: { label: string; children: ReactElement<{ id?: string }> }) {
   const fieldId = useId();
   const id = children.props.id ?? fieldId;
-  return <div className="ui-form-item">
-    <label className="ui-form-label-item" htmlFor={id}>{label}</label>
+  return <MiraField className="ui-form-item">
+    <FieldLabel className="ui-form-label-item" htmlFor={id}>{label}</FieldLabel>
     {cloneElement(children, { id })}
-  </div>;
+  </MiraField>;
 }
 
-export function Switch({ checked, onChange, className, ...props }: Omit<ComponentProps<typeof SwitchPrimitive.Root>, "onChange" | "onCheckedChange"> & {
+export function Switch({ checked, onChange, className, ...props }: Omit<ComponentProps<typeof MiraSwitch>, "onChange" | "onCheckedChange"> & {
   onChange?: (checked: boolean) => void;
 }) {
-  return <SwitchPrimitive.Root {...props} type="button" checked={checked} onCheckedChange={onChange} className={cn("ui-switch", className)}>
-    <SwitchPrimitive.Thumb className="ui-switch-thumb" />
-  </SwitchPrimitive.Root>;
+  return <MiraSwitch {...props} type="button" checked={checked} onCheckedChange={onChange} className={cn("ui-switch", className)} />;
 }
 
 export function MultiSelect<Value extends string | number>({ id, label, value, onValueChange, options, disabled, placeholder }:
