@@ -13,7 +13,7 @@ import "./styles.css";
 import "./console-usability.css";
 import "./console-theme.css";
 import "./workspace-layout.css";
-import "./darwin-console.css";
+import "./console-controls.css";
 import "./features/auth/settings-layout.css";
 
 const queryClient = new QueryClient();

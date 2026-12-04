@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
-import type { ThemePreference } from "@/components/ui/primitives/theme-select";
+import type { ThemePreference } from "@/components/ui";
 
 export type ThemeMode = "light" | "dark";
 

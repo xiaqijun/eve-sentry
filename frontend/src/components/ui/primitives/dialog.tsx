@@ -1,8 +1,7 @@
 import { msg } from "@/lib/i18n";
-import { Button as DarwinButton } from "@pikoloo/darwin-ui/button";
-import { DialogBody, DialogFooter, DialogHeader } from "@pikoloo/darwin-ui/dialog";
 import { useState, type ReactNode, type RefObject } from "react";
-import { AlertDialog, Dialog } from "radix-ui";
+import { AlertDialog } from "radix-ui";
+import { Dialog, DialogContent, DialogTitle } from "../mira/dialog";
 import { X } from "lucide-react";
 import { Button } from "../button";
 import { cn } from "@/lib/utils";
@@ -38,51 +37,43 @@ export function Modal({
   busy?: boolean;
   className?: string;
   size?: "compact" | "form";
-  layout?: "darwin";
+  layout?: "record";
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
   returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const restoreFocus = useReturnFocus(returnFocusRef);
-  const darwin = layout === "darwin";
-  const Header = darwin ? DialogHeader : "header";
-  const Body = darwin ? DialogBody : "div";
-  const Footer = darwin ? DialogFooter : "footer";
-  const CloseButton = darwin ? DarwinButton : Button;
   return (
-    <Dialog.Root
+    <Dialog
       open
       onOpenChange={(open) => {
         if (!open && !busy) close();
       }}
     >
-      <Dialog.Portal>
-        <Dialog.Overlay className="ui-dialog-overlay" />
-        <Dialog.Content
-          className={cn("ui-dialog-surface ui-modal", className)}
-          data-size={size}
-          data-layout={layout}
-          aria-describedby={undefined}
-          aria-busy={busy}
-          onCloseAutoFocus={restoreFocus}
-          onEscapeKeyDown={(e) => {
-            if (busy) e.preventDefault();
-            else onEscapeKeyDown?.(e);
-          }}
-          onPointerDownOutside={(e) => {
-            if (busy) e.preventDefault();
-          }}
-        >
-          <Header className="ui-modal-header">
-            <Dialog.Title>{title}</Dialog.Title>
-            <CloseButton type="button" variant={darwin ? "ghost" : "outline"} size="icon" aria-label={msg("关闭")} onClick={close} disabled={busy}>
-              <X size={18} aria-hidden="true" />
-            </CloseButton>
-          </Header>
-          <Body className="ui-modal-body">{children}</Body>
-          {footer && <Footer className="ui-modal-footer">{footer}</Footer>}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+      <DialogContent showCloseButton={false} overlayClassName="ui-dialog-overlay"
+        className={cn("ui-dialog-surface ui-modal translate-x-0 translate-y-0", className)}
+        data-size={size}
+        data-layout={layout}
+        aria-describedby={undefined}
+        aria-busy={busy}
+        onCloseAutoFocus={restoreFocus}
+        onEscapeKeyDown={(e) => {
+          if (busy) e.preventDefault();
+          else onEscapeKeyDown?.(e);
+        }}
+        onPointerDownOutside={(e) => {
+          if (busy) e.preventDefault();
+        }}
+      >
+        <header className="ui-modal-header">
+          <DialogTitle>{title}</DialogTitle>
+          <Button type="button" variant="ghost" size="icon" aria-label={msg("关闭")} onClick={close} disabled={busy}>
+            <X size={18} aria-hidden="true" />
+          </Button>
+        </header>
+        <div className="ui-modal-body">{children}</div>
+        {footer && <footer className="ui-modal-footer">{footer}</footer>}
+      </DialogContent>
+    </Dialog>
   );
 }
 

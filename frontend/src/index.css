@@ -1,5 +1,4 @@
-@layer theme, base, darwin, components, utilities;
-@import "@pikoloo/darwin-ui/styles.css" layer(darwin);
+@layer theme, base, components, utilities;
 @import "tailwindcss";
 @import "./theme.css";
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));

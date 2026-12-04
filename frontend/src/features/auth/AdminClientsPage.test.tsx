@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AdminClientsPage, filterAdminClients } from "./AdminClientsPage";
@@ -93,33 +94,59 @@ describe("AdminClientsPage", () => {
     container.remove();
   });
 
-  async function renderPage() {
+  async function renderPage(entry = "/admin/clients") {
     await act(async () => {
-      root?.render(<AdminClientsPage />);
+      root?.render(<MemoryRouter initialEntries={[entry]}><AdminClientsPage /></MemoryRouter>);
       await Promise.resolve();
       await Promise.resolve();
     });
   }
 
-  it("shows identity, status and heartbeat in the list and ownership in the drawer", async () => {
+  it("opens a dedicated client view and returns to the same inventory", async () => {
     listAdminClientsMock.mockResolvedValue(snapshot);
     await renderPage();
 
     const table = container.querySelector("table")!;
-    expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["客户端", "状态", "最近心跳"]);
+    expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["客户端", "类型", "状态", "最近心跳"]);
+    const types = [...table.querySelectorAll("tbody tr td:nth-child(2)")].map((cell) => cell.textContent);
+    expect(types).toEqual(["监控端", "预警端"]);
     expect(table).toHaveTextContent("阿尔法监控端");
     expect(table).not.toHaveTextContent("舰队管理员");
     expect(table.querySelector("time")).toHaveAttribute("datetime", snapshot.clients.heartbeats[0].seen_at);
     expect(table).not.toHaveTextContent("SCOUT-PC");
     expect(table).not.toHaveTextContent("ocr_snapshot:3");
 
-    await act(async () => table.querySelector<HTMLButtonElement>('[aria-label="查看 阿尔法监控端"]')!.click());
-    const drawer = document.querySelector('[role="dialog"]');
-    expect(drawer).toHaveTextContent("阿尔法设备");
-    expect(drawer).toHaveTextContent("舰队管理员");
-    expect(drawer).toHaveTextContent("1.0.20 / SCOUT-PC");
-    expect(drawer).toHaveTextContent("Alice · Tama");
-    expect(drawer).toHaveTextContent("ocr_snapshot:3");
+    const alpha = table.querySelector<HTMLButtonElement>('[aria-label="查看 阿尔法监控端"]')!;
+    const bravo = table.querySelector<HTMLButtonElement>('[aria-label="查看 布拉沃预警端"]')!;
+    await act(async () => alpha.click());
+
+    expect(table).not.toBeVisible();
+    const detail = container.querySelector(".client-profile-view")!;
+    expect(detail.querySelector("h2")).toHaveFocus();
+    expect(detail.querySelector("h2")).toHaveTextContent("阿尔法监控端");
+    expect(document.querySelector('[role="dialog"]')).not.toBeInTheDocument();
+    expect(detail).toHaveTextContent("舰队管理员");
+    expect(detail).toHaveTextContent("1.0.20");
+    expect(detail).toHaveTextContent("SCOUT-PC");
+    const target = detail.querySelector(".client-detail-targets li")!;
+    expect(target).toHaveTextContent("Alice");
+    expect(target).toHaveTextContent("Tama");
+    const technical = detail.querySelector("details")!;
+    expect(technical).not.toHaveAttribute("open");
+    expect(technical).toHaveTextContent("ocr_snapshot:3");
+    await act(async () => technical.querySelector("summary")!.click());
+    expect(technical).toHaveAttribute("open");
+
+    await act(async () => detail.querySelector<HTMLButtonElement>(".client-profile-back")!.click());
+    expect(table).toBeVisible();
+    expect(alpha).toHaveFocus();
+    expect(detail).not.toBeInTheDocument();
+
+    await act(async () => bravo.click());
+    expect(container.querySelector(".client-profile-view")).toHaveTextContent("heartbeat timeout");
+    await act(async () => container.querySelector<HTMLButtonElement>(".client-profile-back")!.click());
+    expect(table).toBeVisible();
+
     expect(container.querySelector('[aria-label="搜索客户端"]')).toBeInTheDocument();
     expect(container.querySelector('[aria-label="客户端类型"]')).toBeInTheDocument();
     expect(container.querySelector('[aria-label="在线状态"]')).toBeInTheDocument();
@@ -147,6 +174,21 @@ describe("AdminClientsPage", () => {
       online: "all",
       userId: "all",
     })).toEqual([]);
+
+    expect(filterAdminClients(clients, {
+      search: "eve_alpha",
+      clientType: "all",
+      online: "all",
+      userId: "all",
+    })).toEqual([]);
+
+    const unclassified = { ...clients[0], client_type: undefined };
+    expect(filterAdminClients([unclassified], {
+      search: "",
+      clientType: "client",
+      online: "all",
+      userId: "all",
+    })).toEqual([unclassified]);
   });
 
   it("shows an explicit empty state when no heartbeat has been received", async () => {
@@ -160,27 +202,19 @@ describe("AdminClientsPage", () => {
     expect(container).toHaveTextContent("0 / 0 个实例");
   });
 
-  it("renders key usage after switching tabs", async () => {
+  it("keeps key usage and credentials out of the client inventory", async () => {
     listAdminClientsMock.mockResolvedValue(snapshot);
     await renderPage();
-    const keyTab = Array.from(container.querySelectorAll<HTMLElement>('[role="tab"]'))
-      .find((tab) => tab.textContent?.includes("密钥使用"));
+    expect(container.querySelector('[role="tablist"]')).not.toBeInTheDocument();
+    expect(container).not.toHaveTextContent("密钥使用");
+    expect(container.querySelector('[aria-label="搜索密钥使用"]')).not.toBeInTheDocument();
 
-    expect(keyTab).toBeDefined();
-    await act(async () => keyTab?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
-
-    const table = container.querySelector("table")!;
-    expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["密钥", "状态", "最近使用"]);
-    expect(table).not.toHaveTextContent("1 / 2");
-    expect(table).not.toHaveTextContent("eve_alpha");
-    expect(table).not.toHaveTextContent("10.0.0.8");
-    await act(async () => table.querySelector<HTMLButtonElement>('[aria-label="查看 阿尔法设备"]')!.click());
-    const detail = document.querySelector('[role="dialog"][aria-label="密钥使用详情"]');
-    expect(detail).toHaveTextContent("eve_alpha");
-    expect(detail).toHaveTextContent("1 / 2");
-    expect(detail).toHaveTextContent("10.0.0.8");
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="查看 阿尔法监控端"]')!.click());
+    const detail = container.querySelector(".client-profile-view");
     expect(detail).toHaveTextContent("舰队管理员");
-    expect(container.querySelector('[aria-label="搜索密钥使用"]')).toBeInTheDocument();
+    expect(detail).not.toHaveTextContent("使用密钥");
+    expect(detail).not.toHaveTextContent("阿尔法设备");
+    expect(detail).not.toHaveTextContent("eve_alpha");
   });
 
   it("refreshes client status in the background and clears the timer on unmount", async () => {
@@ -206,8 +240,8 @@ describe("AdminClientsPage", () => {
     await act(async () => {
       container.querySelector<HTMLButtonElement>('[aria-label="查看 阿尔法监控端"]')?.click();
     });
-    const drawer = document.body.querySelector(".admin-client-drawer");
-    expect(drawer).toHaveTextContent("ocr_snapshot:3");
+    const detail = container.querySelector(".client-profile-view");
+    expect(detail).toHaveTextContent("ocr_snapshot:3");
 
     await act(async () => {
       vi.advanceTimersByTime(15_000);
@@ -218,7 +252,7 @@ describe("AdminClientsPage", () => {
     const refreshButton = Array.from(container.querySelectorAll("button"))
       .find((button) => button.textContent?.includes("刷新客户端"));
     expect(refreshButton).not.toHaveClass("ui-btn-loading");
-    expect(drawer).toHaveTextContent("ocr_snapshot:3");
+    expect(detail).toHaveTextContent("ocr_snapshot:3");
 
     await act(async () => {
       resolveRefresh(refreshedSnapshot);
@@ -227,7 +261,7 @@ describe("AdminClientsPage", () => {
     });
 
     expect(container).toHaveTextContent("阿尔法监控端");
-    expect(drawer).toHaveTextContent("heartbeat_refreshed");
+    expect(detail).toHaveTextContent("heartbeat_refreshed");
 
     await act(async () => root?.unmount());
     root = null;
@@ -256,6 +290,13 @@ describe("AdminClientsPage", () => {
     await act(async () => secondPage?.click());
     expect(container).toHaveTextContent("巡逻客户端 21");
     expect(container).not.toHaveTextContent("巡逻客户端 01");
+
+    const client = container.querySelector<HTMLButtonElement>('[aria-label="查看 巡逻客户端 21"]')!;
+    await act(async () => client.click());
+    expect(container.querySelector(".client-profile-view")).toHaveTextContent("巡逻客户端 21");
+    await act(async () => container.querySelector<HTMLButtonElement>(".client-profile-back")!.click());
+    expect(container.querySelector(".ui-pagination-item-active")).toHaveTextContent("2");
+    expect(client).toHaveFocus();
 
     const searchInput = container.querySelector<HTMLInputElement>('[aria-label="搜索客户端"]');
     await act(async () => {

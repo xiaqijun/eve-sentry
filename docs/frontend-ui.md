@@ -4,9 +4,9 @@
 
 ## 组件与样式基线
 
-- 新增和迁移的通用控件采用 **shadcn/ui 的 Radix 基础与 Mira 样式**。视觉采用中性 SaaS 管理台风格，以清晰层级、紧凑控件、细边框和克制的阴影为主。
-- 公共入口为 `frontend/src/components/ui/`。页面沿用 Sentry 的 `Button`、`Table`、`FormDialog`、`ConfirmDialog`、`Drawer` 和反馈接口，迁移时优先在公共层统一外观和变体。
-- shadcn/ui 组件源码由仓库维护。选定 **Radix + Mira** 后将实际预设和组件路径记录在 `frontend/components.json`。现有配置、Darwin UI 组件与兼容样式按调用方范围逐步迁移。引入组件前用对应注册项核对实际 API 与依赖，可用 CLI 的 `add --dry-run` 预览差异。全局应用预设会重装组件并更新主题资源，按独立的全局迁移处理。
+- 通用控件采用 **shadcn/ui 的 Radix 基础与 Mira 样式**。视觉采用中性 SaaS 管理台风格，以清晰层级、紧凑控件、细边框和克制的阴影为主。
+- 页面从 `@/components/ui` 导入控件。底层组件在 `components/ui/mira/`，分页表格、表单弹窗、确认和反馈等业务组合由公共入口导出。
+- shadcn/ui 组件源码由仓库维护。`frontend/components.json` 使用 `radix-mira` 预设，组件生成到 `frontend/src/components/ui/mira/`。引入组件前用对应注册项核对实际 API 与依赖，可用 CLI 的 `add --dry-run` 预览差异。全局应用预设会重装组件并更新主题资源，按独立的全局迁移处理。
 - `theme.css` 定义浅色、深色的语义值，`index.css` 用 Tailwind 4 的 `@theme inline` 映射到工具类。背景、前景、卡片、浮层、边框、焦点和反馈颜色使用共享变量。颜色变量统一存完整 CSS 颜色值，由 `var(--token)` 消费。
 - 主题沿用系统、浅色、深色三档和 `eve-sentry-theme` 偏好。新控件及 Portal 浮层继承当前主题，切换时保留筛选、草稿、选中项、打开的详情和实时状态。Canvas 使用同一语义配色对应的绘制颜色。
 - 共用系统字体与 Lucide 图标。状态使用图标或短标签配合颜色，未覆盖、未知、离线、已过期与确认无敌对各有独立含义。正文及重要操作在浅深色下均满足 WCAG 2.2 AA 适用的对比要求。
@@ -15,7 +15,7 @@
 
 使用 Codex 等助手调整组件时，可使用官方 [`shadcn` 技能](https://ui.shadcn.com/docs/skills)。在 `frontend/` 内先用 `npx shadcn@latest info --json` 核对当前基础库、别名及已安装组件，再用 `npx shadcn@latest docs dialog sheet table` 等命令查看对应组件文档。Radix 的触发器组合使用 `asChild`，Dialog 与 Sheet 提供可访问标题。先按实际配置核对生成结果，再将 Mira 样式接入项目的公共组件。
 
-当前 CLI 识别到的是 Radix + `new-york`，并将 `@/components/ui` 解析为 `frontend/@/components/ui`。迁移时先按 [Vite 接入说明](https://ui.shadcn.com/docs/installation/vite)核对根 `tsconfig.json` 与应用配置的路径映射，用 `info --json` 确认目标路径为 `frontend/src/components/ui/`，再生成组件。
+根 `tsconfig.json` 和应用配置都将 `@/*` 映射到 `src/*`。用 `info --json` 确认 CLI 将 `aliases.ui` 指向 `frontend/src/components/ui/mira/`，再生成组件。
 
 ## 页面布局与密度
 
@@ -31,7 +31,7 @@
 | --- | --- |
 | 管理列表 | 主表保留身份、状态、辨识记录所需的关键字段和常用操作。使用稳定记录 ID、现有筛选及分页。刷新数据时保持选中项和滚动位置，筛选改变后回到第一页。固定表头、列省略和局部滚动由公共表格维护。 |
 | 行内操作 | 编辑、复制和更新用同一尺寸的图标按钮，提供可访问名称和短工具提示。更新密钥进入明确的确认流程。打开星系和记录的操作使用可识别的按钮或导航链接语义。 |
-| 记录详情 | 确实需要次要字段时，桌面用非模态侧栏，窄屏用 Sheet/抽屉。只有编辑及密钥操作的用户页直接显示行内入口。切换记录或关闭详情后，保留列表上下文与触发位置。 |
+| 记录详情 | 客户端多段详情使用独立视图，返回后恢复筛选、分页、滚动和触发位置，表格列宽保持一致。星图详情使用侧栏或窄屏 Sheet。编辑和密钥操作保留行内入口。 |
 | 编辑与配置 | 使用 `Dialog` 或页面内同一套字段组件。每个字段有可见标签，校验信息靠近字段。保存期间提供忙碌反馈并阻止重复提交及误关，失败保留输入。测试连接和保存是独立操作，测试反馈标明本次结果。 |
 | 有影响的操作 | 使用 `AlertDialog` 或统一确认组件。标题和正文说明动作及实际影响。更新密钥或令牌与复制使用独立按钮。取消直接返回，提交后按实际结果反馈。 |
 | 操作反馈 | 复制、保存、更新结果使用共享 Toast。字段校验、持续断线以及快照过期在相应区域内提示，提供可用的恢复动作。同一操作结果显示一次。 |

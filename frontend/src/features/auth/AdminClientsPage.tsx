@@ -1,28 +1,48 @@
+import {
+  AlertDescription,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardSurface as MiraCard,
+  Empty,
+  InlineAlert as Alert,
+  Input,
+  Pagination,
+  Select,
+  Spin,
+  Table,
+  Tag,
+  Typography,
+} from "@/components/ui";
 import "@/components/records.css";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RecordInspector } from "../../components/RecordInspector";
+import "./admin-client-details.css";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useRecordPage, useRecordPageSize } from "@/components/useRecordPagination";
 import { SnapshotTime } from "../dashboard/QuickIntelLinks";
-import { Button, Card, Descriptions, Input, Pagination, Select, Space, Table, Tabs, Tag, Typography } from "@/components/ui";
-import { Monitor as IconDesktop, LockKeyhole as IconLock, SlidersHorizontal } from "lucide-react";
+
+import { ArrowLeft, ChevronDown, CircleAlert, Monitor as IconDesktop, SlidersHorizontal } from "lucide-react";
 
 import {
-  KeyStatusTag,
   ManagementError,
   ManagementPageHeader,
   ManagementSummary,
 } from "../../components/ManagementPage";
 import { deriveClientHealth } from "../clients/clientHealth";
 import { listAdminClients } from "./api";
-import type {
-  AdminClientHeartbeatRecord,
-  AdminClientKeyUsage,
-  AdminClientOwner,
-  AdminClientsSnapshot,
-  ApiKeyRecord,
-} from "./types";
+import type { AdminClientHeartbeatRecord, AdminClientOwner } from "./types";
 
 type OnlineFilter = "all" | "online" | "offline";
+
+const CLIENT_TYPE_LABELS = new Map([
+  ["detector_client", "监控端"],
+  ["alert_client", "预警端"],
+  ["channel_client", "频道端"],
+  ["integration_client", "集成端"],
+  ["client", "未分类"],
+]);
 
 export interface AdminClientFilters {
   search: string;
@@ -42,11 +62,6 @@ interface TargetRecord {
   window_title?: string;
 }
 
-const EMPTY_SNAPSHOT: AdminClientsSnapshot = {
-  clients: { count: 0, heartbeats: [] },
-  keys: [],
-};
-
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object"
     ? value as Record<string, unknown>
@@ -57,21 +72,9 @@ function clientOwner(client: AdminClientHeartbeatRecord): AdminClientOwner | und
   return client.owner || undefined;
 }
 
-function clientKey(client: AdminClientHeartbeatRecord): ApiKeyRecord | undefined {
-  return client.key || undefined;
-}
-
 function ownerName(owner: AdminClientOwner | undefined, fallback = ""): string {
   if (!owner) return fallback || "未关联用户";
   return owner.display_name || owner.username || owner.user_id;
-}
-
-function keyName(key: ApiKeyRecord | undefined): string {
-  return key?.name || "未关联密钥";
-}
-
-function keyPrefix(key: ApiKeyRecord | undefined): string {
-  return key?.key_prefix || "";
 }
 
 function clientTargets(client: AdminClientHeartbeatRecord): TargetRecord[] {
@@ -82,21 +85,22 @@ function clientTargets(client: AdminClientHeartbeatRecord): TargetRecord[] {
     .filter((target) => Object.keys(target).length > 0);
 }
 
-function targetLabel(target: TargetRecord): string {
-  const identity = String(
+function targetName(target: TargetRecord): string {
+  return String(
     target.character_name
     || target.source_instance
     || target.window_title
     || target.client_id
     || "未命名目标",
   );
-  const system = String(target.system_name || "未知星系");
-  return `${identity} · ${system}`;
+}
+
+function targetLabel(target: TargetRecord): string {
+  return `${targetName(target)} · ${target.system_name || "未知星系"}`;
 }
 
 function clientSearchText(client: AdminClientHeartbeatRecord): string {
   const owner = clientOwner(client);
-  const key = clientKey(client);
   const details = client.details || {};
   return [
     client.client_id,
@@ -107,9 +111,6 @@ function clientSearchText(client: AdminClientHeartbeatRecord): string {
     owner?.username,
     owner?.display_name,
     client.user_id,
-    key?.name,
-    key?.key_prefix,
-    client.api_key_id,
     client.remote_ip,
     details.client_version,
     details.host,
@@ -125,7 +126,7 @@ export function filterAdminClients(
 ): AdminClientHeartbeatRecord[] {
   const search = filters.search.trim().toLocaleLowerCase();
   return clients.filter((client) => {
-    if (filters.clientType !== "all" && client.client_type !== filters.clientType) {
+    if (filters.clientType !== "all" && (client.client_type || "client") !== filters.clientType) {
       return false;
     }
     if (filters.online === "online" && client.online !== true) return false;
@@ -148,21 +149,14 @@ function formatDate(value: unknown): string {
 
 function clientTypeLabel(value: unknown): string {
   const type = String(value || "client");
-  return {
-    detector_client: "监控端",
-    alert_client: "预警端",
-    channel_client: "频道端",
-    integration_client: "集成端",
-  }[type] || type;
+  return CLIENT_TYPE_LABELS.get(type) ?? type;
 }
 
-function keyTypeLabel(value: ApiKeyRecord["key_type"]): string {
-  return {
-    desktop: "设备密钥",
-    local_client: "独立版客户端密钥",
-    seat: "SeAT 客户端密钥",
-    service_readonly: "只读服务密钥",
-  }[value];
+function ClientTypeBadge({ type }: { type?: string }) {
+  const label = clientTypeLabel(type);
+  return <Badge variant={type === "detector_client" ? "secondary" : "outline"} className="client-type-badge" title={label}>
+    <span className="truncate">{label}</span>
+  </Badge>;
 }
 
 function ClientStateTag({ client }: { client: AdminClientHeartbeatRecord }) {
@@ -176,24 +170,24 @@ function ClientStateTag({ client }: { client: AdminClientHeartbeatRecord }) {
 function ClientRows({
   clients,
   loading,
-  selectedId,
   onOpen,
 }: {
   clients: AdminClientHeartbeatRecord[];
   loading: boolean;
-  selectedId?: string;
   onOpen: (id: string, trigger: HTMLButtonElement) => void;
 }) {
   return (
-    <Table<AdminClientHeartbeatRecord> className="admin-record-table" data={clients} rowKey="client_id"
+    <Table<AdminClientHeartbeatRecord> className="admin-record-table client-record-table" data={clients} rowKey="client_id"
       loading={loading} noDataElement="没有符合筛选条件的客户端" pagination={false}
       columns={[
         { title: "客户端", render: (_, client) => {
           const name = client.label || client.client_id;
-          return <button type="button" className="console-data-link" aria-label={`查看 ${name}`}
-            aria-expanded={selectedId === client.client_id}
-            onClick={event => onOpen(client.client_id, event.currentTarget)}><span className="record-glyph" aria-hidden="true"><IconDesktop size={16} /></span><span>{name}</span></button>;
+          return <button type="button" className="console-data-link client-detail-link" aria-label={`查看 ${name}`}
+            onClick={event => onOpen(client.client_id, event.currentTarget)}>
+            <span className="record-glyph" aria-hidden="true"><IconDesktop size={16} /></span><span>{name}</span>
+          </button>;
         } },
+        { title: "类型", render: (_, client) => <ClientTypeBadge type={client.client_type} /> },
         { title: "状态", render: (_, client) => <ClientStateTag client={client} /> },
         { title: "最近心跳", render: (_, client) => <SnapshotTime value={client.seen_at} now={Date.now()} /> },
       ]}
@@ -201,70 +195,80 @@ function ClientRows({
   );
 }
 
-function linkedClientCount(usage: AdminClientKeyUsage): number {
-  const clientCount = Number(usage.client_count);
-  if (Number.isFinite(clientCount)) return clientCount;
-  if (Array.isArray(usage.linked_clients)) return usage.linked_clients.length;
-  const value = Number(usage.linked_clients || 0);
-  return Number.isFinite(value) ? value : 0;
-}
+function ClientDetails({ client }: { client: AdminClientHeartbeatRecord }) {
+  const details = client.details;
+  const targets = clientTargets(client);
+  const reportedTargets = Number(details?.target_count);
+  const targetCount = targets.length || (reportedTargets > 0 ? reportedTargets : 0);
+  const lastError = String(details?.last_error || "").trim();
 
-function lastClientLabel(value: AdminClientKeyUsage["last_client"]): string {
-  if (!value) return "无";
-  if (typeof value === "string") return value;
-  return value.label || value.client_id || "无";
-}
-
-function keySearchText(usage: AdminClientKeyUsage): string {
-  return [
-    usage.key.name,
-    usage.key.key_prefix,
-    usage.key.key_type,
-    usage.key.status,
-    usage.owner?.display_name,
-    usage.owner?.username,
-    usage.owner?.user_id,
-    lastClientLabel(usage.last_client),
-    usage.last_ip,
-  ].join(" ").toLocaleLowerCase();
-}
-
-function KeyRows({ keys, loading, selectedId, onOpen }: {
-  keys: AdminClientKeyUsage[];
-  loading: boolean;
-  selectedId?: string;
-  onOpen: (id: string, trigger: HTMLButtonElement) => void;
-}) {
-  return (
-    <Table<AdminClientKeyUsage> className="admin-record-table" data={keys} rowKey={(usage) => usage.key.key_id}
-      loading={loading} noDataElement="没有符合筛选条件的密钥" pagination={false}
-      columns={[
-        { title: "密钥", render: (_, { key }) => (
-          <button type="button" className="console-data-link" aria-label={`查看 ${key.name || key.key_id}`}
-            aria-expanded={selectedId === key.key_id}
-            onClick={event => onOpen(key.key_id, event.currentTarget)}><span className="record-glyph" aria-hidden="true"><IconLock size={15} /></span><span>{key.name || key.key_id}</span></button>
-        ) },
-        { title: "状态", render: (_, usage) => <KeyStatusTag status={usage.key.status} /> },
-        { title: "最近使用", render: (_, usage) => <SnapshotTime value={usage.key.last_used_at} now={Date.now()} /> },
-      ]}
-    />
-  );
+  return <MiraCard className="client-profile-card gap-0 py-0">
+    <CardHeader className="client-profile-header">
+      <div className="client-profile-identity">
+        <span className="client-profile-icon" aria-hidden="true"><IconDesktop size={23} /></span>
+        <div className="client-profile-title">
+          <h2 tabIndex={-1}>{client.label || client.client_id}</h2>
+          <div className="client-profile-status">
+            <ClientTypeBadge type={client.client_type} />
+            <ClientStateTag client={client} />
+          </div>
+        </div>
+      </div>
+      <dl className="client-detail-facts">
+        <div><dt>所属账号</dt><dd>{ownerName(clientOwner(client), client.user_id)}</dd></div>
+        <div><dt>最近心跳</dt><dd><time dateTime={client.seen_at || undefined}>{formatDate(client.seen_at)}</time></dd></div>
+        <div><dt>主机</dt><dd>{details?.host || "未知主机"}</dd></div>
+        <div><dt>版本</dt><dd>{details?.client_version || "未知版本"}</dd></div>
+      </dl>
+    </CardHeader>
+    <CardContent className="client-profile-content px-0">
+      {lastError && <Alert className="client-detail-error" variant="destructive" role="note">
+        <CircleAlert aria-hidden="true" />
+        <AlertDescription><strong className="block">最近异常</strong>{lastError}</AlertDescription>
+      </Alert>}
+      {(client.client_type === "detector_client" || targetCount > 0) && <section className="client-detail-section">
+        <h3>监控目标 <span>{targetCount}</span></h3>
+        {targets.length > 0 ? <ul className="client-detail-targets">
+          {targets.map((target, index) => {
+            const state = String(target.runtime_status || (target.monitoring === false ? "未监控" : "监控中"));
+            return <li key={`${target.client_id || target.character_name || "target"}-${index}`}>
+              <div className="client-detail-target-identity">
+                <strong>{targetName(target)}</strong>
+                <small>{target.system_name || "未知星系"}</small>
+              </div>
+              <span className="client-detail-target-state" title={state}
+                data-monitoring={target.monitoring === true && !target.last_error || undefined}>{state}</span>
+              {target.last_error && <small className="client-detail-target-error">{String(target.last_error)}</small>}
+            </li>;
+          })}
+        </ul> : <p className="client-detail-empty">{targetCount ? "暂无目标详情" : "暂无监控目标"}</p>}
+      </section>}
+      <details className="client-detail-technical">
+        <summary>技术信息 <ChevronDown size={16} aria-hidden="true" /></summary>
+        <dl>
+          <dt>客户端 ID</dt><dd><code>{client.client_id}</code></dd>
+          <dt>来源 IP</dt><dd>{client.remote_ip || "未记录"}</dd>
+          <dt>最后动作</dt><dd>{details?.last_action || "暂无"}</dd>
+        </dl>
+      </details>
+    </CardContent>
+  </MiraCard>;
 }
 
 export function AdminClientsPage() {
-  const [snapshot, setSnapshot] = useState<AdminClientsSnapshot>(EMPTY_SNAPSHOT);
-  const [selectedClientId, setSelectedClientId] = useState<string>();
-  const [selectedKeyId, setSelectedKeyId] = useState<string>();
-  const inspectorTrigger = useRef<HTMLButtonElement>(null);
+  const [clients, setClients] = useState<AdminClientHeartbeatRecord[]>([]);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const detailId = searchParams.get("client");
+  const detailView = useRef<HTMLElement>(null);
+  const listPosition = useRef<{ trigger: HTMLButtonElement; tableTop: number; pageTop: number }>(null);
   const [search, setSearch] = useState("");
   const [clientType, setClientType] = useState("all");
-  const [view, setView] = useState("clients");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [online, setOnline] = useState<OnlineFilter>("all");
   const [userId, setUserId] = useState("all");
   const activeFilters = [clientType, online, userId].filter(value => value !== "all").length;
-  const [keySearch, setKeySearch] = useState("");
-  const [keyStatus, setKeyStatus] = useState("all");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -273,10 +277,7 @@ export function AdminClientsPage() {
     setError("");
     try {
       const next = await listAdminClients();
-      setSnapshot({
-        clients: next.clients || EMPTY_SNAPSHOT.clients,
-        keys: Array.isArray(next.keys) ? next.keys : [],
-      });
+      setClients(next.clients?.heartbeats ?? []);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "客户端管理数据加载失败");
     } finally {
@@ -290,26 +291,53 @@ export function AdminClientsPage() {
     return () => window.clearInterval(refreshTimer);
   }, [load]);
 
-  const clients = snapshot.clients?.heartbeats || [];
-  const selectedClient = clients.find((client) => client.client_id === selectedClientId);
-  const selectedKey = snapshot.keys.find(({ key }) => key.key_id === selectedKeyId);
   const filteredClients = useMemo(
     () => filterAdminClients(clients, { search, clientType, online, userId }),
     [clientType, clients, online, search, userId],
   );
-  const filteredKeys = useMemo(() => {
-    const query = keySearch.trim().toLocaleLowerCase();
-    return snapshot.keys.filter((usage) => (
-      (keyStatus === "all" || usage.key.status === keyStatus)
-      && (!query || keySearchText(usage).includes(query))
-    ));
-  }, [keySearch, keyStatus, snapshot.keys]);
-  const { browser, pageSize } = useRecordPageSize(view === "clients" ? filteredClients.length : filteredKeys.length, view);
+  const { browser, pageSize } = useRecordPageSize(filteredClients.length);
   const clientPages = useRecordPage(filteredClients, pageSize);
-  const keyPages = useRecordPage(filteredKeys, pageSize);
 
   useEffect(() => { clientPages.resetPage(); }, [clientType, online, search, userId, clientPages.resetPage]);
-  useEffect(() => { keyPages.resetPage(); }, [keySearch, keyStatus, keyPages.resetPage]);
+  const selectedClient = detailId ? clients.find(client => client.client_id === detailId) : undefined;
+  useLayoutEffect(() => {
+    const page = document.scrollingElement;
+    if (detailId) {
+      if (page) page.scrollTop = 0;
+      const view = detailView.current;
+      const heading = view?.querySelector<HTMLElement>("h2") ?? view?.querySelector<HTMLElement>(".client-profile-back");
+      heading?.focus({ preventScroll: true });
+      return;
+    }
+
+    const previous = listPosition.current;
+    if (!previous) return;
+    const viewport = browser.current?.querySelector(".ui-table-container");
+    if (viewport) viewport.scrollTop = previous.tableTop;
+    if (page) page.scrollTop = previous.pageTop;
+    if (previous.trigger.isConnected) previous.trigger.focus({ preventScroll: true });
+  }, [browser, detailId]);
+
+  const openClient = (id: string, trigger: HTMLButtonElement) => {
+    listPosition.current = {
+      trigger,
+      tableTop: trigger.closest(".ui-table-container")?.scrollTop ?? 0,
+      pageTop: document.scrollingElement?.scrollTop ?? 0,
+    };
+    const next = new URLSearchParams(searchParams);
+    next.set("client", id);
+    setSearchParams(next, { state: { fromClientList: true }, preventScrollReset: true });
+  };
+
+  const returnToList = () => {
+    if (location.state?.fromClientList) {
+      void navigate(-1);
+      return;
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete("client");
+    setSearchParams(next, { replace: true, preventScrollReset: true });
+  };
 
   const clientTypes = Array.from(new Set(clients.map((client) => client.client_type || "client")));
   const userOptions = Array.from(new Map(clients.map((client) => {
@@ -321,104 +349,51 @@ export function AdminClientsPage() {
   const exceptionCount = clients.filter((client) => deriveClientHealth(client).isException).length;
   const targetCount = clients.reduce((total, client) => total + clientTargets(client).length, 0);
 
-  const detailItems = selectedClient ? (() => {
-    const owner = clientOwner(selectedClient);
-    const key = clientKey(selectedClient);
-    const targets = clientTargets(selectedClient);
-    const reportedTargets = Number(selectedClient.details?.target_count);
-    return [
-      { label: "客户端 ID", value: <code>{selectedClient.client_id}</code> },
-      { label: "类型", value: clientTypeLabel(selectedClient.client_type) },
-      { label: "所属用户", value: ownerName(owner, selectedClient.user_id) },
-      { label: "使用密钥", value: `${keyName(key)}${keyPrefix(key) ? ` · ${keyPrefix(key)}...` : ""}` },
-      { label: "版本 / 主机", value: `${String(selectedClient.details?.client_version || "未知版本")} / ${String(selectedClient.details?.host || "未知主机")}` },
-      { label: "状态", value: <ClientStateTag client={selectedClient} /> },
-      { label: "最后动作", value: String(selectedClient.details?.last_action || "暂无") },
-      { label: "最后异常", value: String(selectedClient.details?.last_error || "无") },
-      { label: "最后心跳", value: formatDate(selectedClient.seen_at) },
-      { label: "来源 IP", value: selectedClient.remote_ip || "未记录" },
-      {
-        label: "监控目标",
-        value: targets.length ? (
-          <Space direction="vertical" size={4}>
-            {targets.map((target, index) => (
-              <span className="admin-client-drawer-target" key={`${target.client_id || target.character_name || "target"}-${index}`}>
-                <strong>{targetLabel(target)}</strong>
-                <small>{target.runtime_status || (target.monitoring === false ? "未监控" : "监控中")}{target.last_error ? ` · ${target.last_error}` : ""}</small>
-              </span>
-            ))}
-          </Space>
-        ) : reportedTargets > 0 ? `${reportedTargets} 个` : "无",
-      },
-    ];
-  })() : [];
-
   return (
     <div className="admin-shell admin-clients-page record-workspace">
       <ManagementPageHeader loading={loading} refreshLabel="刷新客户端" title="客户端管理" onRefresh={() => void load()} />
       <ManagementError error={error} />
-      <div className="record-layout">
+      {detailId && <section className="client-profile-view" ref={detailView} aria-label="客户端详情">
+        <Button type="button" variant="outline" size="lg" className="client-profile-back" onClick={returnToList}>
+          <ArrowLeft data-icon="inline-start" aria-hidden="true" />返回列表
+        </Button>
+        {selectedClient
+          ? <ClientDetails key={detailId} client={selectedClient} />
+          : <MiraCard className="client-profile-card">
+              <CardContent>{loading ? <Spin /> : <Empty description="未找到客户端" />}</CardContent>
+            </MiraCard>}
+      </section>}
+      <div className="record-layout" hidden={Boolean(detailId)}>
         <div className="record-browser" ref={browser}>
           <Card className="ui-management-card admin-clients-card collection-panel">
-            <Tabs.Root value={view} onValueChange={(next) => { setView(next); setSelectedClientId(undefined); setSelectedKeyId(undefined); }}>
-              <div className="collection-command">
-                <Tabs.List aria-label="客户端管理分类">
-                  <Tabs.Trigger value="clients"><Space><IconDesktop size={16} />客户端实例</Space></Tabs.Trigger>
-                  <Tabs.Trigger value="keys"><Space><IconLock size={16} />密钥使用</Space></Tabs.Trigger>
-                </Tabs.List>
-                {view === "clients" ? (
-                  <div className="admin-client-toolbar record-client-tools" aria-label="客户端筛选">
-                    <Input.Search aria-label="搜索客户端" allowClear placeholder="搜索客户端" value={search} onChange={setSearch} />
-                    <Button size="sm" icon={<SlidersHorizontal size={15} />} aria-expanded={filtersOpen}
-                      aria-controls="client-filter-options" onClick={() => setFiltersOpen(!filtersOpen)}>
-                      筛选{activeFilters > 0 ? `（${activeFilters}）` : ""}
-                    </Button>
-                    <Typography.Text type="secondary">{filteredClients.length} / {clients.length} 个实例</Typography.Text>
-                  </div>
-                ) : (
-                  <div className="admin-client-toolbar admin-key-toolbar" aria-label="密钥筛选">
-                    <Input.Search aria-label="搜索密钥使用" allowClear placeholder="搜索密钥" value={keySearch} onChange={setKeySearch} />
-                    <Select label="密钥状态" value={keyStatus} onValueChange={setKeyStatus}
-                      options={[{ value: "all", label: "全部状态" }, { value: "active", label: "有效" }, { value: "revoked", label: "已吊销" }]} />
-                    <Typography.Text type="secondary">{filteredKeys.length} / {snapshot.keys.length} 个密钥</Typography.Text>
-                  </div>
-                )}
+            <div className="collection-command">
+              <div className="admin-client-toolbar record-client-tools grow" role="group" aria-label="客户端筛选">
+                <Input.Search aria-label="搜索客户端" allowClear placeholder="搜索客户端" value={search} onChange={setSearch} />
+                <Button size="sm" icon={<SlidersHorizontal size={15} />} aria-expanded={filtersOpen}
+                  aria-controls="client-filter-options" onClick={() => setFiltersOpen(!filtersOpen)}>
+                  筛选{activeFilters > 0 ? `（${activeFilters}）` : ""}
+                </Button>
+                <Typography.Text type="secondary">{filteredClients.length} / {clients.length} 个实例</Typography.Text>
               </div>
-              <div className="record-filter-options" id="client-filter-options" hidden={!filtersOpen || view !== "clients"}>
-                <Select label="客户端类型" value={clientType} onValueChange={setClientType}
-                  options={[{ value: "all", label: "全部类型" }, ...clientTypes.map((value) => ({ value, label: clientTypeLabel(value) }))]} />
-                <Select label="在线状态" value={online} onValueChange={(value) => setOnline(value as OnlineFilter)}
-                  options={[{ value: "all", label: "全部状态" }, { value: "online", label: "在线" }, { value: "offline", label: "离线" }]} />
-                <Select label="所属用户" value={userId} onValueChange={setUserId}
-                  options={[{ value: "all", label: "全部用户" }, ...userOptions.map(({ id, label }) => ({ value: id, label }))]} />
-              </div>
-              <Tabs.Content value="clients">
-                <ClientRows clients={clientPages.rows} loading={loading} selectedId={selectedClientId}
-                  onOpen={(id, trigger) => { inspectorTrigger.current = trigger; setSelectedClientId(id); }} />
-                {filteredClients.length > pageSize ? (
-                  <Pagination
-                    className="admin-client-pagination"
-                    current={clientPages.page}
-                    pageSize={pageSize}
-                    total={filteredClients.length}
-                    onChange={clientPages.setPage}
-                  />
-                ) : null}
-              </Tabs.Content>
-              <Tabs.Content value="keys">
-                <KeyRows keys={keyPages.rows} loading={loading} selectedId={selectedKeyId}
-                  onOpen={(id, trigger) => { inspectorTrigger.current = trigger; setSelectedKeyId(id); }} />
-                {filteredKeys.length > pageSize ? (
-                  <Pagination
-                    className="admin-client-pagination"
-                    current={keyPages.page}
-                    pageSize={pageSize}
-                    total={filteredKeys.length}
-                    onChange={keyPages.setPage}
-                  />
-                ) : null}
-              </Tabs.Content>
-            </Tabs.Root>
+            </div>
+            <div className="record-filter-options" id="client-filter-options" hidden={!filtersOpen}>
+              <Select label="客户端类型" value={clientType} onValueChange={setClientType}
+                options={[{ value: "all", label: "全部类型" }, ...clientTypes.map((value) => ({ value, label: clientTypeLabel(value) }))]} />
+              <Select label="在线状态" value={online} onValueChange={(value) => setOnline(value as OnlineFilter)}
+                options={[{ value: "all", label: "全部状态" }, { value: "online", label: "在线" }, { value: "offline", label: "离线" }]} />
+              <Select label="所属用户" value={userId} onValueChange={setUserId}
+                options={[{ value: "all", label: "全部用户" }, ...userOptions.map(({ id, label }) => ({ value: id, label }))]} />
+            </div>
+            <ClientRows clients={clientPages.rows} loading={loading} onOpen={openClient} />
+            {filteredClients.length > pageSize ? (
+              <Pagination
+                className="admin-client-pagination"
+                current={clientPages.page}
+                pageSize={pageSize}
+                total={filteredClients.length}
+                onChange={clientPages.setPage}
+              />
+            ) : null}
           </Card>
           <div className="client-availability" aria-label="客户端状态">
             <span>当前在线 <strong>{onlineCount}</strong> / {clients.length}</span>
@@ -433,29 +408,6 @@ export function AdminClientsPage() {
           </details>
 
         </div>
-        <RecordInspector
-          className="admin-client-drawer"
-          title={selectedClient?.label || selectedClient?.client_id || "客户端详情"}
-          recordId={selectedClient?.client_id} trigger={inspectorTrigger}
-          onClose={() => setSelectedClientId(undefined)}
-        >
-          {selectedClient ? <Descriptions border column={1} data={detailItems} size="small" /> : null}
-        </RecordInspector>
-        <RecordInspector className="admin-client-drawer" label="密钥使用详情"
-          title={selectedKey?.key.name || "密钥使用详情"} recordId={selectedKey?.key.key_id}
-          trigger={inspectorTrigger} onClose={() => setSelectedKeyId(undefined)}>
-          {selectedKey && <Descriptions border column={1} size="small" data={[
-            { label: "密钥前缀", value: selectedKey.key.key_prefix || "—" },
-            { label: "所属用户", value: ownerName(selectedKey.owner, selectedKey.key.user_id) },
-            { label: "用户名", value: selectedKey.owner?.username || "—" },
-            { label: "类型", value: keyTypeLabel(selectedKey.key.key_type) },
-            { label: "状态", value: <KeyStatusTag status={selectedKey.key.status} /> },
-            { label: "在线 / 关联", value: `${selectedKey.online_count ?? 0} / ${linkedClientCount(selectedKey)}` },
-            { label: "最后使用", value: formatDate(selectedKey.key.last_used_at) },
-            { label: "最后来源", value: lastClientLabel(selectedKey.last_client) },
-            { label: "来源 IP", value: selectedKey.last_ip || "未记录" },
-          ]} />}
-        </RecordInspector>
       </div>
     </div>
   );

@@ -1,6 +1,5 @@
 import { useId, type FormEventHandler, type ReactNode, type RefObject } from "react";
 import { msg } from "@/lib/i18n";
-import { Button as DarwinButton } from "@pikoloo/darwin-ui/button";
 import { Modal } from "./dialog";
 import { Button } from "../button";
 
@@ -30,7 +29,7 @@ export function FormDialog({
   submitLabel?: string;
   destructive?: boolean;
   size?: "compact" | "form";
-  layout?: "darwin";
+  layout?: "record";
   className?: string;
   children: ReactNode;
   extraActions?: ReactNode;
@@ -39,8 +38,6 @@ export function FormDialog({
   returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const id = useId();
-  const darwin = layout === "darwin";
-  const ActionButton = darwin ? DarwinButton : Button;
   return (
     <Modal
       title={title}
@@ -52,27 +49,27 @@ export function FormDialog({
       footer={
         <>
           {extraActions}
-          <ActionButton
+          <Button
             type="button"
-            variant={darwin ? "secondary" : "outline"}
-            data-dialog-action={darwin ? "secondary" : undefined}
+            variant="outline"
+            data-dialog-action={layout === "record" ? "secondary" : undefined}
             disabled={busy}
             autoFocus={destructive}
             onClick={close}
           >
             {msg("取消")}
-          </ActionButton>
+          </Button>
           {showSubmit && (
-            <ActionButton
+            <Button
               type="submit"
               form={id}
               variant={destructive ? "destructive" : "default"}
-              data-dialog-action={darwin ? (destructive ? "destructive" : "primary") : undefined}
+              data-dialog-action={layout === "record" ? (destructive ? "destructive" : "primary") : undefined}
               disabled={busy || disabled}
               aria-busy={busy}
             >
               {busy ? msg("正在提交") : submitLabel}
-            </ActionButton>
+            </Button>
           )}
         </>
       }

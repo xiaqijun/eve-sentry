@@ -247,7 +247,10 @@ export function AdminUsersPage() {
   return (
     <div className="admin-shell record-workspace">
       <ManagementPageHeader loading={loading} refreshLabel="刷新数据" title="用户管理" onRefresh={() => void load()}
-        extra={<Button icon={<IconPlus />} variant="default" onClick={() => setCreateOpen(true)}>新建用户</Button>} />
+        extra={<Button icon={<IconPlus />} variant="default" onClick={event => {
+          dialogTrigger.current = event.currentTarget;
+          setCreateOpen(true);
+        }}>新建用户</Button>} />
       <ManagementError error={error} />
       <div className="record-layout">
         <div className="record-browser" ref={browser}>
@@ -276,12 +279,13 @@ export function AdminUsersPage() {
         </div>
         {createOpen ? <FormDialog
           className="admin-create-user-form"
-          layout="darwin"
+          layout="record"
           size="form"
           title="创建平台用户"
           submitLabel="创建用户"
           close={() => { setCreateRole("member"); setCreateOpen(false); }}
           onSubmit={submitUser}
+          returnFocusRef={dialogTrigger}
         >
           <Field label="用户名"><Input name="username" placeholder="用于登录" required /></Field>
           <Field label="初始密码"><Input.Password name="password" placeholder="至少 12 位" required minLength={12} autoComplete="new-password" /></Field>
@@ -301,7 +305,7 @@ export function AdminUsersPage() {
         onIssued={(keyId, secret) => issuedKeys.current.set(keyOwner.user_id, { keyId, secret })} /> : null}
 
       {pendingAction?.type === "edit-user" ? (
-        <FormDialog title="编辑用户" layout="darwin" busy={dialog.busy} close={closeAction} onSubmit={submitProfile} returnFocusRef={dialogTrigger}>
+        <FormDialog title="编辑用户" layout="record" busy={dialog.busy} close={closeAction} onSubmit={submitProfile} returnFocusRef={dialogTrigger}>
           <Field label="用户名">
             <Input name="username" defaultValue={pendingAction.target.username} required minLength={3} maxLength={64} disabled={dialog.busy} />
           </Field>
@@ -311,7 +315,7 @@ export function AdminUsersPage() {
           {dialog.error ? <p role="alert" className="ui-dialog-error">{dialog.error}</p> : null}
         </FormDialog>
       ) : pendingAction?.type === "reset-password" ? (
-        <FormDialog title="重置密码" submitLabel="重置密码" layout="darwin" busy={dialog.busy} close={closeAction} onSubmit={submitPassword} returnFocusRef={dialogTrigger}>
+        <FormDialog title="重置密码" submitLabel="重置密码" layout="record" busy={dialog.busy} close={closeAction} onSubmit={submitPassword} returnFocusRef={dialogTrigger}>
           <Field label="新密码">
             <Input.Password name="password" placeholder="至少 12 位" required minLength={12} autoComplete="new-password" disabled={dialog.busy} />
           </Field>

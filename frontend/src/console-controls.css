@@ -1,27 +1,7 @@
-/* Darwin also declares HSL channels on [data-theme=light]. Keep the console's
-   color-valued tokens on both the page and overlays portaled into the body. */
-body[data-theme] {
-  font-family: var(--font-sans);
-  --background: inherit;
-  --foreground: inherit;
-  --card: inherit;
-  --primary: inherit;
-  --primary-foreground: inherit;
-  --muted: inherit;
-  --muted-foreground: inherit;
-  --destructive: inherit;
-  --text-secondary: inherit;
-  --border: inherit;
-}
 body[data-theme] :where(button, input, select, textarea, table) { font-family: inherit; }
 .workspace-metric-value, .threat-total strong, .live-coverage dd { font-variant-numeric: tabular-nums; }
-.darwin-data-table .ui-table-container > div > div {
-  overflow: visible;
-  border: 0;
-  border-radius: 0;
-}
 .admin-record-table :is(thead, .ui-table-tr) { background: transparent; border: 0; }
-body[data-theme] .darwin-data-table:not(.admin-record-table) .ui-table-th {
+body[data-theme] .sentry-data-table:not(.admin-record-table) .ui-table-th {
   background: var(--surface-muted);
   color: var(--text-secondary);
 }
@@ -82,27 +62,6 @@ body[data-theme] .sentry-topbar .ui-btn-outline:hover { background: var(--surfac
 .sentry-workspace .sentry-topbar .sentry-map-title { letter-spacing: -.04em; }
 .sentry-topbar :is(.sentry-navigation-trigger, .theme-switch):not(:hover) { background: transparent; }
 body[data-theme] .sentry-workspace :is(.sentry-user-filters, .admin-client-toolbar) { background: var(--card); }
-.sentry-workspace .admin-clients-card .ui-tabs-list {
-  width: fit-content;
-  max-width: 100%;
-  padding: 3px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--surface-muted);
-}
-.sentry-workspace .admin-clients-card .ui-tabs-list { margin: 12px 14px; }
-.admin-clients-card .ui-tabs-list .ui-tabs-tab {
-  min-height: 32px;
-  padding: 4px 12px;
-  color: var(--text-secondary);
-  border: 0;
-  border-radius: 6px;
-}
-.admin-clients-card .ui-tabs-list .ui-tabs-tab[data-state="active"] {
-  background: var(--card);
-  color: var(--foreground);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 15%);
-}
 body[data-theme] .ui-btn { white-space: normal; }
 body[data-theme] .management-content .ui-btn-outline:not(.ui-btn-disabled, .ui-btn-status-danger) {
   border: 1px solid var(--input-border);
@@ -136,7 +95,6 @@ body[data-theme] .ui-tag[data-tone] {
 .toast-viewport .toast { border-radius: 12px; }
 @media (any-pointer: coarse) {
   .sentry-sidebar .workspace-nav-link,
-  .admin-clients-card .ui-tabs-list .ui-tabs-tab,
   .gateway-section-nav a { min-height: 44px; }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
@@ -203,8 +161,6 @@ body[data-theme] .ui-tag[data-tone] {
 }
 @media (prefers-reduced-motion: reduce) {
   html:root { scroll-behavior: auto; }
-  /* Darwin badges set opacity inline while mounting. Keep status text visible. */
-  body[data-theme] .ui-tag { opacity: 1 !important; }
   body[data-theme] *, body[data-theme] *::before, body[data-theme] *::after {
     animation: none !important;
     transition: none !important;
