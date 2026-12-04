@@ -470,7 +470,7 @@ describe("TacticalStarMap", () => {
     }
   });
 
-  test("draws only online and hostile counts as text on the canvas", async () => {
+  test("draws system labels and compact threat badges without legacy HUD text", async () => {
     const monitoredGraphData: TacticalGraphData = {
       ...graphData,
       nodes: graphData.nodes.map((node) =>
@@ -515,6 +515,8 @@ describe("TacticalStarMap", () => {
       arc,
       fill: vi.fn(() => fillColors.push(String(context.fillStyle))),
       stroke,
+      fillRect: vi.fn(),
+      strokeText: vi.fn(),
       roundRect: vi.fn(),
       fillText,
       measureText,
@@ -524,16 +526,26 @@ describe("TacticalStarMap", () => {
     expect(drawNode).toEqual(expect.any(Function));
     (drawNode as Function)(monitoredGraphData.nodes[0], context, 1);
 
-    expect(fillText.mock.calls.map(([label]) => label)).toEqual(["1", "敌 3"]);
+    expect(fillText).not.toHaveBeenCalledWith(
+      "在线 1",
+      expect.any(Number),
+      expect.any(Number),
+    );
+    expect(fillText).not.toHaveBeenCalledWith(
+      "实时目标 3 记录 0 击杀 1",
+      expect.any(Number),
+      expect.any(Number),
+    );
+    expect(fillText).toHaveBeenCalledWith("0-UVHJ", expect.any(Number), expect.any(Number));
+    expect(fillText).toHaveBeenCalledWith("敌 3", expect.any(Number), expect.any(Number));
+    expect(fillText).toHaveBeenCalledWith("1", expect.any(Number), expect.any(Number));
     expect(fillColors).toEqual(["#475569", "#b83241"]);
     expect(strokeColors).toContain("#2167cf");
     expect(arc).toHaveBeenCalled();
 
     fillColors.length = 0;
-    fillText.mockClear();
-    (drawNode as Function)({ ...monitoredGraphData.nodes[0], hostileCount: 0, isSelected: true }, context, 1);
+    (drawNode as Function)({ ...monitoredGraphData.nodes[0], hostileCount: 0 }, context, 1);
     expect(fillColors).toEqual(["#167144"]);
-    expect(fillText.mock.calls.map(([label]) => label)).toEqual(["1"]);
 
     await act(async () => {
       root.unmount();

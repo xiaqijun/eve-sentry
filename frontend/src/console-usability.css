@@ -61,8 +61,6 @@
 .star-map-coverage-hint { display: inline-flex; align-items: baseline; gap: 6px; cursor: help; }
 .star-map-coverage-hint small { color: var(--color-text-2); font-size: 11px; font-weight: 400; white-space: nowrap; }
 .star-map-coverage-hint:focus-visible { outline: 2px solid var(--console-link); outline-offset: 3px; }
-.star-map-empty-actions { display: flex; justify-content: center; align-items: center; gap: 16px; pointer-events: auto; }
-.star-map-empty-actions a { color: var(--console-link); text-decoration: underline; }
 .star-map-feedback-banner { position: absolute; top: 96px; left: 16px; right: 16px; z-index: 3; padding: 10px 14px; border: 1px solid var(--color-border-3); background: var(--color-bg-2); color: var(--color-text-1); border-radius: 6px; }
 .dashboard-page .dashboard-header .ui-typography-secondary {
   font-size: 14px;
