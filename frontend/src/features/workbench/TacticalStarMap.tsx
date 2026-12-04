@@ -36,8 +36,8 @@ const MAX_NODE_STAGGER_MS = 420;
 const NODE_FADE_MS = 140;
 const GATE_DRAW_MS = 460;
 const CANVAS_PALETTE = {
-  light: { label: "#22262f", quietLabel: "#575d68", quietLink: "#c3c9d1", route: "#6c819e", surface: "#f6f7f9", monitor: "#2167cf", selected: "#26354b", online: "#167144", onlineWithHostiles: "#475569", quiet: "#8795a8", hostile: "#b83241" },
-  dark: { label: "#f2f3f5", quietLabel: "#adb5c1", quietLink: "#525965", route: "#91a5c1", surface: "#1a1d23", monitor: "#79b0ff", selected: "#fcfcff", online: "#267b51", onlineWithHostiles: "#4b5d73", quiet: "#7a889a", hostile: "#af3042" },
+  light: { quietLink: "#c3c9d1", route: "#6c819e", monitor: "#2167cf", selected: "#26354b", online: "#167144", onlineWithHostiles: "#475569", quiet: "#8795a8", hostile: "#b83241" },
+  dark: { quietLink: "#525965", route: "#91a5c1", monitor: "#79b0ff", selected: "#fcfcff", online: "#267b51", onlineWithHostiles: "#4b5d73", quiet: "#7a889a", hostile: "#af3042" },
 };
 
 function animationTime(): number {
@@ -219,26 +219,6 @@ function drawNode(
     context.fill();
     context.fillStyle = "#fff";
     context.fillText(text, left + width / 2, top + 8 / globalScale);
-  }
-  if (globalScale >= .65 || node.isSelected || pilots.length || hostiles > 0) {
-    context.font = `${node.isSelected || pilots.length || hostiles ? 650 : 450} ${12 / globalScale}px ${MAP_FONT_FAMILY}`;
-    context.textBaseline = "top";
-    context.fillStyle = node.isSelected || pilots.length || hostiles ? palette.label : palette.quietLabel;
-    context.strokeStyle = palette.surface;
-    context.lineWidth = 3 / globalScale;
-    context.lineJoin = "round";
-    const labelY = y + radius + 5 / globalScale;
-    if (node.isSelected) {
-      const width = context.measureText(node.name).width + 8 / globalScale;
-      context.beginPath();
-      context.roundRect(x - width / 2, labelY - 2 / globalScale, width, 18 / globalScale, 4 / globalScale);
-      context.fillStyle = theme === "dark" ? "#223951" : "#deecff";
-      context.fill();
-      context.fillStyle = theme === "dark" ? "#b4d5ff" : "#17487f";
-    } else {
-      context.strokeText(node.name, x, labelY);
-    }
-    context.fillText(node.name, x, labelY);
   }
   context.restore();
 }
