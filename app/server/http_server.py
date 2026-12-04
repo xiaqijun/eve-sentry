@@ -22,7 +22,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from app.channels.parser import parse_chat_line
 from app.server.auth import LOCAL_CLIENT_KEY_TYPE
-from app.server.auth_http import AuthHttpMixin
+from app.server.auth_http import AuthHttpMixin, local_client_source_prefix
 from app.server.client_status import monitored_system_names
 from app.server.event_cache import ActiveEventSnapshot
 from app.server.state_maintenance import pilot_position_state
@@ -2817,8 +2817,7 @@ class IntelRequestHandler(AuthHttpMixin, BaseHTTPRequestHandler):
         principal = self._auth_principal
         if getattr(principal, "api_key_type", "") != LOCAL_CLIENT_KEY_TYPE:
             return ""
-        owner_scope = hashlib.sha256(principal.user_id.encode("utf-8")).hexdigest()
-        return f"local:{owner_scope}:"
+        return local_client_source_prefix(principal.user_id)
 
     def _scoped_local_client_payload(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Keep raw client IDs reusable between independent local accounts."""

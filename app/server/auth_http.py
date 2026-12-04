@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import hmac
+from collections import Counter
+from hashlib import sha256
 from http import HTTPStatus
 from http.cookies import SimpleCookie
 from ipaddress import ip_address
@@ -118,16 +120,16 @@ _LEGACY_CLIENT_ROUTES: tuple[tuple[str, str], ...] = (
     ("POST", "/api/observations"),
 )
 
+def local_client_source_prefix(user_id: str) -> str:
+    """Return the server namespace for a standalone client's account."""
+    return f"local:{sha256(user_id.encode('utf-8')).hexdigest()}:"
+
+
 def build_admin_clients_payload(
     client_snapshot: dict[str, Any],
     users: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """Enrich private heartbeat attribution and aggregate API-key usage.
-
-    Keep every currently online instance, but collapse offline history for the
-    same user/type/host tuple to its newest record. This removes reinstall and
-    upgrade residue without hiding genuinely concurrent clients.
-    """
+    """List the latest heartbeat per client ID with owner and key attribution."""
     owners: dict[str, dict[str, Any]] = {}
     keys: dict[str, dict[str, Any]] = {}
     ordered_keys: list[tuple[dict[str, Any], dict[str, Any]]] = []
@@ -152,70 +154,68 @@ def build_admin_clients_payload(
     raw_heartbeats = client_snapshot.get("heartbeats")
     if not isinstance(raw_heartbeats, list):
         raw_heartbeats = []
+    newest_first = sorted(
+        (item for item in raw_heartbeats if isinstance(item, dict)),
+        key=lambda item: str(item.get("seen_at") or ""),
+        reverse=True,
+    )
+
     heartbeats: list[dict[str, Any]] = []
-    for value in raw_heartbeats:
-        if not isinstance(value, dict):
-            continue
-        heartbeat = dict(value)
-        user_id = str(heartbeat.get("user_id") or "").strip()
-        key_id = str(heartbeat.get("api_key_id") or "").strip()
-        heartbeat["owner"] = owners.get(user_id)
-        heartbeat["key"] = keys.get(key_id)
-        heartbeats.append(heartbeat)
-    heartbeats.sort(key=lambda item: str(item.get("seen_at") or ""), reverse=True)
-
-    deduplicated: list[dict[str, Any]] = []
-    seen_logical_clients: set[tuple[str, str, str]] = set()
-    online_logical_clients: set[tuple[str, str, str]] = set()
-    hidden_duplicate_count = 0
-    for heartbeat in heartbeats:
-        details = heartbeat.get("details")
-        details = details if isinstance(details, dict) else {}
-        owner_id = str(heartbeat.get("user_id") or "").strip()
-        client_type = str(heartbeat.get("client_type") or "client").strip()
-        host = str(details.get("host") or "").strip().casefold()
-        if owner_id and host and bool(heartbeat.get("online")):
-            online_logical_clients.add((owner_id, client_type, host))
-
-    for heartbeat in heartbeats:
-        details = heartbeat.get("details")
-        details = details if isinstance(details, dict) else {}
-        owner_id = str(heartbeat.get("user_id") or "").strip()
-        client_type = str(heartbeat.get("client_type") or "client").strip()
-        host = str(details.get("host") or "").strip().casefold()
-        # Without an owner and host there is no safe way to infer that two
-        # records belong to one installation; retain both records.
-        if not owner_id or not host:
-            deduplicated.append(heartbeat)
-            continue
-        logical_key = (owner_id, client_type, host)
-        if bool(heartbeat.get("online")):
-            deduplicated.append(heartbeat)
-            seen_logical_clients.add(logical_key)
-            continue
-        if logical_key in online_logical_clients:
-            hidden_duplicate_count += 1
-            continue
-        if logical_key in seen_logical_clients:
-            hidden_duplicate_count += 1
-            continue
-        seen_logical_clients.add(logical_key)
-        deduplicated.append(heartbeat)
-    heartbeats = deduplicated
-
     heartbeats_by_key: dict[str, list[dict[str, Any]]] = {}
-    for heartbeat in heartbeats:
-        key_id = str(heartbeat.get("api_key_id") or "").strip()
+    seen_ids: set[str] = set()
+    seen_installations: set[tuple[str, str]] = set()
+    by_type: Counter[str] = Counter()
+    by_status: Counter[str] = Counter()
+    online_count = 0
+    hidden_duplicate_count = 0
+    for value in newest_first:
+        client_id = str(value.get("client_id") or "").strip()
+        if not client_id:
+            continue
+        user_id = str(value.get("user_id") or "").strip()
+        # A standalone key adds an account namespace to the same client ID.
+        # Recognize that alias only within the authenticated owner's records.
+        runtime_id = client_id
+        if user_id and client_id.startswith("local:"):
+            runtime_id = client_id.removeprefix(local_client_source_prefix(user_id))
+        installation = (user_id, runtime_id)
+        if client_id in seen_ids or installation in seen_installations:
+            hidden_duplicate_count += 1
+            continue
+        seen_ids.add(client_id)
+        seen_installations.add(installation)
+
+        key_id = str(value.get("api_key_id") or "").strip()
+        heartbeat = {
+            **value,
+            "client_id": client_id,
+            "owner": owners.get(user_id),
+            "key": keys.get(key_id),
+        }
+        heartbeats.append(heartbeat)
         if key_id:
             heartbeats_by_key.setdefault(key_id, []).append(heartbeat)
+        by_type[str(heartbeat.get("client_type") or "").strip() or "client"] += 1
+        by_status[str(heartbeat.get("status") or "").strip() or "unknown"] += 1
+        if heartbeat.get("online"):
+            online_count += 1
 
     summary = dict(client_snapshot.get("summary") or {})
     summary.pop("items", None)
+    summary.update(
+        count=len(heartbeats),
+        online_count=online_count,
+        stale_count=len(heartbeats) - online_count,
+        by_type=dict(by_type),
+        by_status=dict(by_status),
+        latest_seen_at=str(heartbeats[0].get("seen_at") or "") if heartbeats else "",
+        hidden_duplicate_count=hidden_duplicate_count,
+    )
     clients = {
         **client_snapshot,
         "heartbeats": heartbeats,
         "count": len(heartbeats),
-        "summary": {**summary, "hidden_duplicate_count": hidden_duplicate_count},
+        "summary": summary,
     }
 
     usage_records: list[dict[str, Any]] = []

@@ -47,6 +47,7 @@ export interface ClientHeartbeatRecord {
   status?: string;
   seen_at: string;
   online?: boolean;
+  health_status?: "online" | "degraded" | "offline" | "removed";
   age_seconds?: number;
   details?: ClientHeartbeatDetails;
 }
