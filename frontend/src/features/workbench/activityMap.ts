@@ -4,6 +4,29 @@ import type { BootstrapPayload, MapLink, MapSystem } from "./types";
 
 export interface GateMap { systems: MapSystem[]; links: MapLink[] }
 
+export function indexSnapshotSystems(
+  systems: MapSystem[] = [],
+  scopeSystems: NonNullable<BootstrapPayload["monitoring_scope"]>["systems"] = [],
+) {
+  const names = new Set(systems.map(system => system.name.toLowerCase()));
+  const ids = new Set(systems.map(system => system.system_id));
+  const unplaced = scopeSystems.filter(system => system.system_id !== null
+    && !ids.has(system.system_id) && !names.has(system.name.toLowerCase()));
+  if (!unplaced.length) return indexGates({ systems, links: [] });
+
+  // The live scope can name systems outside the snapshot's map. Reserve
+  // temporary positions so their activity is visible without inventing gates.
+  const spacing = 75;
+  const columns = Math.ceil(Math.sqrt(unplaced.length));
+  const startX = systems.reduce((right, system) => Math.max(right, system.x), 0) + spacing;
+  const temporary = unplaced.map((system, index) => ({
+    name: system.name, system_id: system.system_id ?? undefined,
+    x: startX + (index % columns) * spacing,
+    y: Math.floor(index / columns) * spacing,
+  }));
+  return indexGates({ systems: [...systems, ...temporary], links: [] });
+}
+
 export function indexGates({ systems, links }: GateMap) {
   const byName = new Map(systems.map(system => [system.name, system]));
   const byId = new Map(systems.map(system => [system.system_id, system]));

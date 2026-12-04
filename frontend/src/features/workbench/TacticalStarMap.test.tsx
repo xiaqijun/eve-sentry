@@ -136,7 +136,7 @@ describe("TacticalStarMap", () => {
     }
   });
 
-  test("preserves the user zoom when refreshed graph data arrives", async () => {
+  test("refits for topology without refitting on live updates", async () => {
     vi.useFakeTimers();
     forceGraphMock.zoom.mockClear();
     const container = document.createElement("div");
@@ -172,18 +172,29 @@ describe("TacticalStarMap", () => {
 
     expect(forceGraphMock.zoom).toHaveBeenCalledTimes(1);
 
+    const topologyGraphData = {
+      ...refreshedGraphData,
+      nodes: refreshedGraphData.nodes.map(node => ({ ...node, x: node.x + 300, fx: node.fx + 300 })),
+    };
+    await act(async () => {
+      root.render(<TacticalStarMap topologyReady graphData={topologyGraphData} onSelectSystem={() => {}} />);
+    });
+    expect(forceGraphMock.centerAt).toHaveBeenLastCalledWith(440, 135, 0);
+    expect(forceGraphMock.zoom).toHaveBeenCalledTimes(2);
+
     await act(async () => {
       root.render(
         <TacticalStarMap
           fitSignal={1}
-          graphData={refreshedGraphData}
+          topologyReady
+          graphData={topologyGraphData}
           onSelectSystem={() => {}}
         />,
       );
     });
     act(() => vi.advanceTimersByTime(400));
 
-    expect(forceGraphMock.zoom).toHaveBeenCalledTimes(2);
+    expect(forceGraphMock.zoom).toHaveBeenCalledTimes(3);
 
     await act(async () => {
       root.unmount();
@@ -239,7 +250,68 @@ describe("TacticalStarMap", () => {
     container.remove();
   });
 
+  test("reveals systems in sequence and extends each gate after its endpoints appear", async () => {
+    vi.useFakeTimers();
+    const container = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(container);
+    const [scout, hostile] = graphData.nodes;
+    const nearby = { ...scout, id: "Nearby", x: 260, y: 150 };
+    const distant = { ...scout, id: "Distant", x: 340, y: 150 };
+    const gate = { source: nearby, target: hostile };
+    const full: TacticalGraphData = {
+      nodes: [scout, hostile, nearby, distant],
+      links: [{ source: nearby.id, target: hostile.id }],
+    };
+    const isVisible = (node: typeof scout) =>
+      (forceGraphMock.latestProps?.nodeVisibility as (node: typeof scout) => boolean)(node);
+    const context = {
+      save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(),
+      moveTo: vi.fn(), lineTo: vi.fn(), stroke: vi.fn(),
+    };
+    const drawGate = () => (forceGraphMock.latestProps?.linkCanvasObject as Function)(gate, context, 1);
+
+    try {
+      await act(async () => root.render(<TacticalStarMap graphData={{ nodes: [scout, hostile], links: [] }}
+        onSelectSystem={() => {}} />));
+      expect(isVisible(hostile)).toBe(true);
+      expect(isVisible(scout)).toBe(false);
+      act(() => vi.advanceTimersByTime(100));
+      expect(isVisible(scout)).toBe(true);
+
+      await act(async () => root.render(<TacticalStarMap topologyReady graphData={full} onSelectSystem={() => {}} />));
+      expect(isVisible(hostile)).toBe(true);
+      expect(isVisible(nearby)).toBe(false);
+      act(() => vi.advanceTimersByTime(60));
+      expect(isVisible(nearby)).toBe(true);
+      expect(isVisible(distant)).toBe(false);
+      drawGate();
+      expect(context.stroke).not.toHaveBeenCalled();
+
+      act(() => vi.advanceTimersByTime(230));
+      expect(isVisible(distant)).toBe(true);
+      drawGate();
+      expect(context.moveTo).toHaveBeenLastCalledWith(hostile.x, hostile.y);
+      const [partialX, y] = context.lineTo.mock.lastCall!;
+      expect(partialX).toBeGreaterThan(hostile.x);
+      expect(partialX).toBeLessThan(nearby.x);
+      expect(y).toBe(hostile.y);
+
+      act(() => vi.advanceTimersByTime(800));
+      await act(async () => root.render(<TacticalStarMap topologyReady graphData={{
+        ...full, nodes: [scout, { ...hostile, hostileCount: 5 }, nearby, distant],
+      }} onSelectSystem={() => {}} />));
+      expect(isVisible(nearby)).toBe(true);
+      drawGate();
+      expect(context.moveTo).toHaveBeenLastCalledWith(nearby.x, nearby.y);
+      expect(context.lineTo).toHaveBeenLastCalledWith(hostile.x, hostile.y);
+    } finally {
+      await act(async () => root.unmount());
+      container.remove();
+    }
+  });
+
   test("keeps the graph renderable when motion is reduced and pauses it when hidden", async () => {
+    vi.useFakeTimers();
     forceGraphMock.pauseAnimation.mockClear();
     forceGraphMock.resumeAnimation.mockClear();
     const matchMedia = vi.fn().mockReturnValue({
@@ -260,6 +332,8 @@ describe("TacticalStarMap", () => {
 
     expect(forceGraphMock.resumeAnimation).toHaveBeenCalled();
     expect(forceGraphMock.latestProps?.autoPauseRedraw).toBe(false);
+    expect(forceGraphMock.latestProps?.linkDirectionalParticles).toBe(0);
+    act(() => vi.advanceTimersByTime(1000));
     const particleCount = forceGraphMock.latestProps?.linkDirectionalParticles as Function;
     const particleColor = forceGraphMock.latestProps?.linkDirectionalParticleColor as Function;
     const activeLink = {
@@ -292,11 +366,15 @@ describe("TacticalStarMap", () => {
     expect(forceGraphMock.pauseAnimation).not.toHaveBeenCalled();
     expect(forceGraphMock.latestProps?.autoPauseRedraw).toBe(true);
     expect(forceGraphMock.latestProps?.linkDirectionalParticles).toBe(0);
+    expect(graphData.nodes.every(forceGraphMock.latestProps?.nodeVisibility as (node: typeof graphData.nodes[number]) => boolean)).toBe(true);
     expect(container.querySelector(".reduce-motion")).toBeInTheDocument();
     hidden.mockReturnValue(true);
     await act(async () => document.dispatchEvent(new Event("visibilitychange")));
     expect(forceGraphMock.pauseAnimation).toHaveBeenCalled();
 
+    await act(async () => reducedMotionRoot.render(<TacticalStarMap graphData={{ nodes: [], links: [] }} onSelectSystem={() => {}} />));
+    expect(container.querySelector('[data-testid="force-graph"]')).not.toBeInTheDocument();
+    expect(container.querySelector(".tactical-star-map-empty")).toBeInTheDocument();
     await act(async () => {
       reducedMotionRoot.unmount();
     });
@@ -315,7 +393,7 @@ describe("TacticalStarMap", () => {
     }
   });
 
-  test("releases the old graph when activity ends and fits a fresh graph when it returns", async () => {
+  test("retracts gates before fading nodes and releases the canvas when activity ends", async () => {
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -327,9 +405,34 @@ describe("TacticalStarMap", () => {
       await renderMap(graphData, graphData.nodes[0].systemId);
       const original = container.querySelector('[data-testid="force-graph"]');
       expect(original).toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(1000));
       forceGraphMock.pauseAnimation.mockClear();
 
       await renderMap({ links: [], nodes: [] });
+      expect(original).toBeInTheDocument();
+      expect(forceGraphMock.latestProps?.graphData).toEqual({ links: [], nodes: [] });
+      expect(forceGraphMock.latestProps?.enablePointerInteraction).toBe(false);
+      const context = {
+        save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(),
+        moveTo: vi.fn(), lineTo: vi.fn(), arc: vi.fn(), stroke: vi.fn(),
+      };
+      const paintDepartures = () => (forceGraphMock.latestProps?.onRenderFramePre as Function)(context, 1);
+      paintDepartures();
+      const [firstX, firstY] = context.lineTo.mock.lastCall!;
+      act(() => vi.advanceTimersByTime(180));
+      await renderMap({ links: [], nodes: [] });
+      paintDepartures();
+      const [partialX, partialY] = context.lineTo.mock.lastCall!;
+      const [originX, originY] = context.moveTo.mock.lastCall!;
+      expect(Math.hypot(partialX - originX, partialY - originY))
+        .toBeLessThan(Math.hypot(firstX - originX, firstY - originY));
+      expect(context.arc.mock.calls.slice(-2).map(args => args[2])).toEqual([5, 5]);
+
+      act(() => vi.advanceTimersByTime(230));
+      paintDepartures();
+      const fadingRadii = context.arc.mock.calls.slice(-2).map(args => args[2]);
+      expect(fadingRadii[0]).toBeLessThan(fadingRadii[1]);
+      act(() => vi.advanceTimersByTime(200));
       expect(container.querySelector(".tactical-star-map-empty")).toHaveTextContent("暂无实时敌对目标");
       expect(original).not.toBeInTheDocument();
       expect(forceGraphMock.pauseAnimation).toHaveBeenCalled();
@@ -346,6 +449,24 @@ describe("TacticalStarMap", () => {
       await act(async () => root.unmount());
       vi.useRealTimers();
       container.remove();
+    }
+  });
+
+  test("cancels the corresponding departures when a system and its gate return", async () => {
+    const root = createRoot(document.createElement("div"));
+    vi.useFakeTimers();
+    try {
+      await act(async () => root.render(<TacticalStarMap graphData={graphData} onSelectSystem={() => {}} />));
+      act(() => vi.advanceTimersByTime(1000));
+      await act(async () => root.render(<TacticalStarMap graphData={{ links: [], nodes: graphData.nodes.slice(0, 1) }}
+        onSelectSystem={() => {}} />));
+      expect(forceGraphMock.latestProps?.onRenderFramePre).toEqual(expect.any(Function));
+
+      await act(async () => root.render(<TacticalStarMap graphData={graphData} onSelectSystem={() => {}} />));
+      expect(forceGraphMock.latestProps?.graphData).toBe(graphData);
+      expect(forceGraphMock.latestProps?.onRenderFramePre).toBeUndefined();
+    } finally {
+      await act(async () => root.unmount());
     }
   });
 

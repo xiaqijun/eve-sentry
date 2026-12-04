@@ -13,7 +13,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { connectAlerts, fetchGateMap } from "./api";
 import { applyLiveBootstrap, bootstrapKey, fetchLiveBootstrap } from "./liveBootstrap";
 import { useWorkbenchStore } from "./store";
-import { activityNeighborhood, currentMapSystems, indexGates, projectActivityMap } from "./activityMap";
+import { activityNeighborhood, currentMapSystems, indexGates, indexSnapshotSystems, projectActivityMap } from "./activityMap";
 import type { TacticalGraphNode } from "./tacticalGraph";
 import { TacticalStarMap } from "./TacticalStarMap";
 import { intelFeedback } from "./intelFeedback";
@@ -74,6 +74,7 @@ export function WorkbenchPage() {
   }
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedSystem = searchParams.get("system")?.trim() || "";
+  const requestedName = requestedSystem.toLowerCase();
   const [streamFailed, setStreamFailed] = useState(false);
   const {
     selectedSystemId,
@@ -95,10 +96,19 @@ export function WorkbenchPage() {
     queryFn: fetchGateMap, enabled: Boolean(bootstrap), staleTime: 30 * 60_000,
     placeholderData: previous => previous,
   });
-  const systems = topology.data?.systems ?? bootstrap?.map.systems;
-  const gates = useMemo(() => indexGates({ systems: systems ?? [], links: topology.data?.links ?? [] }), [systems, topology.data]);
-  const requestedId = systems?.find((system) =>
-    system.name.toLowerCase() === requestedSystem.toLowerCase())?.system_id;
+  const snapshotSystems = topology.data ? undefined : bootstrap?.map.systems;
+  const scopeSystems = topology.data ? undefined : bootstrap?.monitoring_scope?.systems;
+  const gates = useMemo(() => topology.data
+    ? indexGates(topology.data)
+    : indexSnapshotSystems(snapshotSystems, scopeSystems),
+  [topology.data, snapshotSystems, scopeSystems]);
+  const dataFailed = bootstrapQuery.isError || streamFailed;
+  const live = useMemo(() => bootstrap ? currentMapSystems(bootstrap, gates) : new Map<string, TacticalGraphNode>(), [bootstrap, gates]);
+  const systems = topology.data?.systems ?? snapshotSystems;
+  const requestedId = requestedName
+    ? systems?.find(system => system.name.toLowerCase() === requestedName)?.system_id
+      ?? [...live.values()].find(node => node.name.toLowerCase() === requestedName)?.systemId
+    : undefined;
   const focusArea = useMemo(() => {
     const system = requestedId === undefined ? undefined : gates.byId.get(requestedId);
     return system ? activityNeighborhood(gates, [system.name], hops).visible : undefined;
@@ -106,8 +116,6 @@ export function WorkbenchPage() {
   useEffect(() => {
     if (requestedSystem && requestedId) setSelectedSystemId(requestedId);
   }, [requestedSystem, requestedId, setSelectedSystemId]);
-  const dataFailed = bootstrapQuery.isError || streamFailed;
-  const live = useMemo(() => bootstrap ? currentMapSystems(bootstrap, gates) : new Map<string, TacticalGraphNode>(), [bootstrap, gates]);
   const activeKey = useMemo(() => [...live.values()]
     .filter(node => node.onlinePilots?.length || node.hostileCount > 0 || node.channelIntelCount > 0)
     .map(node => node.name).sort().join("\n"), [live]);
@@ -117,29 +125,36 @@ export function WorkbenchPage() {
   const selectedIsActive = selectedName !== undefined && activeNames.includes(selectedName);
   const selectedInArea = selectedName !== undefined && area.visible.has(selectedName);
   const hasActivity = activeNames.length > 0;
-  const previousSelection = useRef<{ id: number | null; active: boolean; inArea: boolean; hasActivity: boolean } | null>(null);
+  const previousSelection = useRef<{
+    id: number | null; name?: string; active: boolean; inArea?: boolean; hasActivity: boolean;
+  } | null>(null);
   useEffect(() => {
-    if (!bootstrap || topology.isPending || bootstrapQuery.isError) return;
+    if (!bootstrap || bootstrapQuery.isError) return;
     const previous = previousSelection.current;
-    previousSelection.current = { id: selectedSystemId, active: selectedIsActive, inArea: selectedInArea, hasActivity };
+    previousSelection.current = {
+      id: selectedSystemId, name: selectedName, active: selectedIsActive, hasActivity,
+      inArea: topology.isPending ? undefined : selectedInArea,
+    };
     const mapWentQuiet = previous?.hasActivity && !hasActivity;
     if (selectedSystemId === null || (!mapWentQuiet && previous && previous.id !== selectedSystemId)) return;
     const lostActivity = previous?.active && !selectedIsActive;
     // A stored selection can also leave the live area while the map is closed.
-    const leftArea = (previous?.inArea ?? true) && !selectedInArea && requestedId !== selectedSystemId;
+    const leftArea = !topology.isPending && (previous?.inArea ?? true) && !selectedInArea && requestedId !== selectedSystemId;
     if (!lostActivity && !leftArea && !mapWentQuiet) return;
     setSelectedSystemId(null);
-    if (requestedId === selectedSystemId) {
+    if (requestedId === selectedSystemId
+      || (previous?.id === selectedSystemId && previous.name?.toLowerCase() === requestedName)) {
       setSearchParams(previous => {
         const next = new URLSearchParams(previous);
         next.delete("system");
         return next;
       }, { replace: true });
     }
-  }, [bootstrap, topology.isPending, bootstrapQuery.isError, selectedSystemId, selectedIsActive, selectedInArea, hasActivity,
-    requestedId, setSelectedSystemId, setSearchParams]);
-  const graphData = useMemo(() => projectActivityMap(gates, live, area, selectedSystemId, dataFailed),
-    [gates, live, area, selectedSystemId, dataFailed]);
+  }, [bootstrap, topology.isPending, bootstrapQuery.isError, selectedSystemId, selectedName, selectedIsActive, selectedInArea,
+    hasActivity, requestedId, requestedName, setSelectedSystemId, setSearchParams]);
+  const visibleSelection = topology.isPending && !selectedIsActive && requestedId !== selectedSystemId ? null : selectedSystemId;
+  const graphData = useMemo(() => projectActivityMap(gates, live, area, visibleSelection, dataFailed),
+    [gates, live, area, visibleSelection, dataFailed]);
   useEffect(() => {
     if (!hasBootstrap) return;
     let subscribed = true;
@@ -183,7 +198,7 @@ export function WorkbenchPage() {
     <EmptyHeader>
       <EmptyMedia variant="icon"><Orbit aria-hidden="true" /></EmptyMedia>
       <EmptyDescription>
-        {bootstrap && topology.isPending && (graphData.nodes.length > 0 || requestedSystem) ? "正在加载星门拓扑…" : feedback}
+        {bootstrap && topology.isPending && requestedSystem ? "正在加载星门拓扑…" : feedback}
       </EmptyDescription>
     </EmptyHeader>
     {(bootstrap || dataFailed) && <div className="star-map-empty-actions">
@@ -193,6 +208,7 @@ export function WorkbenchPage() {
       </Button>
     </div>}
   </Empty>;
+  const missingRequestedSystem = requestedSystem && topology.isSuccess && !topology.isPlaceholderData && requestedId === undefined;
   return (
     <div className="sentry-map-workspace">
       <WindowToolbar><header className="sentry-map-controls">
@@ -225,21 +241,21 @@ export function WorkbenchPage() {
         <AlertDescription>星门拓扑暂不可用，请稍后刷新。</AlertDescription>
       </Alert>}
 
-      {(graphData.nodes.length > 0 && dataFailed) || (requestedSystem && bootstrap && !requestedId) ? (
+      {(graphData.nodes.length > 0 && dataFailed) || missingRequestedSystem ? (
         <Alert className="map-status-alert" variant="destructive">
           <CircleAlert aria-hidden="true" />
           <AlertDescription>
             {graphData.nodes.length > 0 && dataFailed ? <div>{feedback}</div> : null}
-            {requestedSystem && bootstrap && !requestedId ? <div>当前星图没有 {requestedSystem}，未定位到该星系。</div> : null}
+            {missingRequestedSystem ? <div>当前星图没有 {requestedSystem}，未定位到该星系。</div> : null}
           </AlertDescription>
         </Alert>
       ) : null}
 
       <section className="star-map-stage sentry-map-stage" id="workbench-map-panel" aria-label="星图工作区">
         <TacticalStarMap
-          key={topology.data ? "gate-map" : "local-map"}
           fitSignal={fitSignal}
-          graphData={topology.isPending ? {nodes: [], links: []} : graphData}
+          topologyReady={Boolean(topology.data)}
+          graphData={graphData}
           emptyContent={emptyContent}
           focusSystemId={requestedId}
           focusArea={focusArea}
