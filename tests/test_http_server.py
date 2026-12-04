@@ -447,82 +447,85 @@ def test_monitoring_target_state_omits_localized_unknown_location():
     assert state == []
 
 
-def test_admin_clients_hides_legacy_duplicate_identity_on_same_host():
+def test_admin_clients_lists_only_the_latest_heartbeat_for_an_id():
+    newer = {
+        "client_id": "detector-client:stable",
+        "client_type": "detector_client",
+        "user_id": "user-1",
+        "api_key_id": "current-key",
+        "seen_at": "2026-08-09T10:01:00+00:00",
+        "online": True,
+        "status": "running",
+        "details": {"host": "renamed-pc"},
+    }
+    older = {
+        **newer,
+        "api_key_id": "old-key",
+        "seen_at": "2026-08-09T10:00:00+00:00",
+        "online": False,
+        "status": "stopped",
+        "details": {"host": "scout-pc"},
+    }
+    alert = {
+        **newer,
+        "client_id": "alert-client:stable",
+        "client_type": "alert_client",
+    }
     payload = build_admin_clients_payload(
-        {
-            "heartbeats": [
-                {
-                    "client_id": "eve_legacy",
-                    "client_type": "detector_client",
-                    "user_id": "user-1",
-                    "seen_at": "2026-08-09T10:00:00+00:00",
-                    "details": {"host": "SCOUT-PC"},
-                },
-                {
-                    "client_id": "detector-client:stable",
-                    "client_type": "detector_client",
-                    "user_id": "user-1",
-                    "seen_at": "2026-08-09T10:01:00+00:00",
-                    "details": {"host": "scout-pc"},
-                },
-                {
-                    "client_id": "alert-client:stable",
-                    "client_type": "alert_client",
-                    "user_id": "user-1",
-                    "seen_at": "2026-08-09T10:02:00+00:00",
-                    "details": {"host": "scout-pc"},
-                },
-            ],
-            "summary": {},
-        },
-        [{"user_id": "user-1", "username": "pilot", "keys": []}],
+        {"heartbeats": [older, newer, alert], "summary": {"count": 3}},
+        [{"user_id": "user-1", "keys": [{"key_id": "current-key"}, {"key_id": "old-key"}]}],
     )
 
-    assert payload["clients"]["count"] == 2
-    assert [item["client_id"] for item in payload["clients"]["heartbeats"]] == [
-        "alert-client:stable",
+    clients = payload["clients"]
+    assert clients["count"] == clients["summary"]["count"] == 2
+    assert clients["summary"]["online_count"] == 2
+    assert clients["summary"]["stale_count"] == 0
+    assert clients["summary"]["by_type"] == {"detector_client": 1, "alert_client": 1}
+    assert clients["summary"]["by_status"] == {"running": 2}
+    assert clients["summary"]["hidden_duplicate_count"] == 1
+    assert [item["client_id"] for item in clients["heartbeats"]] == [
         "detector-client:stable",
+        "alert-client:stable",
     ]
-    assert payload["clients"]["summary"]["hidden_duplicate_count"] == 1
+    assert clients["heartbeats"][0]["details"]["host"] == "renamed-pc"
+    assert [usage["client_count"] for usage in payload["keys"]] == [2, 0]
 
 
-def test_admin_clients_collapses_offline_stable_history_but_keeps_online_instances():
+def test_admin_clients_matches_local_alias_but_keeps_distinct_installations():
+    from hashlib import sha256
+
+    raw = "detector-client:447a7341ed5940d7a433fbbcea74664b"
+    owner_scope = sha256(b"user-1").hexdigest()
+    other_scope = sha256(b"user-2").hexdigest()
+    scoped = f"local:{owner_scope}:{raw}"
+    other_user = f"local:{other_scope}:{raw}"
+    other_install = "detector-client:b0271eaf35854a6fa635b16b8a830682"
+    legacy = {
+        "client_id": raw,
+        "client_type": "detector_client",
+        "user_id": "user-1",
+        "seen_at": "2026-08-09T10:00:00+00:00",
+        "online": False,
+        "details": {"host": "scout-pc"},
+    }
     payload = build_admin_clients_payload(
-        {
-            "heartbeats": [
-                {
-                    "client_id": "detector-client:online",
-                    "client_type": "detector_client",
-                    "user_id": "user-1",
-                    "seen_at": "2026-08-09T10:03:00+00:00",
-                    "online": True,
-                    "details": {"host": "scout-pc"},
-                },
-                {
-                    "client_id": "detector-client:old-1",
-                    "client_type": "detector_client",
-                    "user_id": "user-1",
-                    "seen_at": "2026-08-09T10:02:00+00:00",
-                    "online": False,
-                    "details": {"host": "scout-pc"},
-                },
-                {
-                    "client_id": "detector-client:old-2",
-                    "client_type": "detector_client",
-                    "user_id": "user-1",
-                    "seen_at": "2026-08-09T10:01:00+00:00",
-                    "online": False,
-                    "details": {"host": "scout-pc"},
-                },
-            ],
-            "summary": {},
-        },
-        [{"user_id": "user-1", "username": "pilot", "keys": []}],
+        {"heartbeats": [
+            {**legacy, "client_id": other_install},
+            legacy,
+            {**legacy, "client_id": scoped, "online": True, "seen_at": "2026-08-09T10:01:00+00:00"},
+            {**legacy, "client_id": other_user, "user_id": "user-2"},
+        ]},
+        [],
     )
 
-    assert payload["clients"]["count"] == 1
-    assert payload["clients"]["heartbeats"][0]["client_id"] == "detector-client:online"
-    assert payload["clients"]["summary"]["hidden_duplicate_count"] == 2
+    clients = payload["clients"]
+    assert {item["client_id"] for item in clients["heartbeats"]} == {
+        scoped,
+        other_user,
+        other_install,
+    }
+    assert clients["count"] == 3
+    assert clients["summary"]["hidden_duplicate_count"] == 1
 
 
 def test_active_hostile_counts_include_latest_presence_without_double_counting():

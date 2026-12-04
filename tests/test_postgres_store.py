@@ -297,7 +297,7 @@ def test_postgres_refresh_detector_heartbeat_persists_parent(monkeypatch):
     }
 
 
-def test_postgres_heartbeat_load_prunes_only_attributed_logical_duplicates():
+def test_postgres_heartbeat_load_keeps_distinct_ids_on_the_same_host():
     rows = [
         {
             "client_id": "detector-client:new",
@@ -336,7 +336,6 @@ def test_postgres_heartbeat_load_prunes_only_attributed_logical_duplicates():
             "remote_ip": "127.0.0.1",
         },
     ]
-    deleted = []
 
     class Result:
         def fetchall(self):
@@ -353,10 +352,6 @@ def test_postgres_heartbeat_load_prunes_only_attributed_logical_duplicates():
             assert "FROM client_heartbeats" in query
             return Result()
 
-        def executemany(self, query, params_seq):
-            assert "DELETE FROM client_heartbeats" in query
-            deleted.extend(params_seq)
-
     store = PostgreSQLIntelStore.__new__(PostgreSQLIntelStore)
     store._connect = FakeContext
 
@@ -364,9 +359,9 @@ def test_postgres_heartbeat_load_prunes_only_attributed_logical_duplicates():
 
     assert set(heartbeats) == {
         "detector-client:new",
+        "detector-client:old",
         "legacy-without-host",
     }
-    assert deleted == [("detector-client:old",)]
 
 
 @pytest.mark.parametrize("method_name", ["list_reports", "list_observations"])

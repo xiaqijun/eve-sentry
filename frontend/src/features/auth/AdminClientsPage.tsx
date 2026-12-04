@@ -3,27 +3,32 @@ import {
   Badge,
   Button,
   Card,
-  CardContent,
-  CardHeader,
-  CardSurface as MiraCard,
   Empty,
   InlineAlert as Alert,
   Input,
   Pagination,
-  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectRoot,
+  SelectTrigger,
+  SelectValue,
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
   Spin,
   Table,
   Tag,
-  Typography,
 } from "@/components/ui";
 import "@/components/records.css";
 import "./admin-client-details.css";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useRecordPage, useRecordPageSize } from "@/components/useRecordPagination";
 import { SnapshotTime } from "../dashboard/QuickIntelLinks";
 
-import { ArrowLeft, ChevronDown, CircleAlert, Monitor as IconDesktop, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, ChevronRight, CircleAlert, Monitor as IconDesktop } from "lucide-react";
 
 import {
   ManagementError,
@@ -31,6 +36,7 @@ import {
   ManagementSummary,
 } from "../../components/ManagementPage";
 import { deriveClientHealth } from "../clients/clientHealth";
+import { useDesktopWindow } from "../shell/WindowToolbar";
 import { listAdminClients } from "./api";
 import type { AdminClientHeartbeatRecord, AdminClientOwner } from "./types";
 
@@ -120,6 +126,23 @@ function clientSearchText(client: AdminClientHeartbeatRecord): string {
   ].join(" ").toLocaleLowerCase();
 }
 
+function managementClientHealth(client: AdminClientHeartbeatRecord) {
+  const isOnline = client.health_status ? client.health_status === "online" : client.online === true;
+  const health = deriveClientHealth({ ...client, online: isOnline });
+  if (health.state === "stopped") return { ...health, isOnline: false };
+  if (client.health_status === "degraded") {
+    return { state: "degraded" as const, isException: true, isOnline: false };
+  }
+
+  const status = String(client.status || client.details?.status || "").trim().toLowerCase();
+  const idleOffline = health.state === "offline_recent" && status === "idle";
+  // An idle client can disconnect normally. Keep failures it actually reported.
+  const isException = idleOffline
+    ? deriveClientHealth({ ...client, online: true }).isException
+    : health.isException;
+  return { ...health, isException, isOnline };
+}
+
 export function filterAdminClients(
   clients: AdminClientHeartbeatRecord[],
   filters: AdminClientFilters,
@@ -129,8 +152,10 @@ export function filterAdminClients(
     if (filters.clientType !== "all" && (client.client_type || "client") !== filters.clientType) {
       return false;
     }
-    if (filters.online === "online" && client.online !== true) return false;
-    if (filters.online === "offline" && client.online === true) return false;
+    if (filters.online !== "all") {
+      const { state, isOnline } = managementClientHealth(client);
+      if (state === "degraded" || isOnline !== (filters.online === "online")) return false;
+    }
     const owner = clientOwner(client);
     const userId = owner?.user_id || client.user_id || "";
     if (filters.userId !== "all" && userId !== filters.userId) return false;
@@ -160,20 +185,25 @@ function ClientTypeBadge({ type }: { type?: string }) {
 }
 
 function ClientStateTag({ client }: { client: AdminClientHeartbeatRecord }) {
-  const health = deriveClientHealth(client).state;
-  if (health === "warning") return <Tag color="red">异常</Tag>;
-  if (client.online === true) return <Tag color="green">在线</Tag>;
-  if (health === "stopped") return <Tag>已停止</Tag>;
-  return <Tag color="orange">离线</Tag>;
+  const { state, isOnline, isException } = managementClientHealth(client);
+  if (state === "stopped") return <Tag>已停止</Tag>;
+  if (state === "degraded") return <Tag color="orange"><span title="心跳延迟">延迟</span></Tag>;
+  if (state === "warning") return <Tag color="red">异常</Tag>;
+  if (isOnline) return <Tag color="green">在线</Tag>;
+  return <Tag color={isException ? "orange" : undefined}>离线</Tag>;
 }
 
 function ClientRows({
   clients,
   loading,
+  selectedId,
+  sheetId,
   onOpen,
 }: {
   clients: AdminClientHeartbeatRecord[];
   loading: boolean;
+  selectedId: string | null;
+  sheetId: string;
   onOpen: (id: string, trigger: HTMLButtonElement) => void;
 }) {
   return (
@@ -182,10 +212,14 @@ function ClientRows({
       columns={[
         { title: "客户端", render: (_, client) => {
           const name = client.label || client.client_id;
-          return <button type="button" className="console-data-link client-detail-link" aria-label={`查看 ${name}`}
+          const expanded = selectedId === client.client_id;
+          return <Button type="button" variant="ghost" size="sm" className="client-row-button" aria-label={`查看 ${name}`}
+            aria-haspopup="dialog" aria-expanded={expanded} aria-controls={expanded ? sheetId : undefined}
             onClick={event => onOpen(client.client_id, event.currentTarget)}>
-            <span className="record-glyph" aria-hidden="true"><IconDesktop size={16} /></span><span>{name}</span>
-          </button>;
+            <span className="record-glyph" aria-hidden="true"><IconDesktop size={16} /></span>
+            <span className="client-row-name" title={name}>{name}</span>
+            <ChevronRight aria-hidden="true" className="client-row-chevron" />
+          </Button>;
         } },
         { title: "类型", render: (_, client) => <ClientTypeBadge type={client.client_type} /> },
         { title: "状态", render: (_, client) => <ClientStateTag client={client} /> },
@@ -202,57 +236,77 @@ function ClientDetails({ client }: { client: AdminClientHeartbeatRecord }) {
   const targetCount = targets.length || (reportedTargets > 0 ? reportedTargets : 0);
   const lastError = String(details?.last_error || "").trim();
 
-  return <MiraCard className="client-profile-card gap-0 py-0">
-    <CardHeader className="client-profile-header">
-      <div className="client-profile-identity">
-        <span className="client-profile-icon" aria-hidden="true"><IconDesktop size={23} /></span>
-        <div className="client-profile-title">
-          <h2 tabIndex={-1}>{client.label || client.client_id}</h2>
-          <div className="client-profile-status">
-            <ClientTypeBadge type={client.client_type} />
-            <ClientStateTag client={client} />
-          </div>
-        </div>
-      </div>
-      <dl className="client-detail-facts">
-        <div><dt>所属账号</dt><dd>{ownerName(clientOwner(client), client.user_id)}</dd></div>
-        <div><dt>最近心跳</dt><dd><time dateTime={client.seen_at || undefined}>{formatDate(client.seen_at)}</time></dd></div>
-        <div><dt>主机</dt><dd>{details?.host || "未知主机"}</dd></div>
-        <div><dt>版本</dt><dd>{details?.client_version || "未知版本"}</dd></div>
+  const showTargets = client.client_type === "detector_client" || targetCount > 0;
+
+  return <>
+    <dl className="client-detail-facts">
+      <div><dt>所属账号</dt><dd>{ownerName(clientOwner(client), client.user_id)}</dd></div>
+      <div><dt>最近心跳</dt><dd><time dateTime={client.seen_at || undefined}>{formatDate(client.seen_at)}</time></dd></div>
+      <div><dt>主机</dt><dd>{details?.host || "未知主机"}</dd></div>
+      <div><dt>版本</dt><dd>{details?.client_version || "未知版本"}</dd></div>
+    </dl>
+    {lastError && <Alert className="client-detail-error" variant="destructive" role="note">
+      <CircleAlert aria-hidden="true" />
+      <AlertDescription><strong className="block">最近异常</strong>{lastError}</AlertDescription>
+    </Alert>}
+    {showTargets && <section className="client-detail-section" aria-labelledby="client-monitoring-title">
+      <h3 id="client-monitoring-title">监控目标 <Badge variant="secondary">{targetCount}</Badge></h3>
+      {targets.length > 0 ? <ul className="client-detail-targets">
+        {targets.map((target, index) => {
+          const state = String(target.runtime_status || (target.monitoring === false ? "未监控" : "监控中"));
+          return <li key={`${target.client_id || target.character_name || "target"}-${index}`}>
+            <strong className="client-target-name">{targetName(target)}</strong>
+            <small className="client-target-system">{target.system_name || "未知星系"}</small>
+            <span className="client-target-state" title={state}>
+              <Tag color={target.last_error ? "red" : target.monitoring === true ? "green" : undefined}>{state}</Tag>
+            </span>
+            {target.last_error && <small className="client-detail-target-error">{String(target.last_error)}</small>}
+          </li>;
+        })}
+      </ul> : <Empty description={targetCount ? "暂无目标详情" : "暂无监控目标"} />}
+    </section>}
+    <details className="client-detail-technical">
+      <summary>技术信息 <ChevronDown size={16} aria-hidden="true" /></summary>
+      <dl>
+        <dt>客户端 ID</dt><dd><code>{client.client_id}</code></dd>
+        <dt>来源 IP</dt><dd>{client.remote_ip || "未记录"}</dd>
+        <dt>最后动作</dt><dd>{details?.last_action || "暂无"}</dd>
       </dl>
-    </CardHeader>
-    <CardContent className="client-profile-content px-0">
-      {lastError && <Alert className="client-detail-error" variant="destructive" role="note">
-        <CircleAlert aria-hidden="true" />
-        <AlertDescription><strong className="block">最近异常</strong>{lastError}</AlertDescription>
-      </Alert>}
-      {(client.client_type === "detector_client" || targetCount > 0) && <section className="client-detail-section">
-        <h3>监控目标 <span>{targetCount}</span></h3>
-        {targets.length > 0 ? <ul className="client-detail-targets">
-          {targets.map((target, index) => {
-            const state = String(target.runtime_status || (target.monitoring === false ? "未监控" : "监控中"));
-            return <li key={`${target.client_id || target.character_name || "target"}-${index}`}>
-              <div className="client-detail-target-identity">
-                <strong>{targetName(target)}</strong>
-                <small>{target.system_name || "未知星系"}</small>
-              </div>
-              <span className="client-detail-target-state" title={state}
-                data-monitoring={target.monitoring === true && !target.last_error || undefined}>{state}</span>
-              {target.last_error && <small className="client-detail-target-error">{String(target.last_error)}</small>}
-            </li>;
-          })}
-        </ul> : <p className="client-detail-empty">{targetCount ? "暂无目标详情" : "暂无监控目标"}</p>}
-      </section>}
-      <details className="client-detail-technical">
-        <summary>技术信息 <ChevronDown size={16} aria-hidden="true" /></summary>
-        <dl>
-          <dt>客户端 ID</dt><dd><code>{client.client_id}</code></dd>
-          <dt>来源 IP</dt><dd>{client.remote_ip || "未记录"}</dd>
-          <dt>最后动作</dt><dd>{details?.last_action || "暂无"}</dd>
-        </dl>
-      </details>
-    </CardContent>
-  </MiraCard>;
+    </details>
+  </>;
+}
+
+function ClientFilter({
+  label,
+  summary,
+  value,
+  options,
+  onValueChange,
+}: {
+  label: string;
+  summary: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onValueChange: (value: string) => void;
+}) {
+  const selected = options.find((option) => option.value === value);
+  const display = selected?.value === "all" ? summary : selected?.label;
+  return (
+    <SelectRoot value={selected?.value ?? ""} onValueChange={onValueChange}>
+      <SelectTrigger className="ui-select-trigger client-list-filter" aria-label={label}
+        data-filtered={selected && selected.value !== "all" ? "" : undefined}>
+        <SelectValue placeholder={summary}>{display}</SelectValue>
+      </SelectTrigger>
+      <SelectContent className="ui-select-content client-list-filter-menu" position="popper"
+        align="end" sideOffset={6} collisionPadding={12}>
+        <SelectGroup>
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value} className="ui-select-item">{option.label}</SelectItem>
+          ))}
+        </SelectGroup>
+      </SelectContent>
+    </SelectRoot>
+  );
 }
 
 export function AdminClientsPage() {
@@ -261,14 +315,14 @@ export function AdminClientsPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const detailId = searchParams.get("client");
-  const detailView = useRef<HTMLElement>(null);
-  const listPosition = useRef<{ trigger: HTMLButtonElement; tableTop: number; pageTop: number }>(null);
+  const desktop = useDesktopWindow();
+  const sheetId = useId();
+  const [tableRegion, setTableRegion] = useState<HTMLDivElement | null>(null);
+  const detailTrigger = useRef<HTMLButtonElement>(null);
   const [search, setSearch] = useState("");
   const [clientType, setClientType] = useState("all");
-  const [filtersOpen, setFiltersOpen] = useState(false);
   const [online, setOnline] = useState<OnlineFilter>("all");
   const [userId, setUserId] = useState("all");
-  const activeFilters = [clientType, online, userId].filter(value => value !== "all").length;
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -300,36 +354,19 @@ export function AdminClientsPage() {
 
   useEffect(() => { clientPages.resetPage(); }, [clientType, online, search, userId, clientPages.resetPage]);
   const selectedClient = detailId ? clients.find(client => client.client_id === detailId) : undefined;
-  useLayoutEffect(() => {
-    const page = document.scrollingElement;
-    if (detailId) {
-      if (page) page.scrollTop = 0;
-      const view = detailView.current;
-      const heading = view?.querySelector<HTMLElement>("h2") ?? view?.querySelector<HTMLElement>(".client-profile-back");
-      heading?.focus({ preventScroll: true });
-      return;
-    }
-
-    const previous = listPosition.current;
-    if (!previous) return;
-    const viewport = browser.current?.querySelector(".ui-table-container");
-    if (viewport) viewport.scrollTop = previous.tableTop;
-    if (page) page.scrollTop = previous.pageTop;
-    if (previous.trigger.isConnected) previous.trigger.focus({ preventScroll: true });
-  }, [browser, detailId]);
-
   const openClient = (id: string, trigger: HTMLButtonElement) => {
-    listPosition.current = {
-      trigger,
-      tableTop: trigger.closest(".ui-table-container")?.scrollTop ?? 0,
-      pageTop: document.scrollingElement?.scrollTop ?? 0,
-    };
+    detailTrigger.current = trigger;
+    if (id === detailId) return;
     const next = new URLSearchParams(searchParams);
     next.set("client", id);
-    setSearchParams(next, { state: { fromClientList: true }, preventScrollReset: true });
+    setSearchParams(next, {
+      replace: Boolean(detailId),
+      state: detailId ? location.state : { fromClientList: true },
+      preventScrollReset: true,
+    });
   };
 
-  const returnToList = () => {
+  const closeDetails = () => {
     if (location.state?.fromClientList) {
       void navigate(-1);
       return;
@@ -345,70 +382,83 @@ export function AdminClientsPage() {
     const id = owner?.user_id || client.user_id || "";
     return [id, { id, label: ownerName(owner, id) }] as const;
   }).filter(([id]) => Boolean(id))).values());
-  const onlineCount = clients.filter((client) => client.online === true).length;
-  const exceptionCount = clients.filter((client) => deriveClientHealth(client).isException).length;
+  const health = clients.map(managementClientHealth);
+  const onlineCount = health.filter((item) => item.isOnline).length;
+  const exceptionCount = health.filter((item) => item.isException).length;
   const targetCount = clients.reduce((total, client) => total + clientTargets(client).length, 0);
 
   return (
     <div className="admin-shell admin-clients-page record-workspace">
       <ManagementPageHeader loading={loading} refreshLabel="刷新客户端" title="客户端管理" onRefresh={() => void load()} />
       <ManagementError error={error} />
-      {detailId && <section className="client-profile-view" ref={detailView} aria-label="客户端详情">
-        <Button type="button" variant="outline" size="lg" className="client-profile-back" onClick={returnToList}>
-          <ArrowLeft data-icon="inline-start" aria-hidden="true" />返回列表
-        </Button>
-        {selectedClient
-          ? <ClientDetails key={detailId} client={selectedClient} />
-          : <MiraCard className="client-profile-card">
-              <CardContent>{loading ? <Spin /> : <Empty description="未找到客户端" />}</CardContent>
-            </MiraCard>}
-      </section>}
-      <div className="record-layout" hidden={Boolean(detailId)}>
+      <div className="record-layout">
         <div className="record-browser" ref={browser}>
           <Card className="ui-management-card admin-clients-card collection-panel">
-            <div className="collection-command">
-              <div className="admin-client-toolbar record-client-tools grow" role="group" aria-label="客户端筛选">
-                <Input.Search aria-label="搜索客户端" allowClear placeholder="搜索客户端" value={search} onChange={setSearch} />
-                <Button size="sm" icon={<SlidersHorizontal size={15} />} aria-expanded={filtersOpen}
-                  aria-controls="client-filter-options" onClick={() => setFiltersOpen(!filtersOpen)}>
-                  筛选{activeFilters > 0 ? `（${activeFilters}）` : ""}
-                </Button>
-                <Typography.Text type="secondary">{filteredClients.length} / {clients.length} 个实例</Typography.Text>
+            <div className="collection-command client-list-toolbar">
+              <ManagementSummary ariaLabel="客户端状态" items={[
+                { label: "在线", value: onlineCount },
+                { label: "异常", value: exceptionCount },
+                { label: "监控目标", value: targetCount },
+              ]} />
+              <div className="client-list-tools" role="group" aria-label="客户端筛选">
+                <Input.Search aria-label="搜索客户端" allowClear placeholder="搜索" value={search} onChange={setSearch} />
+                <div className="client-list-filter-group">
+                  <ClientFilter label="客户端类型" summary="类型" value={clientType} onValueChange={setClientType}
+                    options={[{ value: "all", label: "全部类型" }, ...clientTypes.map((value) => ({ value, label: clientTypeLabel(value) }))]} />
+                  <ClientFilter label="在线状态" summary="状态" value={online} onValueChange={(value) => setOnline(value as OnlineFilter)}
+                    options={[{ value: "all", label: "全部状态" }, { value: "online", label: "在线" }, { value: "offline", label: "离线" }]} />
+                  <ClientFilter label="所属用户" summary="用户" value={userId} onValueChange={setUserId}
+                    options={[{ value: "all", label: "全部用户" }, ...userOptions.map(({ id, label }) => ({ value: id, label }))]} />
+                </div>
               </div>
             </div>
-            <div className="record-filter-options" id="client-filter-options" hidden={!filtersOpen}>
-              <Select label="客户端类型" value={clientType} onValueChange={setClientType}
-                options={[{ value: "all", label: "全部类型" }, ...clientTypes.map((value) => ({ value, label: clientTypeLabel(value) }))]} />
-              <Select label="在线状态" value={online} onValueChange={(value) => setOnline(value as OnlineFilter)}
-                options={[{ value: "all", label: "全部状态" }, { value: "online", label: "在线" }, { value: "offline", label: "离线" }]} />
-              <Select label="所属用户" value={userId} onValueChange={setUserId}
-                options={[{ value: "all", label: "全部用户" }, ...userOptions.map(({ id, label }) => ({ value: id, label }))]} />
+            <div className="client-list-body" ref={setTableRegion}>
+              <ClientRows clients={clientPages.rows} loading={loading} selectedId={detailId} sheetId={sheetId} onOpen={openClient} />
             </div>
-            <ClientRows clients={clientPages.rows} loading={loading} onOpen={openClient} />
-            {filteredClients.length > pageSize ? (
-              <Pagination
-                className="admin-client-pagination"
+            <footer className="client-list-footer">
+              <span>{filteredClients.length} / {clients.length} 个实例</span>
+              {filteredClients.length > pageSize && <Pagination
+                className="client-list-pagination"
                 current={clientPages.page}
                 pageSize={pageSize}
                 total={filteredClients.length}
                 onChange={clientPages.setPage}
-              />
-            ) : null}
+              />}
+            </footer>
           </Card>
-          <div className="client-availability" aria-label="客户端状态">
-            <span>当前在线 <strong>{onlineCount}</strong> / {clients.length}</span>
-            <span data-alert={exceptionCount > 0}>异常客户端 <strong>{exceptionCount}</strong></span>
-          </div>
-          <details className="console-fold">
-            <summary><span className="fold-title">客户端统计</span></summary>
-            <ManagementSummary ariaLabel="客户端管理摘要" items={[
-              { label: "客户端实例", value: clients.length },
-              { label: "监控目标", value: targetCount },
-            ]} />
-          </details>
-
         </div>
       </div>
+      <Sheet open={Boolean(detailId) && (!desktop || tableRegion !== null)} modal={!desktop} onOpenChange={open => { if (!open) closeDetails(); }}>
+        <SheetContent
+          id={sheetId}
+          container={desktop ? tableRegion : undefined}
+          side={desktop ? "right" : "bottom"}
+          className="client-detail-sheet"
+          overlayClassName="client-detail-overlay"
+          aria-describedby={undefined}
+          onInteractOutside={event => { if (desktop) event.preventDefault(); }}
+          onCloseAutoFocus={event => {
+            event.preventDefault();
+            const trigger = detailTrigger.current;
+            const fallback = browser.current?.querySelector<HTMLInputElement>('input[aria-label="搜索客户端"]');
+            (trigger?.isConnected ? trigger : fallback)?.focus({ preventScroll: true });
+          }}
+        >
+          <SheetHeader className="client-detail-header">
+            <span className="client-detail-icon" aria-hidden="true"><IconDesktop size={20} /></span>
+            <div className="client-detail-heading">
+              <SheetTitle>{selectedClient?.label || selectedClient?.client_id || "客户端详情"}</SheetTitle>
+              {selectedClient && <div className="client-detail-badges">
+                <ClientTypeBadge type={selectedClient.client_type} />
+                <ClientStateTag client={selectedClient} />
+              </div>}
+            </div>
+          </SheetHeader>
+          <div className="client-detail-body" key={detailId}>
+            {selectedClient ? <ClientDetails client={selectedClient} /> : loading ? <Spin /> : <Empty description="未找到客户端" />}
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
