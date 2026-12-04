@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkbenchPage } from "./WorkbenchPage";
 import { useWorkbenchStore } from "./store";
 import { intelFeedback } from "./intelFeedback";
+import type { GateMap } from "./activityMap";
 import type { BootstrapPayload } from "./types";
 import type { TacticalGraphData } from "./tacticalGraph";
 
@@ -17,8 +18,9 @@ vi.mock("./api", () => api);
 vi.mock("./TacticalStarMap", () => ({ TacticalStarMap: ({ emptyContent, graphData, focusSystemId, onSelectSystem }: {
   emptyContent: ReactNode; graphData: TacticalGraphData; focusSystemId?: number; onSelectSystem: (id: number) => void;
 }) =>
-  <div data-testid="map" data-focus={focusSystemId}>{graphData.nodes.length === 0 ? emptyContent :
-    graphData.nodes.map(node => <button key={node.id} data-system={node.name} onClick={() => onSelectSystem(node.systemId!)}>
+  <div data-testid="map" data-focus={focusSystemId} data-links={graphData.links.length}>{graphData.nodes.length === 0 ? emptyContent :
+    graphData.nodes.map(node => <button key={node.id} data-system={node.name} data-hostiles={node.hostileCount}
+      aria-pressed={node.isSelected} onClick={() => onSelectSystem(node.systemId!)}>
       {node.onlinePilots?.length ?? 0}
     </button>)}</div> }));
 const empty: BootstrapPayload = {
@@ -35,7 +37,7 @@ let update: ((data: BootstrapPayload) => void) | undefined;
 beforeEach(() => {
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
   query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  api.fetchBootstrap.mockReset(); api.connectAlerts.mockReset(); api.close.mockReset();
+  api.fetchBootstrap.mockReset(); api.fetchGateMap.mockReset(); api.connectAlerts.mockReset(); api.close.mockReset();
   api.fetchGateMap.mockImplementation(async () => (await api.fetchBootstrap.mock.results[0].value).map);
   useWorkbenchStore.setState({ selectedSystemId: null });
   api.connectAlerts.mockImplementation((_alert, _since, onError, onBootstrap) => {
@@ -47,6 +49,14 @@ async function flush() { await act(async () => { await new Promise((resolve) => 
 async function open(path = "/") {
   await act(async () => root.render(<ToastProvider><MemoryRouter initialEntries={[path]}><QueryClientProvider client={query}><WorkbenchPage /></QueryClientProvider></MemoryRouter></ToastProvider>));
   await flush();
+}
+function delayTopology() {
+  let resolveTopology!: (map: GateMap) => void;
+  api.fetchGateMap.mockReturnValue(new Promise<GateMap>(resolve => { resolveTopology = resolve; }));
+  return async (map: GateMap) => {
+    await act(async () => resolveTopology(map));
+    await flush();
+  };
 }
 describe("star map feedback and location", () => {
   it("does not report zeros or safety before data arrives", async () => {
@@ -86,8 +96,64 @@ describe("star map feedback and location", () => {
     expect(useWorkbenchStore.getState().selectedSystemId).toBeNull();
   });
   it("explains a missing target instead of claiming it was located", async () => {
+    const finishTopology = delayTopology();
     api.fetchBootstrap.mockResolvedValue(empty); await open("/?system=Missing");
+    expect(container).toHaveTextContent("正在加载星门拓扑");
+    expect(container).not.toHaveTextContent("未定位到该星系");
+    await finishTopology(empty.map);
     expect(container).toHaveTextContent("当前星图没有 Missing，未定位到该星系。");
+  });
+  it("shows active systems before topology and fills in gates without remounting the map", async () => {
+    const finishTopology = delayTopology();
+    const hostile = { name: "S-KSWL", system_id: 1, x: 0, y: 0, hostile_count: 3 };
+    const pilot = { name: "R-YWID", system_id: 2, x: 20, y: 0 };
+    const neighbor = { name: "Transit", system_id: 3, x: 10, y: 0 };
+    api.fetchBootstrap.mockResolvedValue({
+      ...empty,
+      map: { ...empty.map, systems: [hostile] },
+      monitoring_scope: { enabled: false, version: "current", systems: [hostile, pilot] },
+      clients: { ...empty.clients, heartbeats: [{
+        client_type: "detector_client", online: true,
+        details: { pilot_positions: [{ character_name: "Scout", system_id: pilot.system_id }] },
+      }] },
+    });
+    await open("/?system=R-YWID");
+    const node = (name: string) => container.querySelector(`[data-system="${name}"]`);
+    await flush();
+    expect(node("R-YWID")).toHaveTextContent("1");
+    const map = container.querySelector('[data-testid="map"]');
+    expect(node("R-YWID")).toHaveAttribute("aria-pressed", "true");
+    expect(node("S-KSWL")).toHaveAttribute("data-hostiles", "3");
+    expect(node("Transit")).not.toBeInTheDocument();
+    expect(map).toHaveAttribute("data-links", "0");
+
+    await finishTopology({
+      systems: [hostile, neighbor, pilot],
+      links: [{ from: hostile.name, to: neighbor.name }, { from: neighbor.name, to: pilot.name }],
+    });
+    expect(container.querySelector('[data-testid="map"]')).toBe(map);
+    expect(map).toHaveAttribute("data-links", "2");
+    expect(node("Transit")).toBeInTheDocument();
+    expect(node("R-YWID")).toHaveAttribute("aria-pressed", "true");
+  });
+  it("clears the last active selection during loading and ignores a later topology result", async () => {
+    const finishTopology = delayTopology();
+    const system = { name: "S-KSWL", system_id: 1, x: 0, y: 0 };
+    const quiet = { ...empty, map: { ...empty.map, systems: [system] } };
+    api.fetchBootstrap.mockResolvedValue({ ...quiet, clients: { ...empty.clients, heartbeats: [{
+      client_type: "detector_client", online: true, details: { pilot_positions: [{ character_name: "Scout", system_id: 1 }] },
+    }] } });
+    await open("/?system=S-KSWL");
+    const node = () => container.querySelector('[data-system="S-KSWL"]');
+    await flush();
+    expect(node()).toHaveAttribute("aria-pressed", "true");
+    await act(async () => update?.(quiet)); await flush();
+    expect(node()).not.toBeInTheDocument();
+    expect(useWorkbenchStore.getState().selectedSystemId).toBeNull();
+
+    await finishTopology({ systems: [system], links: [] });
+    expect(node()).not.toBeInTheDocument();
+    expect(container.querySelector('[data-testid="map"]')).not.toHaveAttribute("data-focus");
   });
   it.each(["map", "URL"])("releases the %s selection when the last pilot leaves", async (selection) => {
     const systems = [

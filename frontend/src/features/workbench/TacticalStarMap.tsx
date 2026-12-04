@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Badge } from "@/components/ui/mira/badge";
 import { Button } from "@/components/ui/mira/button";
@@ -16,12 +16,14 @@ import type {
 } from "./tacticalGraph";
 import { SystemInspector } from "./SystemInspector";
 import { type ThemeMode, useTheme } from "../shell/ThemeContext";
+import { drawDeparture, planDeparture, type MapDeparture } from "./mapDeparture";
 
 interface TacticalStarMapProps {
   emptyContent?: ReactNode;
   focusSystemId?: number;
   focusArea?: ReadonlySet<string>;
   fitSignal?: number;
+  topologyReady?: boolean;
   graphData: TacticalGraphData;
   locationSlot?: HTMLElement | null;
   onLocateSystem?: (name: string) => void;
@@ -29,6 +31,10 @@ interface TacticalStarMapProps {
 }
 
 const MAP_FONT_FAMILY = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+const NODE_INTERVAL_MS = 75;
+const MAX_NODE_STAGGER_MS = 420;
+const NODE_FADE_MS = 140;
+const GATE_DRAW_MS = 460;
 const CANVAS_PALETTE = {
   light: { label: "#22262f", quietLabel: "#575d68", quietLink: "#c3c9d1", route: "#6c819e", surface: "#f6f7f9", monitor: "#2167cf", selected: "#26354b", online: "#167144", onlineWithHostiles: "#475569", quiet: "#8795a8", hostile: "#b83241" },
   dark: { label: "#f2f3f5", quietLabel: "#adb5c1", quietLink: "#525965", route: "#91a5c1", surface: "#1a1d23", monitor: "#79b0ff", selected: "#fcfcff", online: "#267b51", onlineWithHostiles: "#4b5d73", quiet: "#7a889a", hostile: "#af3042" },
@@ -36,6 +42,45 @@ const CANVAS_PALETTE = {
 
 function animationTime(): number {
   return typeof performance === "undefined" ? 0 : performance.now();
+}
+
+interface MapReveal {
+  startsAt: number;
+  nodeStarts: ReadonlyMap<string, number>;
+  durationMs: number;
+}
+
+function planReveal(graph: TacticalGraphData, previousNodes: ReadonlySet<string> | undefined, ongoing: MapReveal | null): MapReveal {
+  const startsAt = animationTime();
+  const nodeStarts = new Map<string, number>();
+  let lastNodeStart = -Infinity;
+  for (const node of graph.nodes) {
+    const start = ongoing?.nodeStarts.get(node.id);
+    if (start !== undefined && start + NODE_FADE_MS > startsAt) {
+      nodeStarts.set(node.id, start);
+      lastNodeStart = Math.max(lastNodeStart, start);
+    }
+  }
+
+  const newNodes = graph.nodes.filter(node => node.kind !== "hostile-summary" && !previousNodes?.has(node.id))
+    .sort((a, b) => Number(b.hostileCount > 0) - Number(a.hostileCount > 0));
+  const spacing = Math.min(NODE_INTERVAL_MS, MAX_NODE_STAGGER_MS / Math.max(1, newNodes.length - 1));
+  const firstNodeStart = Math.max(startsAt, lastNodeStart + spacing);
+  newNodes.forEach((node, index) => {
+    lastNodeStart = firstNodeStart + index * spacing;
+    nodeStarts.set(node.id, lastNodeStart);
+  });
+  const durationMs = Math.max(0, lastNodeStart + NODE_FADE_MS - startsAt) + (graph.links.length ? GATE_DRAW_MS : 0);
+  return { startsAt, nodeStarts, durationMs };
+}
+
+function revealProgress(time: number, start: number, duration: number): number {
+  const progress = Math.max(0, Math.min(1, (time - start) / duration));
+  return 1 - (1 - progress) ** 2;
+}
+
+function gateRevealStart(reveal: MapReveal, sourceStart: number, targetStart: number): number {
+  return Math.max(reveal.startsAt, Math.max(sourceStart, targetStart) + NODE_FADE_MS);
 }
 
 function nodePhase(node: TacticalGraphNode, timeMs: number, durationMs: number): number {
@@ -95,6 +140,7 @@ function drawGateLink(
   context: CanvasRenderingContext2D,
   globalScale: number = 1,
   theme: ThemeMode = "light",
+  reveal: MapReveal | null = null,
 ): void {
   const palette = CANVAS_PALETTE[theme];
   const source = graphNode(link.source);
@@ -103,11 +149,21 @@ function drawGateLink(
     return;
   }
 
+  const sourceStart = reveal?.nodeStarts.get(source.id) ?? -Infinity;
+  const targetStart = reveal?.nodeStarts.get(target.id) ?? -Infinity;
+  const progress = reveal
+    ? revealProgress(animationTime(), gateRevealStart(reveal, sourceStart, targetStart), GATE_DRAW_MS)
+    : 1;
+  if (progress === 0) return;
+  const reverse = sourceStart > targetStart;
+  const from = reverse ? target : source;
+  const to = reverse ? source : target;
+
   context.save();
   context.lineCap = "round";
   context.beginPath();
-  context.moveTo(source.x, source.y);
-  context.lineTo(target.x, target.y);
+  context.moveTo(from.x, from.y);
+  context.lineTo(from.x + (to.x - from.x) * progress, from.y + (to.y - from.y) * progress);
   context.strokeStyle = link.activityRoute ? palette.route : palette.quietLink;
   context.lineWidth = (link.activityRoute ? 2 : 1) / globalScale;
   context.stroke();
@@ -120,6 +176,7 @@ function drawNode(
   globalScale: number,
   timeMs: number | null,
   theme: ThemeMode,
+  opacity: number,
 ): void {
   const palette = CANVAS_PALETTE[theme];
   const pilots = node.onlinePilots ?? [];
@@ -130,6 +187,7 @@ function drawNode(
   const x = node.x ?? 0;
   const y = node.y ?? 0;
   context.save();
+  if (opacity < 1) context.globalAlpha = opacity;
   if (timeMs !== null && hostiles > 0) drawNodePulse(node, context, globalScale, radius, timeMs);
   if (node.isSelected || monitoring) {
     context.beginPath();
@@ -255,6 +313,7 @@ export function TacticalStarMap({
   focusSystemId,
   focusArea,
   fitSignal = 0,
+  topologyReady = false,
   graphData,
   locationSlot,
   onLocateSystem,
@@ -268,8 +327,12 @@ export function TacticalStarMap({
   const graphRef =
     useRef<ForceGraphMethods<TacticalGraphNode, TacticalGraphLink> | undefined>(undefined);
   const [size, setSize] = useState({ height: 560, width: 900 });
-  const previousFitSignal = useRef(fitSignal);
+  const previousFit = useRef({ fitSignal, topologyReady, hasGraphData: false });
   const previouslyFocused = useRef(false);
+  const previousScene = useRef<{ topologyReady: boolean; nodeIds: ReadonlySet<string>; graph: TacticalGraphData } | null>(null);
+  const [reveal, setReveal] = useState<MapReveal | null>(null);
+  const [departure, setDeparture] = useState<MapDeparture | null>(null);
+  const [keepCanvas, setKeepCanvas] = useState(false);
   const [motionEnabled, setMotionEnabled] = useState(() => {
     const preference = typeof window === "undefined" ||
       typeof window.matchMedia !== "function"
@@ -328,13 +391,62 @@ export function TacticalStarMap({
     graph.zoom(zoom, duration);
   });
   const hasGraphData = graphData.nodes.length > 0;
+  const renderCanvas = hasGraphData || (motionEnabled && keepCanvas);
+
+  const prepareReveal = useEffectEvent(() => {
+    const previous = previousScene.current;
+    return previous?.topologyReady === topologyReady ? null : planReveal(graphData, previous?.nodeIds, reveal);
+  });
+  useLayoutEffect(() => {
+    if (!hasGraphData || !motionEnabled) {
+      setReveal(null);
+      return;
+    }
+    const next = prepareReveal();
+    if (next) setReveal(next);
+  }, [hasGraphData, motionEnabled, topologyReady]);
+
+  const prepareDeparture = useEffectEvent((previous: TacticalGraphData | undefined) => {
+    if (!previous) return hasGraphData ? null : departure;
+    const now = animationTime();
+    return planDeparture(previous, graphData, departure, now,
+      id => now >= (reveal?.nodeStarts.get(id) ?? -Infinity),
+      (source, target) => !reveal || now >= gateRevealStart(reveal,
+        reveal.nodeStarts.get(source) ?? -Infinity, reveal.nodeStarts.get(target) ?? -Infinity) + GATE_DRAW_MS);
+  });
+  useLayoutEffect(() => {
+    const previous = previousScene.current;
+    const next = motionEnabled && (!previous || previous.topologyReady === topologyReady)
+      ? prepareDeparture(previous?.graph) : null;
+    setDeparture(next);
+    setKeepCanvas(motionEnabled && (hasGraphData || next !== null));
+    if (!hasGraphData) setLocationOpen(false);
+    // Record the last graph before topology fills it in, including any live
+    // nodes that appeared while the gate request was pending.
+    previousScene.current = hasGraphData
+      ? { topologyReady, nodeIds: new Set(graphData.nodes.map(node => node.id)), graph: graphData }
+      : null;
+  }, [graphData, hasGraphData, motionEnabled, topologyReady]);
+
+  useEffect(() => {
+    if (!reveal) return;
+    const remaining = reveal.startsAt + reveal.durationMs - animationTime();
+    const timer = window.setTimeout(() => setReveal(null), Math.max(0, remaining));
+    return () => window.clearTimeout(timer);
+  }, [reveal]);
+
+  useEffect(() => {
+    if (!departure) return;
+    const timer = window.setTimeout(() => {
+      setDeparture(null);
+      if (!hasGraphData) setKeepCanvas(false);
+    }, Math.max(0, departure.endsAt - animationTime()));
+    return () => window.clearTimeout(timer);
+  }, [departure, hasGraphData]);
 
   useEffect(() => {
     const graph = graphRef.current;
-    if (!hasGraphData || !graph) {
-      setLocationOpen(false);
-      return;
-    }
+    if (!renderCanvas || !graph) return;
     const syncAnimationState = () => {
       if (document.hidden) {
         graph.pauseAnimation();
@@ -349,21 +461,28 @@ export function TacticalStarMap({
       document.removeEventListener("visibilitychange", syncAnimationState);
       graph.pauseAnimation();
     };
-  }, [hasGraphData]);
+  }, [renderCanvas]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!hasGraphData) {
       previouslyFocused.current = false;
+      previousFit.current.hasGraphData = false;
       return undefined;
     }
-    const explicitReset = previousFitSignal.current !== fitSignal;
+    const firstGraph = !previousFit.current.hasGraphData;
+    const explicitReset = previousFit.current.fitSignal !== fitSignal;
+    const topologyChanged = previousFit.current.topologyReady !== topologyReady;
     const lostFocus = previouslyFocused.current && focusX === undefined;
     previouslyFocused.current = focusX !== undefined;
+    previousFit.current = { fitSignal, topologyReady, hasGraphData };
+    if (firstGraph || topologyChanged) {
+      fitGraph(false);
+      return;
+    }
     if (lostFocus && !explicitReset) return;
-    previousFitSignal.current = fitSignal;
     const timer = window.setTimeout(() => fitGraph(explicitReset || focusX !== undefined), 80);
     return () => window.clearTimeout(timer);
-  }, [fitSignal, focusSystemId, focusX, focusY, hasGraphData]);
+  }, [fitSignal, focusSystemId, focusX, focusY, hasGraphData, topologyReady]);
 
   const linkColor = useMemo(() => CANVAS_PALETTE[theme].quietLink, [theme]);
   const animatedNodePainter = useCallback((
@@ -371,8 +490,15 @@ export function TacticalStarMap({
     context: CanvasRenderingContext2D,
     globalScale: number,
   ) => {
-    drawNode(node, context, globalScale, motionEnabled ? animationTime() : null, theme);
-  }, [motionEnabled, theme]);
+    const time = motionEnabled ? animationTime() : null;
+    const start = reveal?.nodeStarts.get(node.id);
+    const opacity = time === null || start === undefined ? 1 : .6 + .4 * revealProgress(time, start, NODE_FADE_MS);
+    drawNode(node, context, globalScale, time, theme, opacity);
+  }, [motionEnabled, reveal, theme]);
+  const nodeVisible = useCallback((node: TacticalGraphNode) =>
+    node.kind !== "hostile-summary"
+    && (!motionEnabled || previousScene.current !== null)
+    && (!reveal || animationTime() >= (reveal.nodeStarts.get(node.id) ?? -Infinity)), [motionEnabled, reveal]);
   const selected = graphData.nodes.find(node => node.isSelected && node.kind !== "hostile-summary");
   const neighbors = useMemo(() => {
     if (!selected) return [];
@@ -448,7 +574,7 @@ export function TacticalStarMap({
           </DropdownMenuContent>
         </DropdownMenu>, locationSlot)}
       <div className="tactical-plot" ref={containerRef}>
-      {hasGraphData ? <ForceGraph2D<TacticalGraphNode, TacticalGraphLink>
+      {renderCanvas ? <ForceGraph2D<TacticalGraphNode, TacticalGraphLink>
         ref={graphRef}
         graphData={graphData}
         nodeId="id"
@@ -461,22 +587,25 @@ export function TacticalStarMap({
         cooldownTicks={0}
         enableNodeDrag={false}
         enablePanInteraction
-        enablePointerInteraction
+        enablePointerInteraction={hasGraphData}
+        onRenderFramePre={motionEnabled && departure
+          ? (context, scale) => drawDeparture(departure, context, scale, animationTime(), CANVAS_PALETTE[theme])
+          : undefined}
         enableZoomInteraction
         linkColor={linkColor}
-        linkDirectionalParticles={motionEnabled ? linkParticleCount : 0}
+        linkDirectionalParticles={motionEnabled && !reveal ? linkParticleCount : 0}
         linkDirectionalParticleColor={linkParticleColor}
         linkDirectionalParticleSpeed={0.0035}
         linkDirectionalParticleWidth={1.7}
         linkCanvasObject={(link, context, globalScale) =>
-          drawGateLink(link, context, globalScale, theme)}
+          drawGateLink(link, context, globalScale, theme, reveal)}
         linkCanvasObjectMode={() => "replace"}
         maxZoom={9}
         minZoom={0.12}
         nodeCanvasObject={animatedNodePainter}
         nodePointerAreaPaint={paintNodePointerArea}
-        nodeVisibility={(node) => node.kind !== "hostile-summary"}
-        linkVisibility={(link) => link.kind !== "hostile-intel"}
+        nodeVisibility={nodeVisible}
+        linkVisibility={(link) => link.kind !== "hostile-intel" && (!motionEnabled || previousScene.current !== null)}
         onNodeClick={selectNode}
       /> : <div className="tactical-star-map-empty">{emptyContent}</div>}
       </div>
