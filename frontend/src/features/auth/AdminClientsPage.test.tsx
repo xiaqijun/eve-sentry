@@ -244,6 +244,60 @@ describe("AdminClientsPage", () => {
     expect(summary).toHaveTextContent("在线3异常2");
   });
 
+  it("lists one device for an installation and switches between its roles", async () => {
+    const installation = "f616689c47c24ff4aec71b67b6488f53";
+    const detector = {
+      ...clients[0],
+      client_id: "detector-client:" + installation,
+      label: "Detector Client",
+      user_id: "user-1",
+      details: { ...clients[0].details, host: "SCOUT-PC" },
+    };
+    const alert = {
+      ...clients[1],
+      client_id: "alert-client:" + installation,
+      label: "Alert Client",
+      user_id: "user-1",
+      details: { ...clients[1].details, host: "SCOUT-PC" },
+    };
+    const namesake = {
+      ...detector,
+      client_id: "detector-client:e7d5c95bf1964fbe84d48636746a0bb7",
+    };
+    const otherOwner = {
+      ...alert,
+      client_id: "local:" + "a".repeat(64) + ":alert-client:" + installation,
+      user_id: "user-2",
+      details: { ...alert.details, host: "OTHER-PC" },
+    };
+    const heartbeats = [detector, alert, namesake, otherOwner];
+    listAdminClientsMock.mockResolvedValue({ clients: { count: heartbeats.length, heartbeats }, keys: [] });
+    await renderPage();
+
+    const rows = [...container.querySelectorAll<HTMLTableRowElement>("tbody tr")];
+    expect(rows).toHaveLength(3);
+    expect(rows[0].cells[1]).toHaveTextContent("监控端预警端");
+    expect(rows[1].cells[1]).toHaveTextContent("监控端");
+    expect(rows[0].cells[0].textContent).not.toBe(rows[1].cells[0].textContent);
+    expect(container).toHaveTextContent("3 / 3 台设备");
+    expect(container.querySelector('[aria-label="客户端状态"]')).toHaveTextContent("在线2");
+
+    const trigger = rows[0].querySelector("button")!;
+    await act(async () => trigger.click());
+    const sheet = document.querySelector(".client-detail-sheet")!;
+    expect(sheet.querySelector('[role="tablist"]')).toBeInTheDocument();
+    expect(sheet).toHaveTextContent("Alice");
+    const alertTab = [...sheet.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent === "预警端")!;
+    await act(async () => alertTab.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(alertTab).toHaveAttribute("aria-selected", "true");
+    expect(sheet).toHaveTextContent("heartbeat timeout");
+    expect(sheet).not.toHaveTextContent("Alice");
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+
+    await act(async () => sheet.querySelector<HTMLButtonElement>('[data-slot="sheet-close"]')!.click());
+    await vi.waitFor(() => expect(trigger).toHaveFocus());
+  });
+
   it("shows an explicit empty state when no heartbeat has been received", async () => {
     listAdminClientsMock.mockResolvedValue({
       clients: { count: 0, heartbeats: [] },
@@ -252,7 +306,7 @@ describe("AdminClientsPage", () => {
     await renderPage();
 
     expect(container).toHaveTextContent("没有符合筛选条件的客户端");
-    expect(container).toHaveTextContent("0 / 0 个实例");
+    expect(container).toHaveTextContent("0 / 0 台设备");
   });
 
   it("keeps key usage and credentials out of the client inventory", async () => {
