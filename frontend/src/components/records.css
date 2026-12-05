@@ -141,16 +141,15 @@ body[data-theme] .record-workspace .collection-panel .admin-record-table .ui-tab
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.sentry-main:has(.user-record-table, .client-record-table) { --window-content-width: 68rem; }
 .record-workspace :is(.user-record-table, .client-record-table) {
-  --inventory-name-width: 22%;
-  --inventory-status-width: 84px;
-  --inventory-time-width: 128px;
+  --inventory-name-width: clamp(12rem, calc(100cqi - 40rem), 36cqi);
+  --inventory-status-width: max(84px, 8cqi);
+  --inventory-time-width: max(128px, 12cqi);
 }
 .record-workspace :is(.user-record-table, .client-record-table) > .ui-table-container { scrollbar-gutter: stable; }
 .record-workspace .user-record-table {
   --user-name-width: var(--inventory-name-width);
-  --user-key-width: 144px;
+  --user-key-width: max(144px, 14cqi);
   --user-actions-width: 152px;
 }
 .record-workspace .collection-panel :is(.user-record-table, .client-record-table) :is(th, td):nth-child(2) { text-align: center; }
