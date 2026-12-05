@@ -470,7 +470,7 @@ def _build_auth_service(
         raise RuntimeError("authentication requires a SQL-backed store")
     from app.server.auth import AuthService
     from app.server.auth_store import AuthRepository
-    from app.server.seat_token_vault import SeatTokenVault
+    from app.server.seat_token_vault import SeatTokenVault, SecretCipher
 
     repository = AuthRepository(connect)
     service = AuthService(
@@ -480,6 +480,7 @@ def _build_auth_service(
         seat_auth_mode=args.seat_auth_mode,
         local_client_keys_enabled=args.edition == "standalone",
         seat_token_vault=SeatTokenVault(repository, Path(args.config).with_suffix(".seat-token.key")),
+        device_key_cipher=SecretCipher(Path(args.config).with_suffix(".device-keys.key")),
     )
     username = str(args.auth_bootstrap_admin or "").strip()
     if username:

@@ -166,6 +166,16 @@ export async function createAdminDeviceKey(userId: string, name: string, replace
   return key;
 }
 
+export async function fetchCurrentDeviceKey(userId: string): Promise<string> {
+  const { secret } = await apiRequest<{ secret: string }>(`/api/v1/admin/users/${encodeURIComponent(userId)}/keys/copy`, {
+    method: "POST",
+  });
+  if (typeof secret !== "string" || !secret) {
+    throw new ApiError("无法读取当前密钥", 502, "invalid_key_response");
+  }
+  return secret;
+}
+
 export async function revokeKey(keyId: string): Promise<void> {
   await apiRequest(`/api/v1/me/keys/${encodeURIComponent(keyId)}`, { method: "DELETE" });
 }

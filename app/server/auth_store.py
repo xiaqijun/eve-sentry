@@ -215,10 +215,8 @@ def migrate_auth_schema(connection: Any) -> None:
         WHERE key_type = 'local_client' AND status = 'active'
         """
     )
-    # The Seat projection was introduced after the initial integration table.
-    # Add its non-secret ownership/version fields without rewriting existing
-    # rows when a deployment is upgraded in place.
     for table, column, definition in (
+        ("auth_api_keys", "secret_ciphertext", "TEXT NOT NULL DEFAULT ''"),
         ("seat_integration_keys", "account_id", "TEXT NOT NULL DEFAULT ''"),
         ("seat_integration_keys", "protocol_version", "INTEGER NOT NULL DEFAULT 1"),
     ):
@@ -435,8 +433,8 @@ class AuthRepository:
             INSERT INTO auth_api_keys (
                 key_id, user_id, name, key_prefix, key_hash, key_type,
                 status, identity_verified, created_at, last_used_at,
-                revoked_at, revoked_reason
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                revoked_at, revoked_reason, secret_ciphertext
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """
         local_key = record["key_type"] == "local_client"
         if local_key:
@@ -449,7 +447,8 @@ class AuthRepository:
                 replaced = connection.execute(
                     """
                     UPDATE auth_api_keys
-                    SET status = 'revoked', revoked_at = ?, revoked_reason = 'replaced by rotation'
+                    SET status = 'revoked', revoked_at = ?, revoked_reason = 'replaced by rotation',
+                        secret_ciphertext = ''
                     WHERE key_id = ? AND user_id = ? AND key_type = 'local_client' AND status = 'active'
                     """,
                     (record["created_at"], replace_key_id, record["user_id"]),
@@ -466,7 +465,7 @@ class AuthRepository:
                     record["key_prefix"], record["key_hash"], record["key_type"],
                     record["status"], int(record["identity_verified"]),
                     record["created_at"], record["last_used_at"],
-                    record["revoked_at"], record["revoked_reason"],
+                    record["revoked_at"], record["revoked_reason"], record.get("secret_ciphertext", ""),
                 ),
             )
             if local_key and inserted.rowcount != 1:
@@ -474,6 +473,28 @@ class AuthRepository:
             if audit is not None:
                 self._insert_audit(connection, audit)
         return self.api_key_by_id(record["key_id"]) or {}
+
+    def active_local_client_key(self, user_id: str) -> dict[str, Any] | None:
+        return self._one(
+            """
+            SELECT k.key_id, k.key_hash, k.secret_ciphertext
+            FROM auth_api_keys AS k JOIN auth_users AS u ON u.user_id = k.user_id
+            WHERE k.user_id = ? AND k.key_type = 'local_client'
+              AND k.status = 'active' AND u.status = 'active'
+            """,
+            (user_id,),
+        )
+
+    def remember_local_client_key_secret(self, key_id: str, ciphertext: str) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                UPDATE auth_api_keys SET secret_ciphertext = ?
+                WHERE key_id = ? AND key_type = 'local_client'
+                  AND status = 'active' AND secret_ciphertext = ''
+                """,
+                (ciphertext, key_id),
+            )
 
     def api_key_by_hash(self, key_hash: str) -> dict[str, Any] | None:
         return self._one(

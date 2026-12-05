@@ -3917,6 +3917,7 @@ def test_standalone_keys_drive_windows_traffic_without_seat(tmp_path):
     parser = build_arg_parser()
     args = parser.parse_args([
         "--edition", "standalone", "--postgres-dsn", "postgresql://localhost/eve_sentry",
+        "--config", str(tmp_path / "intel_config.json"),
         "--auth-bootstrap-admin", "operator", "--auth-bootstrap-password-file", str(password_file),
     ])
     _validate_args(parser, args)
@@ -7523,3 +7524,73 @@ def test_invalid_post_returns_400(tmp_path):
     finally:
         server.stop()
 
+
+
+def test_admin_can_copy_current_standalone_key_after_restart(tmp_path):
+    from app.server.__main__ import _build_auth_service, build_arg_parser
+
+    store = AuthTestStore(tmp_path / "intel.json")
+    repository = AuthRepository(store._connect)
+    old_service = AuthService(repository, None, local_client_keys_enabled=True)
+    old_service.ensure_bootstrap_admin("operator", "fixture-admin-password")
+    member = old_service.create_user("pilot", "fixture-member-password", role="member")
+    user_id = member["user_id"]
+    old = old_service.create_api_key(user_id, "Monitor", user_id, key_type="local_client")
+    old_service.close()
+    args = build_arg_parser().parse_args([
+        "--edition", "standalone", "--auth-mode", "enforce",
+        "--config", str(tmp_path / "intel_config.json"),
+    ])
+    auth = _build_auth_service(args, store, None)
+    server = IntelHTTPServer(store, port=0, auth_service=auth)
+    server.start()
+
+    def login(username, password):
+        status, headers, body = authenticated_request(f"{server.url}/api/v1/auth/login", "POST", {
+            "username": username, "password": password,
+        })
+        assert status == 200
+        return {"Cookie": headers["Set-Cookie"].split(";", 1)[0], "X-CSRF-Token": body["csrf_token"]}
+
+    def copy_url():
+        return f"{server.url}/api/v1/admin/users/{user_id}/keys/copy"
+
+    try:
+        admin = login("operator", "fixture-admin-password")
+        member_session = login("pilot", "fixture-member-password")
+        assert authenticated_request(copy_url(), "POST")[0] == 401
+        assert authenticated_request(copy_url(), "POST", headers=member_session)[0] == 403
+        assert authenticated_request(copy_url(), "POST", headers={"Cookie": admin["Cookie"]})[0] == 403
+        status, _, body = authenticated_request(copy_url(), "POST", headers=admin)
+        assert status == 409 and body["code"] == "local_client_key_copy_pending"
+
+        credential = {"Authorization": f"Bearer {old['secret']}"}
+        assert authenticated_request(f"{server.url}/api/v1/auth/me", headers=credential)[0] == 200
+        server.stop()
+        auth.close()
+        auth = _build_auth_service(args, store, None)
+        server = IntelHTTPServer(store, port=0, auth_service=auth)
+        server.start()
+
+        assert authenticated_request(copy_url(), "POST", headers=credential)[0] == 403
+        status, headers, body = authenticated_request(copy_url(), "POST", headers=admin)
+        assert status == 200 and headers["Cache-Control"] == "no-store"
+        assert body["secret"] == old["secret"]
+        assert repository.api_key_by_id(old["key_id"])["secret_ciphertext"] != old["secret"]
+        status, _, listed = authenticated_request(f"{server.url}/api/v1/admin/users", headers=admin)
+        assert status == 200 and old["secret"] not in json.dumps(listed)
+        assert "secret_ciphertext" not in json.dumps(listed)
+        assert any(row["action"] == "api_key.copied" for row in repository.list_audit())
+
+        status, _, rotated = authenticated_request(
+            f"{server.url}/api/v1/admin/users/{user_id}/keys", "POST",
+            {"name": "Monitor", "replace_key_id": old["key_id"]}, admin,
+        )
+        assert status == 201
+        status, _, body = authenticated_request(copy_url(), "POST", headers=admin)
+        assert status == 200 and body["secret"] == rotated["key"]["secret"]
+        assert authenticated_request(f"{server.url}/api/v1/auth/me", headers=credential)[0] == 401
+    finally:
+        server.stop()
+        auth.close()
+        store.close()

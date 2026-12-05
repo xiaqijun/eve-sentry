@@ -14,6 +14,7 @@ const apiMocks = vi.hoisted(() => ({
   deleteKey: vi.fn(),
   deleteUser: vi.fn(),
   enableKey: vi.fn(),
+  fetchCurrentDeviceKey: vi.fn(),
   fetchSeatIntegration: vi.fn(),
   listAdminUsers: vi.fn(),
   listMyKeys: vi.fn(),
@@ -244,8 +245,12 @@ describe("split management pages", () => {
     await render(<AdminUsersPage />);
 
     const copyButton = () => container.querySelector<HTMLButtonElement>('[aria-label="复制密钥 admin"]')!;
+    apiMocks.fetchCurrentDeviceKey.mockResolvedValueOnce("fixture-old-key").mockResolvedValue("fixture-new-key");
+    expect(apiMocks.fetchCurrentDeviceKey).not.toHaveBeenCalled();
     await act(async () => copyButton().click());
-    expect(copy).not.toHaveBeenCalled();
+    expect(apiMocks.fetchCurrentDeviceKey).toHaveBeenCalledWith("user-1");
+    expect(copy).toHaveBeenCalledWith("fixture-old-key");
+    expect(apiMocks.createAdminDeviceKey).not.toHaveBeenCalled();
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="更新密钥 admin"]')?.click());
     const keyDialog = document.querySelector('[role="dialog"]')!;
     expect(keyDialog).toHaveTextContent("在 SeAT「预警平台」更新");
@@ -265,8 +270,16 @@ describe("split management pages", () => {
     await clickDialogButton(resetDialog, "返回");
     await act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label="关闭"]')?.click());
     await act(async () => copyButton().click());
-    expect(copy).toHaveBeenCalledTimes(2);
+    expect(copy).toHaveBeenCalledTimes(3);
     expect(copy).toHaveBeenLastCalledWith("fixture-new-key");
+
+    await render(null);
+    await render(<AdminUsersPage />);
+    expect(apiMocks.fetchCurrentDeviceKey).toHaveBeenCalledTimes(2);
+    await act(async () => copyButton().click());
+    expect(apiMocks.fetchCurrentDeviceKey).toHaveBeenNthCalledWith(3, "user-1");
+    expect(copy).toHaveBeenLastCalledWith("fixture-new-key");
+    expect(container).not.toHaveTextContent("fixture-new-key");
   });
 
   it("shows the single active standalone key and hides the creation action", async () => {
