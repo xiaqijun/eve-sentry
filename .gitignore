@@ -41,6 +41,7 @@ intel_config.json
 *.esi-gateway.json
 *.esi-gateway.json.*
 *.bot-plugins.key
+*.device-keys.key
 intel_reports.json
 intel.sqlite3
 channel_offsets.json

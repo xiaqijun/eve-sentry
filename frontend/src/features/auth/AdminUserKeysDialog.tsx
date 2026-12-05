@@ -26,13 +26,12 @@ function KeyIdentity({ record, context }: { record: ApiKeyRecord; context: strin
   </div>;
 }
 
-export function AdminUserKeysDialog({ user, updateOnly, close, reload, returnFocusRef, onIssued }: {
+export function AdminUserKeysDialog({ user, updateOnly, close, reload, returnFocusRef }: {
   user: AdminUser;
   updateOnly: boolean;
   close: () => void;
   reload: () => Promise<void>;
   returnFocusRef: RefObject<HTMLButtonElement | null>;
-  onIssued: (keyId: string, secret: string) => void;
 }) {
   const dialog = useManagementDialogAction();
   const feedback = useOperationFeedback();
@@ -59,7 +58,6 @@ export function AdminUserKeysDialog({ user, updateOnly, close, reload, returnFoc
     if (!await dialog.submit(async () => {
       const result = await createAdminDeviceKey(user.user_id, replacement.previous.name, replacement.previous.key_id);
       setReplacement({ ...replacement, secret: result.secret });
-      onIssued(result.key_id, result.secret);
     }, "签发新密钥失败")) return;
     await reload();
   };

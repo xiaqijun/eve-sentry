@@ -14,8 +14,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Callable
 
+from cryptography.fernet import InvalidToken
+
 from app.server.auth_store import AuthRepository, LocalClientKeyConflict
-from app.server.seat_token_vault import SeatTokenVault
+from app.server.seat_token_vault import SeatTokenVault, SecretCipher
 
 
 SESSION_COOKIE_NAME = "eve_sentry_session"
@@ -114,6 +116,7 @@ class AuthService:
         seat_auth_mode: str = "off",
         local_client_keys_enabled: bool = False,
         seat_token_vault: SeatTokenVault | None = None,
+        device_key_cipher: SecretCipher | None = None,
     ) -> None:
         self.repository = repository
         self.resolver = resolver
@@ -129,6 +132,7 @@ class AuthService:
         self._seat_runtime: SeatRuntimeSettings | None = None
         self._seat_last_request: tuple[SeatRuntimeSettings | None, str] | None = None
         self._seat_token_vault = seat_token_vault
+        self._device_key_cipher = device_key_cipher
         self._seat_copy_token = ""
         if self.enforce_requests:
             saved = self.repository.setting(SEAT_RUNTIME_SETTING)
@@ -478,14 +482,21 @@ class AuthService:
         user = self.repository.user_by_id(str(key["user_id"]))
         if user is None or str(user.get("status")) != "active":
             raise AuthError("user is disabled", 403, "user_disabled")
-        self.repository.mark_api_key_used(str(key["key_id"]), _now_iso())
+        key_id = str(key["key_id"])
+        self.repository.mark_api_key_used(key_id, _now_iso())
+        if is_local_client and not key["secret_ciphertext"] and self._device_key_cipher is not None:
+            try:
+                ciphertext = self._device_key_cipher.encrypt(secret)
+                self.repository.remember_local_client_key_secret(key_id, ciphertext)
+            except Exception as exc:
+                logger.warning("Device key copy could not be saved (%s)", type(exc).__name__)
         return AuthPrincipal(
             user_id=str(user["user_id"]),
             username=str(user["username"]),
             display_name=str(user["display_name"]),
             role="client" if is_local_client else str(user["role"]),
             auth_type="api_key",
-            api_key_id=str(key["key_id"]),
+            api_key_id=key_id,
             api_key_type=key_type,
             permissions=("monitor", "alert") if is_local_client else (),
         )
@@ -682,6 +693,12 @@ class AuthService:
             "revoked_at": "",
             "revoked_reason": "",
         }
+        if key_type == LOCAL_CLIENT_KEY_TYPE and self._device_key_cipher is not None:
+            try:
+                record["secret_ciphertext"] = self._device_key_cipher.encrypt(secret)
+            except (OSError, ValueError) as exc:
+                logger.warning("Device key encryption failed (%s)", type(exc).__name__)
+                raise AuthError("设备密钥保存失败", 503, "local_client_key_save_failed") from None
         action = "api_key.created" if replace_key_id is None else "api_key.rotated"
         audit_details = {"key_id": record["key_id"], "key_type": key_type, "name": record["name"]}
         if replace_key_id is not None:
@@ -694,6 +711,29 @@ class AuthService:
         if replace_key_id is not None:
             self._notify_authorization_changed()
         return {**self._public_api_key_record(key), "secret": secret}
+
+    def copy_local_client_key(self, user_id: str, principal: AuthPrincipal) -> str:
+        if not principal.is_admin or principal.auth_type != "session":
+            raise AuthError("请使用管理员会话", 403, "admin_session_required")
+        if not self.local_client_keys_enabled:
+            raise AuthError("请在 SeAT「预警平台」复制密钥", 410, "seat_key_management_required")
+        key = self.repository.active_local_client_key(user_id)
+        if key is None:
+            raise AuthError("暂无可复制的客户端密钥", 404, "active_local_client_key_not_found")
+        if not key["secret_ciphertext"]:
+            raise AuthError("客户端下次连接后可复制当前密钥", 409, "local_client_key_copy_pending")
+        unavailable = AuthError("暂时无法读取当前密钥", 503, "local_client_key_copy_unavailable")
+        if self._device_key_cipher is None:
+            raise unavailable
+        try:
+            secret = self._device_key_cipher.decrypt(key["secret_ciphertext"])
+        except (InvalidToken, OSError, ValueError) as exc:
+            logger.warning("Device key decryption failed (%s)", type(exc).__name__)
+            raise unavailable from None
+        if not hmac.compare_digest(_secret_hash(secret), key["key_hash"]):
+            raise unavailable
+        self._audit(principal.user_id, user_id, "api_key.copied", {"key_id": key["key_id"]})
+        return secret
 
     def revoke_api_key(self, key_id: str, principal: AuthPrincipal) -> None:
         if self.repository.seat_integration_key_by_id(key_id) is not None:

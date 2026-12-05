@@ -1,4 +1,4 @@
-"""Encrypted server settings and the SeAT service token vault."""
+"""Encryption for server settings and recoverable credentials."""
 
 from __future__ import annotations
 
@@ -15,27 +15,21 @@ from app.server.auth_store import AuthRepository
 SEAT_TOKEN_COPY_SETTING = "seat_service_token_copy"
 
 
-class EncryptedSettingVault:
-    """Keep ciphertext in the database and the encryption key in private state."""
+class SecretCipher:
+    """Encrypt secrets with a key kept in a private local file."""
 
-    def __init__(self, repository: AuthRepository, key_path: Path, setting_key: str) -> None:
-        self.repository = repository
+    def __init__(self, key_path: Path) -> None:
         self.key_path = key_path
-        self.setting_key = setting_key
 
-    def load(self) -> str:
-        ciphertext = self.repository.setting(self.setting_key)
-        if not ciphertext:
-            return ""
-        return Fernet(self._read_key()).decrypt(ciphertext.encode("ascii")).decode("utf-8")
-
-    def save(self, token: str, now: str, *, settings: dict[str, str] | None = None) -> None:
+    def encrypt(self, secret: str) -> str:
         try:
             key = self._read_key()
         except FileNotFoundError:
             key = self._create_key()
-        ciphertext = Fernet(key).encrypt(token.encode("utf-8")).decode("ascii")
-        self.repository.set_settings({**(settings or {}), self.setting_key: ciphertext}, now)
+        return Fernet(key).encrypt(secret.encode("utf-8")).decode("ascii")
+
+    def decrypt(self, ciphertext: str) -> str:
+        return Fernet(self._read_key()).decrypt(ciphertext.encode("ascii")).decode("utf-8")
 
     def _read_key(self) -> bytes:
         if self.key_path.is_symlink():
@@ -62,6 +56,23 @@ class EncryptedSettingVault:
         finally:
             temporary.unlink(missing_ok=True)
         return self._read_key()
+
+
+class EncryptedSettingVault(SecretCipher):
+    """Keep setting ciphertext in the database."""
+
+    def __init__(self, repository: AuthRepository, key_path: Path, setting_key: str) -> None:
+        super().__init__(key_path)
+        self.repository = repository
+        self.setting_key = setting_key
+
+    def load(self) -> str:
+        ciphertext = self.repository.setting(self.setting_key)
+        return self.decrypt(ciphertext) if ciphertext else ""
+
+    def save(self, token: str, now: str, *, settings: dict[str, str] | None = None) -> None:
+        ciphertext = self.encrypt(token)
+        self.repository.set_settings({**(settings or {}), self.setting_key: ciphertext}, now)
 
 
 class SeatTokenVault(EncryptedSettingVault):

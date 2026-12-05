@@ -23,6 +23,7 @@ import { useOperationFeedback } from "../../components/operationFeedback";
 import {
   createUser,
   deleteUser,
+  fetchCurrentDeviceKey,
   listAdminUsers,
   resetUserPassword,
   setUserActive,
@@ -50,7 +51,7 @@ export function AdminUsersPage() {
   const { user: currentUser, refresh: refreshAuth } = useAuth();
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [keyDialog, setKeyDialog] = useState<{ userId: string; updateOnly: boolean }>();
-  const issuedKeys = useRef(new Map<string, { keyId: string; secret: string }>());
+  const [copyingKey, setCopyingKey] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<UserStatusFilter>("all");
   const [createRole, setCreateRole] = useState<"admin" | "member">("member");
@@ -65,14 +66,7 @@ export function AdminUsersPage() {
     setLoading(true);
     setError("");
     try {
-      const nextUsers = await listAdminUsers();
-      for (const [userId, issued] of issuedKeys.current) {
-        const owner = nextUsers.find((user) => user.user_id === userId);
-        if (!owner?.keys.some((key) => key.key_id === issued.keyId && key.status === "active")) {
-          issuedKeys.current.delete(userId);
-        }
-      }
-      setUsers(nextUsers);
+      setUsers(await listAdminUsers());
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "用户数据加载失败");
     } finally {
@@ -176,22 +170,20 @@ export function AdminUsersPage() {
   };
 
   const copyUserKey = async (user: AdminUser) => {
-    const issued = issuedKeys.current.get(user.user_id);
-    if (issued && user.keys.some((key) => key.key_id === issued.keyId && key.status === "active")) {
-      try {
-        await copyToClipboard(issued.secret);
-        feedback.success("密钥已复制");
-      } catch (reason) {
-        feedback.operationError(reason, "复制密钥失败");
-      }
+    if (copyingKey) return;
+    if (user.status !== "active" || !user.keys.some((key) => key.key_type === "local_client" && key.status === "active")) {
+      const hasSeatKey = user.keys.some((key) => key.key_type === "seat" && key.status === "active");
+      feedback.warning(hasSeatKey ? "请在 SeAT「预警平台」复制密钥" : "暂无可复制的客户端密钥");
       return;
     }
-    if (user.keys.some((key) => key.key_type === "local_client" && key.status === "active")) {
-      feedback.warning("请通过「更新密钥」签发后复制新密钥");
-    } else if (user.keys.some((key) => key.key_type === "seat" && key.status === "active")) {
-      feedback.warning("请在 SeAT「预警平台」复制密钥");
-    } else {
-      feedback.warning("暂无可复制的客户端密钥");
+    setCopyingKey(true);
+    try {
+      await copyToClipboard(await fetchCurrentDeviceKey(user.user_id));
+      feedback.success("密钥已复制");
+    } catch (reason) {
+      feedback.operationError(reason, "复制密钥失败");
+    } finally {
+      setCopyingKey(false);
     }
   };
 
@@ -219,7 +211,7 @@ export function AdminUsersPage() {
           dialogTrigger.current = event.currentTarget;
           setPendingAction({ type: "edit-user", target: user });
         }} /> : null}
-        <Button variant="ghost" size="icon-sm" icon={<Copy />} title="复制" aria-label={`复制密钥 ${user.username}`} onClick={() => void copyUserKey(user)} />
+        <Button variant="ghost" size="icon-sm" icon={<Copy />} title="复制" aria-label={`复制密钥 ${user.username}`} disabled={copyingKey} onClick={() => void copyUserKey(user)} />
         <Button variant="ghost" size="icon-sm" icon={<RefreshCw />} title="更新" aria-label={`更新密钥 ${user.username}`} onClick={(event) => {
           if (!user.keys.some((key) => key.status === "active" && (key.key_type === "local_client" || key.key_type === "seat"))) {
             feedback.warning("暂无可更新的客户端密钥");
@@ -301,8 +293,7 @@ export function AdminUsersPage() {
 
       </div>
 
-      {keyOwner && keyDialog ? <AdminUserKeysDialog user={keyOwner} updateOnly={keyDialog.updateOnly} close={() => setKeyDialog(undefined)} reload={load} returnFocusRef={dialogTrigger}
-        onIssued={(keyId, secret) => issuedKeys.current.set(keyOwner.user_id, { keyId, secret })} /> : null}
+      {keyOwner && keyDialog ? <AdminUserKeysDialog user={keyOwner} updateOnly={keyDialog.updateOnly} close={() => setKeyDialog(undefined)} reload={load} returnFocusRef={dialogTrigger} /> : null}
 
       {pendingAction?.type === "edit-user" ? (
         <FormDialog title="编辑用户" layout="record" busy={dialog.busy} close={closeAction} onSubmit={submitProfile} returnFocusRef={dialogTrigger}>

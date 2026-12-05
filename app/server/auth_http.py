@@ -679,6 +679,10 @@ class AuthHttpMixin:
             if user_action is None:
                 return False
             user_id, action = user_action
+            if action == "keys/copy":
+                secret = service.copy_local_client_key(user_id, principal)
+                self._send_auth_json({"secret": secret})
+                return True
             if action == "profile":
                 if not principal.is_admin or principal.auth_type != "session":
                     raise AuthError("请使用管理员会话", 403, "admin_session_required")
@@ -807,7 +811,7 @@ class AuthHttpMixin:
         suffix = path[len(prefix):].strip("/")
         user_id, separator, action = suffix.partition("/")
         if not separator or action not in {
-            "profile", "status", "reset-password", "keys", "service-keys",
+            "profile", "status", "reset-password", "keys", "keys/copy", "service-keys",
         }:
             return None
         return user_id, action
