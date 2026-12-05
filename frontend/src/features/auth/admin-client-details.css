@@ -3,6 +3,7 @@
 .client-record-table th:nth-child(3) { width: 84px; }
 .client-record-table th:last-child { width: clamp(106px, 18%, 165px); }
 .client-type-badge { max-inline-size: 100%; vertical-align: middle; }
+.client-type-list { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
 
 body[data-theme] .record-workspace .collection-panel .client-record-table .ui-table-th {
   height: 34px;
@@ -177,7 +178,9 @@ body[data-theme] .client-detail-overlay {
   scrollbar-width: thin;
   padding: 15px var(--client-detail-inset);
 }
+.client-detail-role-content:not([hidden]) { display: grid; gap: 16px; padding-block-start: 4px; }
 @media (any-pointer: coarse) {
+  .client-detail-role-tabs { min-height: 44px; }
   .client-detail-sheet [data-slot="sheet-close"] { width: 44px; height: 44px; inset-block-start: 8px; }
 }
 @media (prefers-reduced-motion: no-preference) {

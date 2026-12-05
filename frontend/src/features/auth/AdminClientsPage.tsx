@@ -19,6 +19,10 @@ import {
   SheetTitle,
   Spin,
   Table,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
   Tag,
 } from "@/components/ui";
 import "@/components/records.css";
@@ -38,6 +42,7 @@ import {
 import { deriveClientHealth } from "../clients/clientHealth";
 import { useDesktopWindow } from "../shell/WindowToolbar";
 import { listAdminClients } from "./api";
+import { adminClientDeviceId, groupAdminClientDevices, type AdminClientDevice } from "./adminClientDevices";
 import type { AdminClientHeartbeatRecord, AdminClientOwner } from "./types";
 
 type OnlineFilter = "all" | "online" | "offline";
@@ -184,8 +189,18 @@ function ClientTypeBadge({ type }: { type?: string }) {
   </Badge>;
 }
 
-function ClientStateTag({ client }: { client: AdminClientHeartbeatRecord }) {
-  const { state, isOnline, isException } = managementClientHealth(client);
+function managementDeviceHealth(device: AdminClientDevice): ReturnType<typeof managementClientHealth> {
+  const roles = device.clients.map(managementClientHealth);
+  const online = roles.find((role) => role.isOnline);
+  const failure = roles.find((role) => role.isException && role.state !== "degraded");
+  if (online && failure) return { state: "warning", isOnline: true, isException: true, isRelevant: true };
+
+  const state = failure ?? roles.find((role) => role.state === "degraded") ?? online ?? roles[0];
+  return { ...state, isOnline: Boolean(online) };
+}
+
+function ClientStateTag({ health }: { health: ReturnType<typeof managementClientHealth> }) {
+  const { state, isOnline, isException } = health;
   if (state === "stopped") return <Tag>已停止</Tag>;
   if (state === "degraded") return <Tag color="orange"><span title="心跳延迟">延迟</span></Tag>;
   if (state === "warning") return <Tag color="red">异常</Tag>;
@@ -194,36 +209,39 @@ function ClientStateTag({ client }: { client: AdminClientHeartbeatRecord }) {
 }
 
 function ClientRows({
-  clients,
+  devices,
   loading,
-  selectedId,
+  selectedDeviceId,
   sheetId,
   onOpen,
 }: {
-  clients: AdminClientHeartbeatRecord[];
+  devices: AdminClientDevice[];
   loading: boolean;
-  selectedId: string | null;
+  selectedDeviceId?: string;
   sheetId: string;
   onOpen: (id: string, trigger: HTMLButtonElement) => void;
 }) {
   return (
-    <Table<AdminClientHeartbeatRecord> className="admin-record-table client-record-table" data={clients} rowKey="client_id"
+    <Table<AdminClientDevice> className="admin-record-table client-record-table" data={devices} rowKey="id"
       loading={loading} noDataElement="没有符合筛选条件的客户端" pagination={false}
       columns={[
-        { title: "客户端", render: (_, client) => {
-          const name = client.label || client.client_id;
-          const expanded = selectedId === client.client_id;
-          return <Button type="button" variant="ghost" size="sm" className="client-row-button" aria-label={`查看 ${name}`}
+        { title: "客户端", render: (_, device) => {
+          const expanded = selectedDeviceId === device.id;
+          return <Button type="button" variant="ghost" size="sm" className="client-row-button" aria-label={"查看 " + device.name}
             aria-haspopup="dialog" aria-expanded={expanded} aria-controls={expanded ? sheetId : undefined}
-            onClick={event => onOpen(client.client_id, event.currentTarget)}>
+            onClick={event => onOpen(device.clients[0].client_id, event.currentTarget)}>
             <span className="record-glyph" aria-hidden="true"><IconDesktop size={16} /></span>
-            <span className="client-row-name" title={name}>{name}</span>
+            <span className="client-row-name" title={device.name}>{device.name}</span>
             <ChevronRight aria-hidden="true" className="client-row-chevron" />
           </Button>;
         } },
-        { title: "类型", render: (_, client) => <ClientTypeBadge type={client.client_type} /> },
-        { title: "状态", render: (_, client) => <ClientStateTag client={client} /> },
-        { title: "最近心跳", render: (_, client) => <SnapshotTime value={client.seen_at} now={Date.now()} /> },
+        { title: "类型", render: (_, device) => <div className="client-type-list">
+          {Array.from(new Set(device.clients.map((client) => client.client_type || "client"))).map((type) => (
+            <ClientTypeBadge key={type} type={type} />
+          ))}
+        </div> },
+        { title: "状态", render: (_, device) => <ClientStateTag health={managementDeviceHealth(device)} /> },
+        { title: "最近心跳", render: (_, device) => <SnapshotTime value={device.clients[0].seen_at} now={Date.now()} /> },
       ]}
     />
   );
@@ -345,16 +363,25 @@ export function AdminClientsPage() {
     return () => window.clearInterval(refreshTimer);
   }, [load]);
 
-  const filteredClients = useMemo(
-    () => filterAdminClients(clients, { search, clientType, online, userId }),
-    [clientType, clients, online, search, userId],
-  );
-  const { browser, pageSize } = useRecordPageSize(filteredClients.length);
-  const clientPages = useRecordPage(filteredClients, pageSize);
+  const devices = useMemo(() => groupAdminClientDevices(clients), [clients]);
+  const filteredDevices = useMemo(() => {
+    const matchingIds = new Set(
+      filterAdminClients(clients, { search, clientType, online, userId }).map((client) => client.client_id),
+    );
+    return devices.flatMap((device) => {
+      const matching = device.clients.filter((client) => matchingIds.has(client.client_id));
+      return matching.length ? [{ ...device, clients: matching }] : [];
+    });
+  }, [clientType, clients, devices, online, search, userId]);
+  const { browser, pageSize } = useRecordPageSize(filteredDevices.length);
+  const devicePages = useRecordPage(filteredDevices, pageSize);
 
-  useEffect(() => { clientPages.resetPage(); }, [clientType, online, search, userId, clientPages.resetPage]);
+  useEffect(() => { devicePages.resetPage(); }, [clientType, online, search, userId, devicePages.resetPage]);
   const selectedClient = detailId ? clients.find(client => client.client_id === detailId) : undefined;
-  const openClient = (id: string, trigger: HTMLButtonElement) => {
+  const selectedDeviceId = selectedClient ? adminClientDeviceId(selectedClient) : undefined;
+  const selectedDevice = devices.find((device) => device.id === selectedDeviceId);
+  const hasMultipleRoles = (selectedDevice?.clients.length ?? 0) > 1;
+  const openClient = (id: string, trigger: HTMLButtonElement | null) => {
     detailTrigger.current = trigger;
     if (id === detailId) return;
     const next = new URLSearchParams(searchParams);
@@ -382,7 +409,7 @@ export function AdminClientsPage() {
     const id = owner?.user_id || client.user_id || "";
     return [id, { id, label: ownerName(owner, id) }] as const;
   }).filter(([id]) => Boolean(id))).values());
-  const health = clients.map(managementClientHealth);
+  const health = devices.map(managementDeviceHealth);
   const onlineCount = health.filter((item) => item.isOnline).length;
   const exceptionCount = health.filter((item) => item.isException).length;
   const targetCount = clients.reduce((total, client) => total + clientTargets(client).length, 0);
@@ -413,16 +440,16 @@ export function AdminClientsPage() {
               </div>
             </div>
             <div className="client-list-body" ref={setTableRegion}>
-              <ClientRows clients={clientPages.rows} loading={loading} selectedId={detailId} sheetId={sheetId} onOpen={openClient} />
+              <ClientRows devices={devicePages.rows} loading={loading} selectedDeviceId={selectedDeviceId} sheetId={sheetId} onOpen={openClient} />
             </div>
             <footer className="client-list-footer">
-              <span>{filteredClients.length} / {clients.length} 个实例</span>
-              {filteredClients.length > pageSize && <Pagination
+              <span>{filteredDevices.length} / {devices.length} 台设备</span>
+              {filteredDevices.length > pageSize && <Pagination
                 className="client-list-pagination"
-                current={clientPages.page}
+                current={devicePages.page}
                 pageSize={pageSize}
-                total={filteredClients.length}
-                onChange={clientPages.setPage}
+                total={filteredDevices.length}
+                onChange={devicePages.setPage}
               />}
             </footer>
           </Card>
@@ -447,15 +474,28 @@ export function AdminClientsPage() {
           <SheetHeader className="client-detail-header">
             <span className="client-detail-icon" aria-hidden="true"><IconDesktop size={20} /></span>
             <div className="client-detail-heading">
-              <SheetTitle>{selectedClient?.label || selectedClient?.client_id || "客户端详情"}</SheetTitle>
+              <SheetTitle>{selectedDevice?.name || "客户端详情"}</SheetTitle>
               {selectedClient && <div className="client-detail-badges">
-                <ClientTypeBadge type={selectedClient.client_type} />
-                <ClientStateTag client={selectedClient} />
+                {!hasMultipleRoles && <ClientTypeBadge type={selectedClient.client_type} />}
+                <ClientStateTag health={managementClientHealth(selectedClient)} />
               </div>}
             </div>
           </SheetHeader>
-          <div className="client-detail-body" key={detailId}>
-            {selectedClient ? <ClientDetails client={selectedClient} /> : loading ? <Spin /> : <Empty description="未找到客户端" />}
+          <div className="client-detail-body" key={selectedDeviceId ?? detailId}>
+            {selectedClient && selectedDevice && hasMultipleRoles ? (
+              <Tabs value={selectedClient.client_id} onValueChange={(id) => openClient(id, detailTrigger.current)}>
+                <TabsList className="client-detail-role-tabs" aria-label="客户端类型">
+                  {selectedDevice.clients.map((client) => <TabsTrigger key={client.client_id} value={client.client_id}>
+                    {clientTypeLabel(client.client_type)}
+                  </TabsTrigger>)}
+                </TabsList>
+                {selectedDevice.clients.map((client) => <TabsContent className="client-detail-role-content" key={client.client_id} value={client.client_id}>
+                  {client.client_id === detailId && <ClientDetails client={client} />}
+                </TabsContent>)}
+              </Tabs>
+            ) : selectedClient ? (
+              <ClientDetails client={selectedClient} />
+            ) : loading ? <Spin /> : <Empty description="未找到客户端" />}
           </div>
         </SheetContent>
       </Sheet>
