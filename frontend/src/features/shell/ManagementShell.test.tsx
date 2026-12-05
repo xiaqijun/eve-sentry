@@ -9,6 +9,7 @@ import { ManagementShell } from "./ManagementShell";
 
 const useAuthMock = vi.fn();
 const changePasswordMock = vi.hoisted(() => vi.fn());
+const listMyKeysMock = vi.hoisted(() => vi.fn());
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean })
   .IS_REACT_ACT_ENVIRONMENT = true;
@@ -18,6 +19,7 @@ vi.mock("../auth/AuthContext", () => ({
 }));
 vi.mock("../auth/api", () => ({
   changePassword: changePasswordMock,
+  listMyKeys: listMyKeysMock,
 }));
 
 describe("ManagementShell", () => {
@@ -30,6 +32,7 @@ describe("ManagementShell", () => {
     root = createRoot(container);
     useAuthMock.mockReset();
     changePasswordMock.mockReset();
+    listMyKeysMock.mockReset().mockResolvedValue({ keys: [], localIssuance: false });
   });
 
   afterEach(async () => {
@@ -62,7 +65,7 @@ describe("ManagementShell", () => {
     expect(container).toHaveTextContent("星图态势");
     expect(container).not.toHaveTextContent("来袭分析");
     expect(container).not.toHaveTextContent("来袭历史");
-    expect(container).toHaveTextContent("设备密钥");
+    expect(container.querySelector('a[href="/account/keys"]')).not.toBeInTheDocument();
     expect(container).not.toHaveTextContent("账号安全");
     expect(container).toHaveTextContent("用户管理");
     expect(container).toHaveTextContent("客户端管理");
@@ -107,7 +110,8 @@ describe("ManagementShell", () => {
     expect(container.querySelector('[aria-label="账号设置"]')).not.toBeInTheDocument();
   });
 
-  it("shows local account details for member accounts", async () => {
+  it("shows the standalone device key action in the member account settings", async () => {
+    listMyKeysMock.mockResolvedValue({ keys: [], localIssuance: true });
     useAuthMock.mockReturnValue({
       authEnabled: true,
       logout: vi.fn(),
@@ -127,7 +131,7 @@ describe("ManagementShell", () => {
       );
     });
 
-    expect(container).toHaveTextContent("设备密钥");
+    expect(container.querySelector('a[href="/account/keys"]')).not.toBeInTheDocument();
     expect(container.querySelector('a[href="/admin/bot-integrations"]')).not.toBeInTheDocument();
     expect(container).not.toHaveTextContent("账号安全");
     expect(container).not.toHaveTextContent("用户管理");
@@ -137,6 +141,7 @@ describe("ManagementShell", () => {
     await act(async () => accountButton.click());
     const dialog = document.querySelector('[role="dialog"]');
     expect(dialog).toHaveTextContent("账号密码");
+    expect(dialog).toHaveTextContent("创建设备密钥");
     expect(dialog).toHaveTextContent("退出登录");
     expect(dialog).not.toHaveTextContent("修改登录密码");
   });

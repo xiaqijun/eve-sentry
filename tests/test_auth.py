@@ -616,3 +616,60 @@ def test_removed_rule_revokes_desktop_keys_without_disabling_user(auth):
     assert auth.authenticate_api_key(service["secret"]).is_read_only is True
     with pytest.raises(AuthError):
         auth.authenticate_api_key(created["secret"], allow_unverified=True)
+
+
+def test_standalone_account_key_is_unique_and_rotation_invalidates_old_access(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    store = AuthTestStore(tmp_path / "intel.json")
+    service = AuthService(AuthRepository(store._connect), None, local_client_keys_enabled=True)
+    try:
+        user_id = _member(service)["user_id"]
+
+        def issue():
+            try:
+                return service.create_api_key(user_id, "Pilot", user_id, key_type="local_client")
+            except AuthError as exc:
+                return exc.code
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(lambda _: issue(), range(2)))
+        assert outcomes.count("local_client_key_exists") == 1
+        old = next(outcome for outcome in outcomes if isinstance(outcome, dict))
+        active = service.authenticate_api_key(old["secret"])
+        with pytest.raises(AuthError, match="current device key"):
+            service.create_api_key(user_id, "Pilot", user_id, key_type="local_client", replace_key_id="different-key")
+        assert service.is_principal_active(active)
+        new = service.create_api_key(
+            user_id, "Pilot", user_id, key_type="local_client", replace_key_id=old["key_id"],
+        )
+        assert not service.is_principal_active(active)
+        with pytest.raises(AuthError):
+            service.authenticate_api_key(old["secret"])
+        assert service.authenticate_api_key(new["secret"]).api_key_id == new["key_id"]
+        assert [k["key_id"] for k in service.list_api_keys(user_id) if k["status"] == "active"] == [new["key_id"]]
+        audit = service.repository.list_audit()
+        assert any(entry["action"] == "api_key.rotated" for entry in audit)
+    finally:
+        service.close()
+        store.close()
+
+
+def test_standalone_cannot_restore_another_key_while_one_is_active(tmp_path):
+    store = AuthTestStore(tmp_path / "intel.json")
+    service = AuthService(AuthRepository(store._connect), None, local_client_keys_enabled=True)
+    try:
+        member = _member(service)
+        user_id = member["user_id"]
+        session = service.login(member["username"], "a-strong-password", "test")
+        principal = service.authenticate_session(session["session_token"])
+        first = service.create_api_key(user_id, "Pilot", user_id, key_type="local_client")
+        service.revoke_api_key(first["key_id"], principal)
+        second = service.create_api_key(user_id, "Pilot", user_id, key_type="local_client")
+        with pytest.raises(AuthError) as conflict:
+            service.enable_api_key(first["key_id"], principal)
+        assert conflict.value.code == "local_client_key_exists"
+        assert service.authenticate_api_key(second["secret"]).api_key_id == second["key_id"]
+    finally:
+        service.close()
+        store.close()

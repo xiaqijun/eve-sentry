@@ -1,6 +1,6 @@
 # Web 管理台 UI 规范
 
-本规范适用于 `frontend/` 中的登录、工作台、星图态势、设备密钥及各管理页。页面职责、权限与实时数据行为见 [Web 管理系统](web-console.md)，组件和发布边界见[单体仓库开发流程](monorepo-development.md)。
+本规范适用于 `frontend/` 中的登录、工作台、星图态势、账号设置及各管理页。页面职责、权限与实时数据行为见 [Web 管理系统](web-console.md)，组件和发布边界见[单体仓库开发流程](monorepo-development.md)。
 
 ## 组件与样式基线
 

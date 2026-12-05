@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Callable
 
-from app.server.auth_store import AuthRepository
+from app.server.auth_store import AuthRepository, LocalClientKeyConflict
 from app.server.seat_token_vault import SeatTokenVault
 
 
@@ -655,6 +655,8 @@ class AuthService:
         name: str,
         actor_user_id: str,
         key_type: str = "desktop",
+        *,
+        replace_key_id: str | None = None,
     ) -> dict[str, Any]:
         user = self.repository.user_by_id(user_id)
         if user is None:
@@ -662,7 +664,7 @@ class AuthService:
         if str(user.get("status")) != "active":
             raise AuthError("user is disabled", 403, "user_disabled")
         key_types = {LOCAL_CLIENT_KEY_TYPE} if self.local_client_keys_enabled else {"desktop", "service_readonly"}
-        if key_type not in key_types:
+        if key_type not in key_types or (replace_key_id is not None and key_type != LOCAL_CLIENT_KEY_TYPE):
             raise AuthError("invalid API key type", 400, "invalid_key_type")
         secret = f"eve_{secrets.token_urlsafe(36)}"
         now = _now_iso()
@@ -680,10 +682,17 @@ class AuthService:
             "revoked_at": "",
             "revoked_reason": "",
         }
-        audit = self._audit_record(actor_user_id, user_id, "api_key.created", {
-            "key_id": record["key_id"], "key_type": key_type, "name": record["name"],
-        }, now)
-        key = self.repository.create_api_key(record, audit)
+        action = "api_key.created" if replace_key_id is None else "api_key.rotated"
+        audit_details = {"key_id": record["key_id"], "key_type": key_type, "name": record["name"]}
+        if replace_key_id is not None:
+            audit_details["previous_key_id"] = replace_key_id
+        audit = self._audit_record(actor_user_id, user_id, action, audit_details, now)
+        try:
+            key = self.repository.create_api_key(record, audit, replace_key_id=replace_key_id)
+        except LocalClientKeyConflict as exc:
+            raise AuthError(str(exc), 409, exc.code) from exc
+        if replace_key_id is not None:
+            self._notify_authorization_changed()
         return {**self._public_api_key_record(key), "secret": secret}
 
     def revoke_api_key(self, key_id: str, principal: AuthPrincipal) -> None:
@@ -705,8 +714,10 @@ class AuthService:
             if principal.is_admin and str(key["user_id"]) != principal.user_id
             else "revoked by user"
         )
-        self.repository.revoke_api_key(key_id, _now_iso(), reason)
-        self._audit(principal.user_id, str(key["user_id"]), "api_key.revoked", {"key_id": key_id})
+        now = _now_iso()
+        audit = self._audit_record(principal.user_id, str(key["user_id"]), "api_key.revoked", {"key_id": key_id}, now)
+        if not self.repository.revoke_api_key_and_audit(key_id, now, reason, audit):
+            raise AuthError("API key is already revoked", 409, "api_key_already_revoked")
         self._notify_authorization_changed()
 
     def enable_api_key(self, key_id: str, principal: AuthPrincipal) -> None:
@@ -737,7 +748,12 @@ class AuthService:
             raise AuthError("user not found", 404, "user_not_found")
         if str(user.get("status")) != "active":
             raise AuthError("user is disabled", 403, "user_disabled")
-        self.repository.enable_api_key(key_id)
+        try:
+            restored = self.repository.enable_api_key(key_id)
+        except LocalClientKeyConflict as exc:
+            raise AuthError(str(exc), 409, exc.code) from exc
+        if not restored:
+            raise AuthError("this API key cannot be restored", 409, "api_key_restore_forbidden")
         self._audit(principal.user_id, str(key["user_id"]), "api_key.enabled", {"key_id": key_id})
         self._notify_authorization_changed()
 
@@ -759,7 +775,8 @@ class AuthService:
                 409,
                 "api_key_must_be_revoked",
             )
-        self.repository.delete_api_key(key_id)
+        if not self.repository.delete_api_key(key_id):
+            raise AuthError("API key changed; refresh and try again", 409, "api_key_changed")
         self._audit(principal.user_id, str(key["user_id"]), "api_key.deleted", {"key_id": key_id})
 
     def list_api_keys(self, user_id: str) -> list[dict[str, Any]]:

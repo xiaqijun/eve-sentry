@@ -37,7 +37,7 @@ export function AdminUserKeysDialog({ user, updateOnly, close, reload, returnFoc
   const dialog = useManagementDialogAction();
   const feedback = useOperationFeedback();
   const [issuance, setIssuance] = useState<"loading" | "enabled" | "disabled" | "unavailable">("loading");
-  const [replacement, setReplacement] = useState<{ previous: ApiKeyRecord; secret?: string; revoked?: boolean }>();
+  const [replacement, setReplacement] = useState<{ previous: ApiKeyRecord; secret?: string }>();
   const [confirmation, setConfirmation] = useState<{ action: "revoke" | "delete"; key: ApiKeyRecord }>();
   const hasLocalKeys = user.keys.some((key) => key.key_type === "local_client");
   const localIssuance = issuance === "enabled";
@@ -57,7 +57,7 @@ export function AdminUserKeysDialog({ user, updateOnly, close, reload, returnFoc
   const issueReplacement = async () => {
     if (!localIssuance || !replacement || replacement.secret) return;
     if (!await dialog.submit(async () => {
-      const result = await createAdminDeviceKey(user.user_id, replacement.previous.name);
+      const result = await createAdminDeviceKey(user.user_id, replacement.previous.name, replacement.previous.key_id);
       setReplacement({ ...replacement, secret: result.secret });
       onIssued(result.key_id, result.secret);
     }, "签发新密钥失败")) return;
@@ -71,14 +71,6 @@ export function AdminUserKeysDialog({ user, updateOnly, close, reload, returnFoc
     } catch (reason) {
       feedback.operationError(reason, "复制密钥失败");
     }
-  };
-
-  const finishReplacement = async () => {
-    if (!replacement?.secret) return;
-    if (!await dialog.submit(() => revokeKey(replacement.previous.key_id), "吊销旧密钥失败")) return;
-    setReplacement({ ...replacement, revoked: true });
-    feedback.success("旧密钥已吊销");
-    await reload();
   };
 
   const confirmKeyAction = async () => {
@@ -109,14 +101,11 @@ export function AdminUserKeysDialog({ user, updateOnly, close, reload, returnFoc
 
   if (replacement) {
     const { previous, secret } = replacement;
-    const oldKeyActive = !replacement.revoked && user.keys.some((key) => key.key_id === previous.key_id && key.status === "active");
     const back = () => { dialog.setError(""); setReplacement(undefined); };
     return <Modal title="更新密钥" size="compact" layout="record" className="admin-key-dialog" busy={dialog.busy} close={back}
       returnFocusRef={returnFocusRef} footer={<>
         <Button type="button" variant="secondary" data-dialog-action="secondary" onClick={back} disabled={dialog.busy}>返回</Button>
-        {secret ? (
-          oldKeyActive ? <Button type="button" variant="destructive" data-dialog-action="destructive" disabled={dialog.busy} onClick={() => void finishReplacement()}>吊销旧密钥</Button> : null
-        ) : <Button type="button" variant="default" data-dialog-action="primary" disabled={dialog.busy} onClick={() => void issueReplacement()}>签发新密钥</Button>}
+        {!secret && <Button type="button" variant="destructive" data-dialog-action="destructive" disabled={dialog.busy} onClick={() => void issueReplacement()}>更新密钥</Button>}
       </>}>
       <div className="admin-key-replacement">
         <div className="admin-key-target"><KeyIdentity record={previous} context={user.username} /></div>
@@ -125,8 +114,8 @@ export function AdminUserKeysDialog({ user, updateOnly, close, reload, returnFoc
             <Field label="新密钥"><Input.Password value={secret} readOnly /></Field>
             <Button type="button" variant="secondary" size="sm" data-dialog-action="secondary" icon={<Copy size={14} aria-hidden="true" />} aria-label="复制新密钥" onClick={() => void copyReplacement(secret)}>复制</Button>
           </div>
-          <p className="admin-key-hint" role="status">{oldKeyActive ? "设备换用新密钥后，再吊销旧密钥。" : "旧密钥已吊销。"}</p>
-        </> : <p className="admin-key-hint">签发新密钥后，旧密钥仍然有效。</p>}
+          <p className="admin-key-hint" role="status">旧密钥已失效，请将新密钥填入客户端。</p>
+        </> : <p className="admin-key-hint">更新后旧密钥立即失效。</p>}
         {error}
       </div>
     </Modal>;

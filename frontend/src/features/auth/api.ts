@@ -157,10 +157,10 @@ export async function createMyKey(name: string): Promise<ApiKeyRecord & { secret
   return payload.key;
 }
 
-export async function createAdminDeviceKey(userId: string, name: string): Promise<ApiKeyRecord & { secret: string }> {
+export async function createAdminDeviceKey(userId: string, name: string, replaceKeyId: string): Promise<ApiKeyRecord & { secret: string }> {
   const { key } = await apiRequest<{ key: ApiKeyRecord & { secret: string } }>(`/api/v1/admin/users/${encodeURIComponent(userId)}/keys`, {
     method: "POST",
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, replace_key_id: replaceKeyId }),
   });
   if (!key?.secret) throw new ApiError("未收到新密钥，请重新检查密钥列表", 502, "invalid_key_response");
   return key;

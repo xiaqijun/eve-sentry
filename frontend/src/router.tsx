@@ -6,7 +6,6 @@ import { ManagementShell } from "./features/shell/ManagementShell";
 
 const DashboardPage = lazy(() => import("./features/dashboard/DashboardPage").then(({ DashboardPage }) => ({ default: DashboardPage })));
 const WorkbenchPage = lazy(() => import("./features/workbench/WorkbenchPage").then(({ WorkbenchPage }) => ({ default: WorkbenchPage })));
-const AccountKeysPage = lazy(() => import("./features/auth/AccountKeysPage").then(({ AccountKeysPage }) => ({ default: AccountKeysPage })));
 const AdminEsiGatewayPage = lazy(() => import("./features/auth/AdminEsiGatewayPage").then(({ AdminEsiGatewayPage }) => ({ default: AdminEsiGatewayPage })));
 const AdminClientsPage = lazy(() => import("./features/auth/AdminClientsPage").then(({ AdminClientsPage }) => ({ default: AdminClientsPage })));
 const AdminUsersPage = lazy(() => import("./features/auth/AdminUsersPage").then(({ AdminUsersPage }) => ({ default: AdminUsersPage })));
@@ -43,9 +42,10 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <WorkbenchPage /> },
       { path: "dashboard", element: <DashboardPage /> },
-      { path: "account", element: <Navigate replace to="/account/keys" /> },
-      { path: "account/keys", element: <ProtectedRoute><AccountKeysPage /></ProtectedRoute> },
-      { path: "account/security", element: <Navigate replace to="/account/keys" /> },
+      ...["account", "account/keys", "account/security"].map((path) => ({
+        path,
+        element: <ProtectedRoute><Navigate replace to="/dashboard" state={{ openAccountSettings: true }} /></ProtectedRoute>,
+      })),
       { path: "admin", element: <Navigate replace to="/admin/users" /> },
       { path: "admin/users", element: <ProtectedRoute admin><AdminUsersPage /></ProtectedRoute> },
       { path: "admin/clients", element: <ProtectedRoute admin><AdminClientsPage /></ProtectedRoute> },

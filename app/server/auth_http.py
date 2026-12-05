@@ -619,10 +619,16 @@ class AuthHttpMixin:
                     payload = self._read_optional_json()
                     if payload.get("key_type", LOCAL_CLIENT_KEY_TYPE) != LOCAL_CLIENT_KEY_TYPE:
                         raise AuthError("invalid API key type", 400, "invalid_key_type")
+                    replace_key_id = payload.get("replace_key_id")
+                    if replace_key_id is not None and (
+                        not isinstance(replace_key_id, str) or not replace_key_id.strip()
+                    ):
+                        raise AuthError("invalid replacement key ID", 400, "invalid_key_id")
                     user_id = user_action[0] if user_action is not None else principal.user_id
                     key = service.create_api_key(
                         user_id, str(payload.get("name") or ""), principal.user_id,
                         key_type=LOCAL_CLIENT_KEY_TYPE,
+                        replace_key_id=replace_key_id.strip() if replace_key_id is not None else None,
                     )
                     self._send_auth_json({"key": key}, HTTPStatus.CREATED)
                     return True

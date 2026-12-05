@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Drawer, Spin, WorkspaceBrand } from "@/components/ui";
 import {
-  Bot, Cloud, KeyRound, LayoutDashboard, Link2, PanelLeft, Monitor, Orbit, Radar, Users,
+  Bot, Cloud, LayoutDashboard, Link2, PanelLeft, Monitor, Orbit, Radar, Users,
 } from "lucide-react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { ToolbarSlot, useDesktopWindow } from "./WindowToolbar";
@@ -23,7 +23,6 @@ const connectionLinks = [
   { to: "/admin/bot-integrations", label: "BOT 接入", icon: <Bot />, tint: "indigo" },
   { to: "/admin/esi-gateway", label: "ESI 网关观测", icon: <Cloud />, tint: "slate" },
 ];
-const keyLink = { to: "/account/keys", label: "设备密钥", icon: <KeyRound />, tint: "amber" };
 
 function SourceList({ pathname, children }: { pathname: string; children: ReactNode }) {
   const navRef = useRef<HTMLElement>(null);
@@ -66,7 +65,7 @@ export function ManagementShell() {
   const groups = [
     { label: "监控", links: monitorLinks },
     { label: "管理", links: admin ? resourceLinks : [] },
-    { label: "设置", links: [...(user ? [keyLink] : []), ...(admin ? connectionLinks : [])] },
+    { label: "设置", links: admin ? connectionLinks : [] },
   ].filter(group => group.links.length);
   const currentPage = groups.flatMap(group => group.links)
     .find((page) => page.to === location.pathname);

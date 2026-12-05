@@ -1,4 +1,4 @@
-import { matchRoutes } from "react-router-dom";
+import { matchRoutes, Navigate } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
 import { router } from "./router";
@@ -16,7 +16,21 @@ describe("management routes", () => {
     },
   );
 
-  it.each(["/", "/dashboard", "/account/keys", "/admin/users", "/admin/clients", "/admin/esi-gateway"])(
+  it.each(["/account", "/account/keys", "/account/security"])(
+    "redirects %s to account settings",
+    (path) => {
+      const matches = matchRoutes(router.routes, path);
+      const route = matches?.[matches.length - 1]?.route;
+      expect(route?.element).toMatchObject({
+        type: ProtectedRoute,
+        props: {
+          children: { type: Navigate, props: { to: "/dashboard", replace: true, state: { openAccountSettings: true } } },
+        },
+      });
+    },
+  );
+
+  it.each(["/", "/dashboard", "/admin/users", "/admin/clients", "/admin/esi-gateway"])(
     "keeps the management page %s available",
     (path) => {
       expect(matchRoutes(router.routes, path)).not.toBeNull();
