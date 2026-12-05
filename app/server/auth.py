@@ -343,6 +343,8 @@ class AuthService:
         role: str = "member",
         must_change_password: bool = True,
         actor_user_id: str = "",
+        *,
+        issue_device_key: bool = False,
     ) -> dict[str, Any]:
         username = str(username or "").strip()
         if len(username) < 3 or len(username) > 64:
@@ -369,13 +371,26 @@ class AuthService:
             "created_at": now,
             "updated_at": now,
         }
+        user_id = record["user_id"]
+        audits = [self._audit_record(actor_user_id, user_id, "user.created", {"role": role}, now)]
+        device_key = None
+        if issue_device_key and self.local_client_keys_enabled:
+            if self._device_key_cipher is None:
+                raise AuthError("设备密钥保存失败", 503, "local_client_key_save_failed")
+            device_key, _ = self._new_api_key(user_id, username, LOCAL_CLIENT_KEY_TYPE, now)
+            audits.append(self._audit_record(actor_user_id, user_id, "api_key.created", {
+                "key_id": device_key["key_id"], "key_type": LOCAL_CLIENT_KEY_TYPE, "name": device_key["name"],
+            }, now))
         try:
-            user = self.repository.create_user(record)
+            user = self.repository.create_user(record, device_key=device_key, audits=audits)
         except Exception as exc:
-            if "unique" in str(exc).casefold() or "duplicate" in str(exc).casefold():
+            constraint = getattr(getattr(exc, "diag", None), "constraint_name", None)
+            if (
+                constraint == "auth_users_username_key_key"
+                or str(exc) == "UNIQUE constraint failed: auth_users.username_key"
+            ):
                 raise AuthError("username already exists", 409, "username_exists") from exc
             raise
-        self._audit(actor_user_id, user["user_id"], "user.created", {"role": role})
         return _public_user(user)
 
     def login(self, username: str, password: str, remote_key: str = "") -> dict[str, Any]:
@@ -677,8 +692,23 @@ class AuthService:
         key_types = {LOCAL_CLIENT_KEY_TYPE} if self.local_client_keys_enabled else {"desktop", "service_readonly"}
         if key_type not in key_types or (replace_key_id is not None and key_type != LOCAL_CLIENT_KEY_TYPE):
             raise AuthError("invalid API key type", 400, "invalid_key_type")
-        secret = f"eve_{secrets.token_urlsafe(36)}"
         now = _now_iso()
+        record, secret = self._new_api_key(user_id, name, key_type, now)
+        action = "api_key.created" if replace_key_id is None else "api_key.rotated"
+        audit_details = {"key_id": record["key_id"], "key_type": key_type, "name": record["name"]}
+        if replace_key_id is not None:
+            audit_details["previous_key_id"] = replace_key_id
+        audit = self._audit_record(actor_user_id, user_id, action, audit_details, now)
+        try:
+            key = self.repository.create_api_key(record, audit, replace_key_id=replace_key_id)
+        except LocalClientKeyConflict as exc:
+            raise AuthError(str(exc), 409, exc.code) from exc
+        if replace_key_id is not None:
+            self._notify_authorization_changed()
+        return {**self._public_api_key_record(key), "secret": secret}
+
+    def _new_api_key(self, user_id: str, name: str, key_type: str, now: str) -> tuple[dict[str, Any], str]:
+        secret = f"eve_{secrets.token_urlsafe(36)}"
         record = {
             "key_id": uuid.uuid4().hex,
             "user_id": user_id,
@@ -699,18 +729,7 @@ class AuthService:
             except (OSError, ValueError) as exc:
                 logger.warning("Device key encryption failed (%s)", type(exc).__name__)
                 raise AuthError("设备密钥保存失败", 503, "local_client_key_save_failed") from None
-        action = "api_key.created" if replace_key_id is None else "api_key.rotated"
-        audit_details = {"key_id": record["key_id"], "key_type": key_type, "name": record["name"]}
-        if replace_key_id is not None:
-            audit_details["previous_key_id"] = replace_key_id
-        audit = self._audit_record(actor_user_id, user_id, action, audit_details, now)
-        try:
-            key = self.repository.create_api_key(record, audit, replace_key_id=replace_key_id)
-        except LocalClientKeyConflict as exc:
-            raise AuthError(str(exc), 409, exc.code) from exc
-        if replace_key_id is not None:
-            self._notify_authorization_changed()
-        return {**self._public_api_key_record(key), "secret": secret}
+        return record, secret
 
     def copy_local_client_key(self, user_id: str, principal: AuthPrincipal) -> str:
         if not principal.is_admin or principal.auth_type != "session":

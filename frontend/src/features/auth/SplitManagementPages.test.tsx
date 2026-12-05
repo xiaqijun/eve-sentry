@@ -103,15 +103,19 @@ describe("split management pages", () => {
     await act(async () => button?.click());
   };
 
-  it("opens editing directly from the user list", async () => {
+  it("shows masked device keys and opens editing directly from the user list", async () => {
     apiMocks.listAdminUsers.mockResolvedValue([
-      user,
+      { ...user, keys: [
+        { key_type: "seat", status: "active", key_prefix: "seat_fixture" },
+        { key_type: "local_client", status: "active", key_prefix: "eve_oldprefix", secret: "fixture-full-secret" },
+        { key_type: "local_client", status: "revoked", key_prefix: "eve_revoked" },
+      ] },
       { ...user, display_name: "scout", role: "member", user_id: "user-2", username: "scout" },
     ]);
     await render(<AdminUsersPage />);
-    expect(container).toHaveTextContent("用户列表");
+    expect(container.querySelector(".collection-overview")).toContainElement(container.querySelector('[aria-label="用户管理摘要"]'));
     const table = container.querySelector("table")!;
-    expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["用户", "备注", "状态", "最近更新", "操作"]);
+    expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["用户", "备注", "密钥", "状态", "最近更新", "操作"]);
     const rows = table.querySelectorAll("tbody tr");
     const adminButton = rows[0].querySelector<HTMLButtonElement>('[aria-label="编辑 admin"]')!;
     expect(adminButton).toHaveTextContent("admin");
@@ -120,7 +124,15 @@ describe("split management pages", () => {
     expect(rows[0].querySelector('[aria-label="更新密钥 admin"]')).toBeInTheDocument();
     expect(rows[0].querySelectorAll("td")[1]).toHaveTextContent("舰队管理员");
     expect(rows[1].querySelectorAll("td")[1]).toHaveTextContent("—");
-    expect(table).not.toHaveTextContent("有效密钥");
+    expect(rows[0].querySelectorAll("td")[2]).toHaveTextContent("eve_oldp••••+1");
+    expect(rows[1].querySelectorAll("td")[2]).toHaveTextContent("—");
+    expect(table).not.toHaveTextContent("eve_oldprefix");
+    expect(table).not.toHaveTextContent("fixture-full-secret");
+    expect(apiMocks.fetchCurrentDeviceKey).not.toHaveBeenCalled();
+    const menu = await openUserMenu();
+    expect(menu).toBeInTheDocument();
+    expect(menu).not.toHaveTextContent("客户端密钥");
+    await act(async () => menu?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     await act(async () => adminButton.click());
     expect(document.querySelector('form[aria-label="编辑用户"]')).toBeInTheDocument();
     expect(document.querySelector('[aria-label="用户详情"]')).not.toBeInTheDocument();

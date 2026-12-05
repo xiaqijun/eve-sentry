@@ -1,29 +1,20 @@
 .record-workspace .collection-panel .client-record-table th:first-child { width: auto; }
-.client-record-table th:nth-child(2) { width: 92px; }
-.client-record-table th:nth-child(3) { width: 84px; }
+.client-record-table th:nth-child(2) { width: clamp(104px, 20%, 190px); }
+.client-record-table th:nth-child(3) { width: 92px; }
+.client-record-table th:nth-child(4) { width: 84px; }
 .client-record-table th:last-child { width: clamp(106px, 18%, 165px); }
 .client-type-badge { max-inline-size: 100%; vertical-align: middle; }
 .client-type-list { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
 
-body[data-theme] .record-workspace .collection-panel .client-record-table .ui-table-th {
-  height: 34px;
-  background: var(--card);
-}
-
 @container records (max-width: 520px) {
-  .client-record-table th:nth-child(2) { width: 64px; }
-  .client-record-table th:nth-child(3) { width: 60px; }
+  .client-record-table th:nth-child(2) { width: 80px; }
+  .client-record-table th:nth-child(3) { width: 64px; }
+  .client-record-table th:nth-child(4) { width: 60px; }
   .client-record-table th:last-child { width: 84px; }
   .record-workspace .collection-panel .client-record-table .record-glyph { display: none; }
 }
 
 .client-record-table > .ui-table-container { scrollbar-gutter: stable; }
-.record-workspace .client-list-toolbar {
-  flex-wrap: nowrap;
-  border-block-end: 0;
-}
-.record-workspace .client-list-toolbar .management-facts { flex: none; gap: 8px 18px; }
-.record-workspace .client-list-toolbar .management-facts dd { font-size: 14px; }
 .client-list-tools {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
@@ -106,7 +97,6 @@ body[data-theme] .record-workspace .collection-panel .client-record-table .ui-ta
 .client-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .client-record-table .client-row-chevron { width: 13px; height: 13px; color: var(--text-secondary); }
 @container records (max-width: 640px) {
-  .record-workspace .client-list-toolbar { flex-wrap: wrap; }
   .client-list-tools { flex: 1 0 100%; gap: 6px; }
   .record-workspace .client-list-tools .client-list-filter { padding-inline: 6px; font-size: 12px; }
   .client-list-footer { padding-inline: 12px; }

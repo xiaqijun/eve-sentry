@@ -223,17 +223,23 @@ function ClientRows({
 }) {
   return (
     <Table<AdminClientDevice> className="admin-record-table client-record-table" data={devices} rowKey="id"
-      loading={loading} noDataElement="没有符合筛选条件的客户端" pagination={false}
+      loading={loading} noDataElement="没有符合筛选条件的客户端" pagination={false} scroll={{ x: "22rem" }}
       columns={[
         { title: "客户端", render: (_, device) => {
           const expanded = selectedDeviceId === device.id;
           return <Button type="button" variant="ghost" size="sm" className="client-row-button" aria-label={"查看 " + device.name}
             aria-haspopup="dialog" aria-expanded={expanded} aria-controls={expanded ? sheetId : undefined}
-            onClick={event => onOpen(device.clients[0].client_id, event.currentTarget)}>
+            onClick={event => onOpen(device.detailId ?? device.clients[0].client_id, event.currentTarget)}>
             <span className="record-glyph" aria-hidden="true"><IconDesktop size={16} /></span>
             <span className="client-row-name" title={device.name}>{device.name}</span>
             <ChevronRight aria-hidden="true" className="client-row-chevron" />
           </Button>;
+        } },
+        { title: "用户", render: (_, device) => {
+          const client = device.clients[0];
+          const owner = clientOwner(client);
+          const label = owner?.username || ownerName(owner, client.user_id);
+          return <span className="block truncate" title={label}>{label}</span>;
         } },
         { title: "类型", render: (_, device) => <div className="client-type-list">
           {Array.from(new Set(device.clients.map((client) => client.client_type || "client"))).map((type) => (
@@ -377,9 +383,11 @@ export function AdminClientsPage() {
   const devicePages = useRecordPage(filteredDevices, pageSize);
 
   useEffect(() => { devicePages.resetPage(); }, [clientType, online, search, userId, devicePages.resetPage]);
-  const selectedClient = detailId ? clients.find(client => client.client_id === detailId) : undefined;
-  const selectedDeviceId = selectedClient ? adminClientDeviceId(selectedClient) : undefined;
+  const selectedRecord = detailId ? clients.find((client) => client.client_id === detailId) : undefined;
+  const selectedDeviceId = selectedRecord ? adminClientDeviceId(selectedRecord) : detailId ?? undefined;
   const selectedDevice = devices.find((device) => device.id === selectedDeviceId);
+  const selectedClient = selectedDevice?.clients.find((client) => client.client_id === detailId)
+    ?? selectedDevice?.clients[0];
   const hasMultipleRoles = (selectedDevice?.clients.length ?? 0) > 1;
   const openClient = (id: string, trigger: HTMLButtonElement | null) => {
     detailTrigger.current = trigger;
@@ -421,7 +429,7 @@ export function AdminClientsPage() {
       <div className="record-layout">
         <div className="record-browser" ref={browser}>
           <Card className="ui-management-card admin-clients-card collection-panel">
-            <div className="collection-command client-list-toolbar">
+            <div className="collection-command collection-overview client-list-toolbar">
               <ManagementSummary ariaLabel="客户端状态" items={[
                 { label: "在线", value: onlineCount },
                 { label: "异常", value: exceptionCount },

@@ -300,13 +300,13 @@ EVE_SENTRY_SERVER_ESI_NO_LOCAL_FALLBACK=0
 | 配置 | SeAT 版 | 独立版 |
 | --- | --- | --- |
 | `EVE_SENTRY_SERVER_EDITION` | `seat` | `standalone` |
-| 客户端签发方 | GloryNavy_Seat | Sentry「账号设置」 |
+| 客户端签发方 | GloryNavy_Seat | Sentry「用户管理」 |
 | `EVE_SENTRY_SERVER_SEAT_INTEGRATION_TOKEN` | 可选，兼容旧部署 | 可预配，初始停用 |
 | `EVE_SENTRY_SERVER_SEAT_AUTH_MODE` | 自动启用 | 保持 `off` |
 | `EVE_SENTRY_SERVER_ALLOW_ALERT_CONSUMPTION` | 按 SeAT 联调要求配置，默认关闭 | 保持关闭 |
 
-独立版用户登录 Web 管理台，在「账号设置」中创建本地设备密钥，再把当前 Sentry 地址和密钥填入原监控端
-或预警端。每个独立版账号同时允许一把有效密钥，管理员可以从「用户管理」更新。
+独立版在「用户管理」新建用户时自动签发设备密钥。管理员可从用户行复制密钥，再把当前 Sentry 地址和密钥
+填入监控端或预警端。每个独立版账号同时允许一把有效密钥，管理员可以从「用户管理」更新。
 SeAT 版继续使用从 SeAT 签发的密钥。若在同一主机同时运行两种版本，使用不同
 监听端口、PostgreSQL 数据库和运行配置目录。
 

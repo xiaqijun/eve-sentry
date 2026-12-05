@@ -7594,3 +7594,44 @@ def test_admin_can_copy_current_standalone_key_after_restart(tmp_path):
         server.stop()
         auth.close()
         store.close()
+
+
+def test_create_standalone_user_automatically_issues_copyable_key(tmp_path):
+    from app.server.seat_token_vault import SecretCipher
+
+    store = AuthTestStore(tmp_path / "intel.json")
+    repository = AuthRepository(store._connect)
+    auth = AuthService(
+        repository, None, local_client_keys_enabled=True,
+        device_key_cipher=SecretCipher(tmp_path / "device-keys.key"),
+    )
+    auth.ensure_bootstrap_admin("operator", "fixture-admin-password")
+    server = IntelHTTPServer(store, port=0, auth_service=auth)
+    server.start()
+    base = f"{server.url}/api/v1"
+    try:
+        status, headers, login = authenticated_request(f"{base}/auth/login", "POST", {
+            "username": "operator", "password": "fixture-admin-password",
+        })
+        assert status == 200
+        admin = {"Cookie": headers["Set-Cookie"].split(";", 1)[0], "X-CSRF-Token": login["csrf_token"]}
+        new_user = {"username": "new-pilot", "role": "member"}
+        status, _, created = authenticated_request(f"{base}/admin/users", "POST", new_user, admin)
+        assert status == 201
+        user_id = created["user"]["user_id"]
+        active_keys = auth.list_api_keys(user_id)
+        assert [(key["key_type"], key["status"]) for key in active_keys] == [("local_client", "active")]
+
+        status, headers, copied = authenticated_request(
+            f"{base}/admin/users/{user_id}/keys/copy", "POST", headers=admin,
+        )
+        assert status == 200 and headers["Cache-Control"] == "no-store"
+        assert copied["secret"] not in json.dumps(created)
+        assert auth.authenticate_api_key(copied["secret"]).user_id == user_id
+        assert authenticated_request(f"{base}/admin/users", "POST", new_user, admin)[0] == 409
+        assert {key["key_id"] for key in auth.list_api_keys(user_id)} == {active_keys[0]["key_id"]}
+        assert auth.authenticate_api_key(copied["secret"]).api_key_id == active_keys[0]["key_id"]
+    finally:
+        server.stop()
+        auth.close()
+        store.close()

@@ -109,8 +109,10 @@ describe("AdminClientsPage", () => {
     await renderPage();
 
     const table = container.querySelector("table")!;
-    expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["客户端", "类型", "状态", "最近心跳"]);
-    const types = [...table.querySelectorAll("tbody tr td:nth-child(2)")].map((cell) => cell.textContent);
+    expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["客户端", "用户", "类型", "状态", "最近心跳"]);
+    const owners = [...table.querySelectorAll("tbody tr td:nth-child(2)")].map((cell) => cell.textContent);
+    expect(owners).toEqual(["admin", "user-2"]);
+    const types = [...table.querySelectorAll("tbody tr td:nth-child(3)")].map((cell) => cell.textContent);
     expect(types).toEqual(["监控端", "预警端"]);
     expect(table).toHaveTextContent("阿尔法监控端");
     expect(table).not.toHaveTextContent("舰队管理员");
@@ -223,7 +225,7 @@ describe("AdminClientsPage", () => {
       });
 
     await renderPage();
-    const stateFor = (label: string) => container.querySelector('[aria-label="查看 ' + label + '"]')?.closest("tr")?.cells[2];
+    const stateFor = (label: string) => container.querySelector('[aria-label="查看 ' + label + '"]')?.closest("tr")?.cells[3];
     const summary = container.querySelector('[aria-label="客户端状态"]');
     expect(stateFor("已退出设备")).toHaveTextContent("已停止");
     expect(stateFor("空闲设备")).toHaveTextContent("离线");
@@ -276,8 +278,8 @@ describe("AdminClientsPage", () => {
 
     const rows = [...container.querySelectorAll<HTMLTableRowElement>("tbody tr")];
     expect(rows).toHaveLength(3);
-    expect(rows[0].cells[1]).toHaveTextContent("监控端预警端");
-    expect(rows[1].cells[1]).toHaveTextContent("监控端");
+    expect(rows[0].cells[2]).toHaveTextContent("监控端预警端");
+    expect(rows[1].cells[2]).toHaveTextContent("监控端");
     expect(rows[0].cells[0].textContent).not.toBe(rows[1].cells[0].textContent);
     expect(container).toHaveTextContent("3 / 3 台设备");
     expect(container.querySelector('[aria-label="客户端状态"]')).toHaveTextContent("在线2");
@@ -296,6 +298,61 @@ describe("AdminClientsPage", () => {
 
     await act(async () => sheet.querySelector<HTMLButtonElement>('[data-slot="sheet-close"]')!.click());
     await vi.waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it("keeps one mini-program row and follows its latest heartbeat in open details", async () => {
+    const host = "mobile-fixture-firstdevice";
+    const first: AdminClientHeartbeatRecord = {
+      client_id: host + "-0",
+      client_type: "alert_client",
+      label: "EVE Sentry 移动预警",
+      owner,
+      user_id: owner.user_id,
+      seen_at: "2026-12-05T12:06:45Z",
+      online: true,
+      details: { host, last_action: "first-slot" },
+    };
+    const second: AdminClientHeartbeatRecord = {
+      ...first,
+      client_id: host + "-1",
+      seen_at: "2026-12-05T12:07:26Z",
+      online: false,
+      details: { host, last_action: "second-slot" },
+    };
+    const otherHost = "mobile-fixture-otherdevice";
+    const otherDevice = {
+      ...first, client_id: otherHost + "-0", label: "另一台小程序",
+      details: { host: otherHost },
+    };
+    const otherAccount = {
+      ...first, client_id: "local:" + "a".repeat(64) + ":" + first.client_id,
+      label: "其他账号的小程序", user_id: "user-2", owner: null,
+    };
+    const latest = {
+      ...first, seen_at: "2026-12-05T12:08:00Z",
+      details: { host, last_action: "latest-heartbeat" },
+    };
+    listAdminClientsMock
+      .mockResolvedValueOnce({ clients: { count: 4, heartbeats: [first, otherDevice, otherAccount, second] }, keys: [] })
+      .mockResolvedValueOnce({ clients: { count: 3, heartbeats: [latest, otherDevice, otherAccount] }, keys: [] });
+    await renderPage();
+
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(3);
+    const trigger = container.querySelector<HTMLButtonElement>('[aria-label="查看 EVE Sentry 移动预警"]')!;
+    const row = trigger.closest("tr")!;
+    expect(row.querySelector("time")).toHaveAttribute("datetime", second.seen_at);
+    expect(row.cells[3]).toHaveTextContent("离线");
+    await act(async () => trigger.click());
+
+    const detail = document.querySelector(".client-detail-sheet");
+    expect(detail).toHaveTextContent("second-slot");
+    const refresh = [...container.querySelectorAll("button")].find((button) => button.textContent === "刷新客户端");
+    await act(async () => refresh?.click());
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(3);
+    expect(row.querySelector("time")).toHaveAttribute("datetime", latest.seen_at);
+    expect(row.cells[3]).toHaveTextContent("在线");
+    expect(detail).toHaveTextContent("latest-heartbeat");
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
   });
 
   it("shows an explicit empty state when no heartbeat has been received", async () => {

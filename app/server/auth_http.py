@@ -673,6 +673,7 @@ class AuthHttpMixin:
                     display_name=str(payload.get("display_name") or ""),
                     role=str(payload.get("role") or "member"),
                     actor_user_id=principal.user_id,
+                    issue_device_key=True,
                 )
                 self._send_json({"ok": True, "user": user}, HTTPStatus.CREATED)
                 return True
