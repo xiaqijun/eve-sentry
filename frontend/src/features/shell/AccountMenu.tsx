@@ -1,9 +1,10 @@
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Avatar, Button, Descriptions, Field, FormDialog, Input, Tag } from "@/components/ui";
 import { LogOut, UserRound } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { useOperationFeedback } from "../../components/operationFeedback";
+import { AccountDeviceKeys } from "../auth/AccountDeviceKeys";
 import { changePassword } from "../auth/api";
 import { useAuth } from "../auth/AuthContext";
 
@@ -11,11 +12,21 @@ export function AccountMenu() {
   const feedback = useOperationFeedback();
   const { logout, refresh, user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [keysBusy, setKeysBusy] = useState(false);
+  const dialogBusy = busy || keysBusy;
+  const requested = location.state?.openAccountSettings === true;
+
+  useEffect(() => {
+    if (!requested || !user) return;
+    setOpen(true);
+    void navigate(location.pathname + location.search + location.hash, { replace: true, state: null });
+  }, [location.hash, location.pathname, location.search, navigate, requested, user]);
 
   if (!user) return null;
   const administrator = user.role === "admin";
@@ -28,7 +39,7 @@ export function AccountMenu() {
 
   const updatePassword = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!administrator || busy) return;
+    if (!administrator || dialogBusy) return;
     setBusy(true);
     try {
       await changePassword(currentPassword, newPassword);
@@ -44,7 +55,7 @@ export function AccountMenu() {
   };
 
   const signOut = async () => {
-    if (busy) return;
+    if (dialogBusy) return;
     setBusy(true);
     try {
       await logout();
@@ -73,9 +84,9 @@ export function AccountMenu() {
       </Button>
 
       {open ? (
-        <FormDialog title="账号设置" close={close} returnFocusRef={trigger} busy={busy} submitLabel="更新密码"
+        <FormDialog title="账号设置" close={close} returnFocusRef={trigger} busy={dialogBusy} submitLabel="更新密码"
           className="sentry-account-form" showSubmit={administrator} onSubmit={updatePassword}
-          extraActions={<Button type="button" icon={<LogOut size={15} />} disabled={busy} status="danger" variant="outline"
+          extraActions={<Button type="button" icon={<LogOut size={15} />} disabled={dialogBusy} status="danger" variant="outline"
             onClick={() => void signOut()}>退出登录</Button>}>
           <div className="sentry-account-heading">
             <Avatar size={36}><UserRound size={16} /></Avatar>
@@ -86,8 +97,9 @@ export function AccountMenu() {
             { label: "账号角色", value: administrator ? "管理员" : "普通用户" },
             { label: "登录方式", value: "账号密码" },
           ]} />
+          <AccountDeviceKeys key={user.user_id} accountName={user.username} disabled={busy} onBusyChange={setKeysBusy} />
           {administrator ? (
-            <fieldset disabled={busy} className="sentry-password-fields">
+            <fieldset disabled={dialogBusy} className="sentry-password-fields">
               <legend>修改登录密码</legend>
               <Field label="当前密码">
                 <Input.Password autoComplete="current-password" required value={currentPassword} onChange={setCurrentPassword} />

@@ -47,7 +47,7 @@ Bootstrap 可带 `monitoring_scope`；区域外客户端保留诊断连接但不
 
 ## 认证
 
-SeAT 版使用 GloryNavy_Seat 签发且具有 `alert` 权限的密钥。独立版使用 Sentry「设备密钥」
+SeAT 版使用 GloryNavy_Seat 签发且具有 `alert` 权限的密钥。独立版使用 Sentry「账号设置」
 签发的本地客户端密钥。请通过 HTTP 请求头传递：
 
 ```http

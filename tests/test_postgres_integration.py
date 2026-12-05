@@ -8,6 +8,8 @@ import uuid
 
 import pytest
 
+from app.server.auth import AuthError, AuthService
+from app.server.auth_store import AuthRepository, migrate_auth_schema
 from app.server.postgres_store import PostgreSQLIntelStore
 
 
@@ -260,3 +262,57 @@ def test_postgres_heartbeat_attribution_migrates_and_roundtrips() -> None:
                     sql.Identifier(schema_name)
                 )
             )
+
+
+def test_postgres_standalone_key_migration_and_rotation() -> None:
+    schema_name = f"eve_sentry_ci_{uuid.uuid4().hex}"
+    isolated_dsn = make_conninfo(POSTGRES_DSN, options=f"-csearch_path={schema_name}")
+    with psycopg.connect(POSTGRES_DSN) as connection:
+        connection.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema_name)))
+
+    store: PostgreSQLIntelStore | None = None
+    service: AuthService | None = None
+    try:
+        store = PostgreSQLIntelStore(isolated_dsn, systems={}, links=[])
+        repository = AuthRepository(store._connect)
+        service = AuthService(repository, None, local_client_keys_enabled=True)
+        user_id = service.create_user("pilot", "a-strong-password", role="member")["user_id"]
+        first = service.create_api_key(user_id, "Monitor", user_id, key_type="local_client")
+        with store._connect() as connection:
+            connection.execute("DROP INDEX idx_auth_one_active_local_client_key")
+            connection.execute(
+                "UPDATE auth_api_keys SET last_used_at = ? WHERE key_id = ?",
+                ("2026-08-03T01:00:00+00:00", first["key_id"]),
+            )
+            connection.execute(
+                """
+                INSERT INTO auth_api_keys (
+                    key_id, user_id, name, key_prefix, key_hash, key_type, created_at
+                ) VALUES ('unused-key', ?, 'Unused', 'eve_test', 'unused-hash', 'local_client', ?)
+                """,
+                (user_id, "2026-08-04T01:00:00+00:00"),
+            )
+            migrate_auth_schema(connection)
+
+        assert repository.api_key_by_id(first["key_id"])["status"] == "active"
+        assert repository.api_key_by_id("unused-key")["status"] == "revoked"
+        with pytest.raises(AuthError) as conflict:
+            service.create_api_key(user_id, "Monitor", user_id, key_type="local_client")
+        assert conflict.value.code == "local_client_key_exists"
+
+        replacement = service.create_api_key(
+            user_id, "Monitor", user_id, key_type="local_client", replace_key_id=first["key_id"],
+        )
+        with pytest.raises(AuthError):
+            service.authenticate_api_key(first["secret"])
+        assert service.authenticate_api_key(replacement["secret"]).api_key_id == replacement["key_id"]
+        assert [key["key_id"] for key in service.list_api_keys(user_id) if key["status"] == "active"] == [
+            replacement["key_id"],
+        ]
+    finally:
+        if service is not None:
+            service.close()
+        if store is not None:
+            store.close()
+        with psycopg.connect(POSTGRES_DSN) as connection:
+            connection.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema_name)))

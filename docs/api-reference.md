@@ -307,7 +307,7 @@ SeAT 密钥管理使用独立的服务端 Bearer Token，不接受网页登录�
 | `POST` | `/api/v1/auth/logout` | 退出登录 |
 | `POST` | `/api/v1/auth/password` | 修改管理员密码 |
 | `GET` | `/api/v1/me/keys` | 列出本人密钥。独立版登录会话的 `local_issuance` 为 `true` |
-| `POST` | `/api/v1/me/keys` | 独立版签发本人设备密钥 |
+| `POST` | `/api/v1/me/keys` | 独立版签发或更新本人设备密钥 |
 | `DELETE` | `/api/v1/me/keys/{id}` | 吊销本地设备密钥或历史管理密钥。Seat key 返回 `410 seat_key_management_required` |
 | `POST` | `/api/v1/me/keys/{id}/enable` | 重新启用手动吊销的本地或历史密钥。Seat key 返回 `410 seat_key_management_required` |
 | `DELETE` | `/api/v1/me/keys/{id}/record` | 删除已吊销的本地或历史密钥记录。Seat key 返回 `410 seat_key_management_required` |
@@ -321,7 +321,7 @@ SeAT 密钥管理使用独立的服务端 Bearer Token，不接受网页登录�
 | `POST` | `/api/v1/admin/users/{id}/status` | 启用或禁用用户 |
 | `POST` | `/api/v1/admin/users/{id}/reset-password` | 重置管理员密码 |
 | `DELETE` | `/api/v1/admin/users/{id}` | 删除用户 |
-| `POST` | `/api/v1/admin/users/{id}/keys` | 独立版管理员为指定用户签发设备密钥 |
+| `POST` | `/api/v1/admin/users/{id}/keys` | 独立版管理员为指定用户签发或更新设备密钥 |
 | `POST` | `/api/v1/admin/users/{id}/service-keys` | 已下线，返回 `410 seat_key_management_required` |
 | `GET` | `/api/v1/admin/audit` | 审计日志 |
 
@@ -386,7 +386,13 @@ POST 可提交 `{"generate_service_token":true,"revision":0}` 生成并保存新
 
 独立版创建设备密钥使用登录会话和 `X-CSRF-Token`。提交 `{"name":"监控机"}`，
 成功返回 HTTP 201 和 `{"key": {..., "key_type":"local_client", "secret":"eve_..."}}`。
-后续列表只返回密钥前缀及状态。SeAT 版的签发请求仍返回 `410 seat_key_management_required`。
+每个独立版账号同时最多有一把有效设备密钥。已有有效密钥时，再签发或启用另一把
+返回 HTTP 409 和 `local_client_key_exists`。使用上述本人或管理员签发接口，提交
+`{"name":"监控机","replace_key_id":"当前有效密钥 ID"}` 可以更新密钥。新密钥生效时旧密钥
+立即失效，请把新密钥填入客户端。指定的旧密钥已经变更时返回 HTTP 409 和
+`local_client_key_changed`。
+
+完整密钥仅在成功签发或更新时返回，后续列表只返回密钥前缀及状态。SeAT 版的签发请求仍返回 `410 seat_key_management_required`。
 
 客户端使用对应版本签发的 Bearer 密钥访问监控和预警接口。`GET /api/v1/auth/me`
 用于只读验钥，返回客户端身份。独立版服务端按本地账号区分客户端运行时 ID，按需 OCR

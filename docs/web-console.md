@@ -36,7 +36,6 @@ Relay 展示连接和当前隧道计数，不把旧 JSON 缓存的零计数当�
 | --- | --- | --- |
 | `/` | 实时态势图和敌对观察 | 认证关闭时公开，否则需登录 |
 | `/dashboard` | 实时处置工作台 | 认证关闭时公开，否则需登录 |
-| `/account/keys` | 设备密钥列表 | 登录用户 |
 | `/admin/users` | 用户管理 | 管理员 |
 | `/admin/clients` | 客户端管理 | 管理员 |
 | `/admin/seat-integration` | SeAT 接入与服务令牌 | 管理员 |
@@ -44,8 +43,9 @@ Relay 展示连接和当前隧道计数，不把旧 JSON 缓存的零计数当�
 | `/admin/esi-gateway` | ESI 网关接入配置、连接测试和运行观测 | 管理员 |
 | `/login` | 管理员和普通用户平台账号密码登录 | 未登录用户 |
 
-`/account` 和兼容路由 `/account/security` 重定向到 `/account/keys`，`/admin` 重定向到
-`/admin/users`。管理功能按职责拆分为独立页面。历史告警、敌对波次和审计记录的接口说明见
+点击账号头像打开「账号设置」。独立版用户可在其中签发和管理设备密钥。
+兼容链接 `/account`、`/account/keys` 和 `/account/security` 会在工作台打开账号设置。
+`/admin` 重定向到 `/admin/users`。历史告警、敌对波次和审计记录的接口说明见
 [API 参考](api-reference.md)。
 
 ESI 网关观测页以 114 业务缓存为主口径，按完整 OCR 名单中的单个人员名称展示查询、命中、

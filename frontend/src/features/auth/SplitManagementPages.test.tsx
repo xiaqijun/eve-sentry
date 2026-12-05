@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AccountKeysPage } from "./AccountKeysPage";
+import { AccountDeviceKeys } from "./AccountDeviceKeys";
 import { AdminUsersPage } from "./AdminUsersPage";
 
 const apiMocks = vi.hoisted(() => ({
@@ -233,12 +233,12 @@ describe("split management pages", () => {
     expect(await openUserMenu("scout")).not.toHaveTextContent("客户端密钥");
   });
 
-  it("replaces a standalone key in two steps and identifies SeAT-managed keys", async () => {
+  it("replaces a standalone key atomically and identifies SeAT-managed keys", async () => {
     const localKey = { key_id: "old-key", key_type: "local_client", status: "active", name: "监控设备", key_prefix: "eve_old" };
     const seatKey = { ...localKey, key_id: "seat-key", key_type: "seat", name: "SeAT 设备", key_prefix: "eve_seat" };
     const newKey = { ...localKey, key_id: "new-key", key_prefix: "eve_new" };
     apiMocks.listAdminUsers.mockResolvedValueOnce([{ ...user, keys: [localKey, seatKey] }])
-      .mockResolvedValue([{ ...user, keys: [localKey, seatKey, newKey] }]);
+      .mockResolvedValue([{ ...user, keys: [{ ...localKey, status: "revoked" }, seatKey, newKey] }]);
     apiMocks.fetchSeatIntegration.mockResolvedValue({ local_issuance: true });
     apiMocks.createAdminDeviceKey.mockResolvedValue({ ...newKey, secret: "fixture-new-key" });
     await render(<AdminUsersPage />);
@@ -253,15 +253,15 @@ describe("split management pages", () => {
     await clickDialogButton(keyDialog, "更新");
     expect(apiMocks.createAdminDeviceKey).not.toHaveBeenCalled();
     const resetDialog = document.querySelector('[role="dialog"]')!;
-    await clickDialogButton(resetDialog, "签发新密钥");
-    expect(apiMocks.createAdminDeviceKey).toHaveBeenCalledWith("user-1", "监控设备");
+    expect(resetDialog).toHaveTextContent("更新后旧密钥立即失效");
+    await clickDialogButton(resetDialog, "更新密钥");
+    expect(apiMocks.createAdminDeviceKey).toHaveBeenCalledWith("user-1", "监控设备", "old-key");
     expect(apiMocks.revokeKey).not.toHaveBeenCalled();
     expect(resetDialog.querySelector('input[type="password"]')).toHaveValue("fixture-new-key");
     await clickDialogButton(resetDialog, "复制");
     expect(copy).toHaveBeenCalledWith("fixture-new-key");
-    await clickDialogButton(resetDialog, "吊销旧密钥");
-    expect(apiMocks.revokeKey).toHaveBeenCalledExactlyOnceWith("old-key");
-    expect(resetDialog).toHaveTextContent("旧密钥已吊销");
+    expect(apiMocks.revokeKey).not.toHaveBeenCalled();
+    expect(resetDialog).toHaveTextContent("旧密钥已失效");
     await clickDialogButton(resetDialog, "返回");
     await act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label="关闭"]')?.click());
     await act(async () => copyButton().click());
@@ -269,65 +269,58 @@ describe("split management pages", () => {
     expect(copy).toHaveBeenLastCalledWith("fixture-new-key");
   });
 
-  it("keeps device credentials separate from password settings", async () => {
-    apiMocks.listMyKeys.mockResolvedValue({ localIssuance: false, keys: [{
+  it("shows the single active standalone key and hides the creation action", async () => {
+    apiMocks.listMyKeys.mockResolvedValue({ localIssuance: true, keys: [{
       identity_verified: true,
       key_id: "key-1",
       key_prefix: "eve_example",
-      key_type: "desktop",
+      key_type: "local_client",
       last_used_at: "2026-07-27T12:00:00Z",
       name: "主监控端",
       status: "active",
       user_id: "user-1",
     }] });
-    await render(<AccountKeysPage />);
-    expect(container).toHaveTextContent("客户端访问凭据");
-    expect(container).toHaveTextContent("设备名称");
-    expect(container.querySelector("table")).not.toHaveTextContent("密钥前缀");
-    expect(container.querySelector("table")).toHaveTextContent("最近使用");
-    expect(container).toHaveTextContent("主监控端");
-    expect(container).not.toHaveTextContent("当前密码");
+    await render(<AccountDeviceKeys accountName="admin" disabled={false} onBusyChange={vi.fn()} />);
+    const keys = container.querySelector('section[aria-label="设备密钥"]');
+    expect(keys).toHaveTextContent("主监控端");
+    expect(keys).toHaveTextContent("eve_example…");
+    expect(keys).toHaveTextContent("有效");
+    expect(keys).not.toHaveTextContent("创建设备密钥");
+    expect(keys?.querySelector("table")).toBeNull();
   });
 
-  it("shows Seat ownership instead of a local key creation form", async () => {
-    await render(<AccountKeysPage />);
-    expect(container).toHaveTextContent("客户端密钥统一由 GloryNavy_Seat 签发");
-    expect(container.querySelector(".account-key-form")).toBeNull();
+  it("hides device keys for a Seat-only account", async () => {
+    apiMocks.listMyKeys.mockResolvedValue({ localIssuance: false, keys: [{
+      key_id: "seat-1", key_type: "seat", name: "SeAT 预警端", status: "active",
+    }] });
+    await render(<AccountDeviceKeys accountName="admin" disabled={false} onBusyChange={vi.fn()} />);
+    expect(container.querySelector('section[aria-label="设备密钥"]')).toBeNull();
     expect(container).not.toHaveTextContent("创建设备密钥");
   });
 
-  it("creates a standalone device key and lets the user dismiss its secret", async () => {
+  it("issues a standalone account key and shows the secret once", async () => {
     apiMocks.listMyKeys.mockResolvedValue({ keys: [], localIssuance: true });
     apiMocks.createMyKey.mockResolvedValue({
       key_id: "local-1",
       key_prefix: "eve_example",
       key_type: "local_client",
-      name: "本地监控端",
+      name: "admin",
       status: "active",
       secret: "test-only-secret",
       user_id: "user-1",
     });
-    await render(<AccountKeysPage />);
-
-    const input = container.querySelector<HTMLInputElement>("#new-device-name")!;
-    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-    await act(async () => {
-      setValue.call(input, "本地监控端");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await act(async () => input.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
-    expect(apiMocks.createMyKey).toHaveBeenCalledTimes(1);
-    expect(apiMocks.createMyKey).toHaveBeenCalledWith("本地监控端");
-    expect(container.querySelector("#created-device-key")).toHaveValue("test-only-secret");
-    const done = [...container.querySelectorAll("button")].find((button) => button.textContent === "完成");
-    await act(async () => done!.click());
-    expect(container.querySelector("#created-device-key")).toBeNull();
-    expect(container).toHaveTextContent("本地监控端");
-    const name = container.querySelector<HTMLButtonElement>('[aria-label="查看 本地监控端"]')!;
-    await act(async () => name.click());
-    const detail = document.querySelector('[aria-label="密钥详情"]');
-    expect(detail).toHaveTextContent("独立版客户端");
-    expect(detail).toHaveTextContent("最后使用");
+    const setBusy = vi.fn();
+    await render(<AccountDeviceKeys accountName="admin" disabled={false} onBusyChange={setBusy} />);
+    await clickDialogButton(container, "创建设备密钥");
+    expect(apiMocks.createMyKey).toHaveBeenCalledExactlyOnceWith("admin");
+    expect(setBusy.mock.calls).toEqual([[true], [false]]);
+    expect(container.querySelector('input[type="password"]')).toHaveValue("test-only-secret");
+    await clickDialogButton(container, "复制");
+    expect(copy).toHaveBeenCalledExactlyOnceWith("test-only-secret");
+    await clickDialogButton(container, "完成");
+    expect(container.querySelector('input[type="password"]')).toBeNull();
+    expect(container).not.toHaveTextContent("创建设备密钥");
+    expect(container).toHaveTextContent("有效");
   });
 
   it("allows manually revoked keys to be enabled or deleted", async () => {
@@ -342,7 +335,7 @@ describe("split management pages", () => {
       status: "revoked",
       user_id: "user-1",
     }] });
-    await render(<AccountKeysPage />);
+    await render(<AccountDeviceKeys accountName="admin" disabled={false} onBusyChange={vi.fn()} />);
 
     expect(container.querySelector('[aria-label="重新启用 备用监控端"]')).toBeInTheDocument();
     expect(container.querySelector('[aria-label="删除 备用监控端"]')).toBeInTheDocument();

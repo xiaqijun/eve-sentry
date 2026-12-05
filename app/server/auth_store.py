@@ -7,7 +7,16 @@ but no authorization path reads or writes them anymore.
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from typing import Any, Callable
+
+
+class LocalClientKeyConflict(RuntimeError):
+    """An account already has a key or its rotation target changed."""
+
+    def __init__(self, message: str, code: str = "local_client_key_exists") -> None:
+        super().__init__(message)
+        self.code = code
 
 
 def migrate_auth_schema(connection: Any) -> None:
@@ -181,6 +190,31 @@ def migrate_auth_schema(connection: Any) -> None:
     )
     for statement in statements:
         connection.execute(statement)
+    connection.execute(
+        """
+        UPDATE auth_api_keys
+        SET status = 'revoked', revoked_at = ?, revoked_reason = 'superseded by one-key policy'
+        WHERE key_id IN (
+            SELECT key_id FROM (
+                SELECT key_id, row_number() OVER (
+                    PARTITION BY user_id
+                    ORDER BY (last_used_at <> '') DESC, last_used_at DESC, created_at DESC, key_id DESC
+                ) AS key_position
+                FROM auth_api_keys
+                WHERE key_type = 'local_client' AND status = 'active'
+            ) AS ranked_keys
+            WHERE key_position > 1
+        )
+        """,
+        (datetime.now(UTC).isoformat(),),
+    )
+    connection.execute(
+        """
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_auth_one_active_local_client_key
+        ON auth_api_keys(user_id)
+        WHERE key_type = 'local_client' AND status = 'active'
+        """
+    )
     # The Seat projection was introduced after the initial integration table.
     # Add its non-secret ownership/version fields without rewriting existing
     # rows when a deployment is upgraded in place.
@@ -391,17 +425,42 @@ class AuthRepository:
             self._insert_audit(connection, audit)
 
     def create_api_key(
-        self, record: dict[str, Any], audit: dict[str, Any] | None = None,
+        self,
+        record: dict[str, Any],
+        audit: dict[str, Any] | None = None,
+        *,
+        replace_key_id: str | None = None,
     ) -> dict[str, Any]:
+        query = """
+            INSERT INTO auth_api_keys (
+                key_id, user_id, name, key_prefix, key_hash, key_type,
+                status, identity_verified, created_at, last_used_at,
+                revoked_at, revoked_reason
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """
+        local_key = record["key_type"] == "local_client"
+        if local_key:
+            query += """
+                ON CONFLICT (user_id) WHERE key_type = 'local_client' AND status = 'active'
+                DO NOTHING
+            """
         with self._connect() as connection:
-            connection.execute(
-                """
-                INSERT INTO auth_api_keys (
-                    key_id, user_id, name, key_prefix, key_hash, key_type,
-                    status, identity_verified, created_at, last_used_at,
-                    revoked_at, revoked_reason
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
+            if local_key and replace_key_id is not None:
+                replaced = connection.execute(
+                    """
+                    UPDATE auth_api_keys
+                    SET status = 'revoked', revoked_at = ?, revoked_reason = 'replaced by rotation'
+                    WHERE key_id = ? AND user_id = ? AND key_type = 'local_client' AND status = 'active'
+                    """,
+                    (record["created_at"], replace_key_id, record["user_id"]),
+                )
+                if replaced.rowcount != 1:
+                    raise LocalClientKeyConflict(
+                        "current device key changed; refresh and try again",
+                        "local_client_key_changed",
+                    )
+            inserted = connection.execute(
+                query,
                 (
                     record["key_id"], record["user_id"], record["name"],
                     record["key_prefix"], record["key_hash"], record["key_type"],
@@ -410,6 +469,8 @@ class AuthRepository:
                     record["revoked_at"], record["revoked_reason"],
                 ),
             )
+            if local_key and inserted.rowcount != 1:
+                raise LocalClientKeyConflict("account already has an active device key")
             if audit is not None:
                 self._insert_audit(connection, audit)
         return self.api_key_by_id(record["key_id"]) or {}
@@ -699,20 +760,35 @@ class AuthRepository:
             )
             self._insert_audit(connection, audit)
 
-    def enable_api_key(self, key_id: str) -> None:
+    def enable_api_key(self, key_id: str) -> bool:
+        try:
+            with self._connect() as connection:
+                cursor = connection.execute(
+                    """
+                    UPDATE auth_api_keys
+                    SET status = 'active', revoked_at = '', revoked_reason = ''
+                    WHERE key_id = ? AND status = 'revoked'
+                      AND revoked_reason IN ('revoked by user', 'revoked by administrator')
+                    """,
+                    (key_id,),
+                )
+                return cursor.rowcount == 1
+        except Exception as exc:
+            constraint = getattr(getattr(exc, "diag", None), "constraint_name", None)
+            if constraint == "idx_auth_one_active_local_client_key" or (
+                getattr(exc, "sqlite_errorname", None) == "SQLITE_CONSTRAINT_UNIQUE"
+                and str(exc) == "UNIQUE constraint failed: auth_api_keys.user_id"
+            ):
+                raise LocalClientKeyConflict("account already has an active device key") from exc
+            raise
+
+    def delete_api_key(self, key_id: str) -> bool:
         with self._connect() as connection:
-            connection.execute(
-                """
-                UPDATE auth_api_keys
-                SET status = 'active', revoked_at = '', revoked_reason = ''
-                WHERE key_id = ?
-                """,
+            cursor = connection.execute(
+                "DELETE FROM auth_api_keys WHERE key_id = ? AND status = 'revoked'",
                 (key_id,),
             )
-
-    def delete_api_key(self, key_id: str) -> None:
-        with self._connect() as connection:
-            connection.execute("DELETE FROM auth_api_keys WHERE key_id = ?", (key_id,))
+            return cursor.rowcount == 1
 
     def create_seat_integration_key(
         self,
