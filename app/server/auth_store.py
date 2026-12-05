@@ -286,15 +286,22 @@ class AuthRepository:
                 [(str(key), str(value), str(updated_at)) for key, value in settings.items()],
             )
 
-    def create_user(self, record: dict[str, Any]) -> dict[str, Any]:
+    def create_user(
+        self,
+        record: dict[str, Any],
+        *,
+        device_key: dict[str, Any] | None = None,
+        audits: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
         with self._connect() as connection:
-            connection.execute(
+            row = connection.execute(
                 """
                 INSERT INTO auth_users (
                     user_id, username, username_key, display_name, role, status,
                     password_hash, must_change_password, disabled_reason,
                     created_at, updated_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                RETURNING *
                 """,
                 (
                     record["user_id"], record["username"], record["username_key"],
@@ -302,8 +309,12 @@ class AuthRepository:
                     record["password_hash"], int(record["must_change_password"]),
                     record["disabled_reason"], record["created_at"], record["updated_at"],
                 ),
-            )
-        return self.user_by_id(record["user_id"]) or {}
+            ).fetchone()
+            if device_key is not None:
+                self._insert_api_key(connection, device_key)
+            for audit in audits or ():
+                self._insert_audit(connection, audit)
+        return dict(row)
 
     def user_by_username(self, username_key: str) -> dict[str, Any] | None:
         return self._one(
@@ -429,21 +440,8 @@ class AuthRepository:
         *,
         replace_key_id: str | None = None,
     ) -> dict[str, Any]:
-        query = """
-            INSERT INTO auth_api_keys (
-                key_id, user_id, name, key_prefix, key_hash, key_type,
-                status, identity_verified, created_at, last_used_at,
-                revoked_at, revoked_reason, secret_ciphertext
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """
-        local_key = record["key_type"] == "local_client"
-        if local_key:
-            query += """
-                ON CONFLICT (user_id) WHERE key_type = 'local_client' AND status = 'active'
-                DO NOTHING
-            """
         with self._connect() as connection:
-            if local_key and replace_key_id is not None:
+            if record["key_type"] == "local_client" and replace_key_id is not None:
                 replaced = connection.execute(
                     """
                     UPDATE auth_api_keys
@@ -458,21 +456,37 @@ class AuthRepository:
                         "current device key changed; refresh and try again",
                         "local_client_key_changed",
                     )
-            inserted = connection.execute(
-                query,
-                (
-                    record["key_id"], record["user_id"], record["name"],
-                    record["key_prefix"], record["key_hash"], record["key_type"],
-                    record["status"], int(record["identity_verified"]),
-                    record["created_at"], record["last_used_at"],
-                    record["revoked_at"], record["revoked_reason"], record.get("secret_ciphertext", ""),
-                ),
-            )
-            if local_key and inserted.rowcount != 1:
-                raise LocalClientKeyConflict("account already has an active device key")
+            self._insert_api_key(connection, record)
             if audit is not None:
                 self._insert_audit(connection, audit)
         return self.api_key_by_id(record["key_id"]) or {}
+
+    def _insert_api_key(self, connection: Any, record: dict[str, Any]) -> None:
+        query = """
+            INSERT INTO auth_api_keys (
+                key_id, user_id, name, key_prefix, key_hash, key_type,
+                status, identity_verified, created_at, last_used_at,
+                revoked_at, revoked_reason, secret_ciphertext
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """
+        local_key = record["key_type"] == "local_client"
+        if local_key:
+            query += """
+                ON CONFLICT (user_id) WHERE key_type = 'local_client' AND status = 'active'
+                DO NOTHING
+            """
+        inserted = connection.execute(
+            query,
+            (
+                record["key_id"], record["user_id"], record["name"],
+                record["key_prefix"], record["key_hash"], record["key_type"],
+                record["status"], int(record["identity_verified"]),
+                record["created_at"], record["last_used_at"],
+                record["revoked_at"], record["revoked_reason"], record.get("secret_ciphertext", ""),
+            ),
+        )
+        if local_key and inserted.rowcount != 1:
+            raise LocalClientKeyConflict("account already has an active device key")
 
     def active_local_client_key(self, user_id: str) -> dict[str, Any] | None:
         return self._one(

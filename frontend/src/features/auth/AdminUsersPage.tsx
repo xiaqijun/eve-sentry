@@ -3,10 +3,9 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ActionMenu, ActionMenuItem, Button, Card, ConfirmDialog, Field, FormDialog, Input, Pagination, Select, Table } from "@/components/ui";
 import { useRecordPage, useRecordPageSize } from "@/components/useRecordPagination";
 import { SnapshotTime } from "../dashboard/QuickIntelLinks";
-import { Ellipsis as IconMore, Plus as IconPlus, Users as IconUserGroup } from "lucide-react";
+import { Ellipsis as IconMore, Plus as IconPlus } from "lucide-react";
 import {
   Copy,
-  KeyRound,
   Pencil,
   RefreshCw,
   Trash2,
@@ -50,7 +49,7 @@ export function AdminUsersPage() {
   const feedback = useOperationFeedback();
   const { user: currentUser, refresh: refreshAuth } = useAuth();
   const [users, setUsers] = useState<AdminUser[]>([]);
-  const [keyDialog, setKeyDialog] = useState<{ userId: string; updateOnly: boolean }>();
+  const [keyUserId, setKeyUserId] = useState<string>();
   const [copyingKey, setCopyingKey] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<UserStatusFilter>("all");
@@ -75,7 +74,7 @@ export function AdminUsersPage() {
   };
   useEffect(() => { void load(); }, []);
 
-  const keyOwner = users.find((user) => user.user_id === keyDialog?.userId);
+  const keyOwner = users.find((user) => user.user_id === keyUserId);
   const activeUsers = users.filter((item) => item.status === "active").length;
   const activeKeys = users.reduce(
     (total, item) => total + item.keys.filter((key) => key.status === "active").length,
@@ -202,6 +201,15 @@ export function AdminUsersPage() {
       const note = userNote(user);
       return note ? <span className="user-record-note" title={note}>{note}</span> : "—";
     } },
+    { title: "密钥", width: "var(--user-key-width, 130px)", render: (_: unknown, user: AdminUser) => {
+      const keys = user.keys.filter((key) => key.status === "active" && (key.key_type === "local_client" || key.key_type === "seat"));
+      const key = keys.find((item) => item.key_type === "local_client") ?? keys[0];
+      if (!key) return "—";
+      return <span className="flex items-center gap-1 whitespace-nowrap text-xs text-muted-foreground">
+        <code className="inline-flex min-w-0"><span className="truncate">{key.key_prefix.slice(0, 8)}</span>••••</code>
+        {keys.length > 1 && <span title={`另有 ${keys.length - 1} 把有效密钥`}>+{keys.length - 1}</span>}
+      </span>;
+    } },
     { title: "状态", dataIndex: "status", width: "var(--user-status-width, 80px)", render: (status: AdminUser["status"]) => <AccountStatusTag status={status} /> },
     { title: "最近更新", width: 120, render: (_: unknown, user: AdminUser) => <SnapshotTime value={user.updated_at} now={Date.now()} /> },
     { title: "操作", width: "var(--user-actions-width, 158px)", render: (_: unknown, user: AdminUser) => {
@@ -218,20 +226,17 @@ export function AdminUsersPage() {
             return;
           }
           dialogTrigger.current = event.currentTarget;
-          setKeyDialog({ userId: user.user_id, updateOnly: true });
+          setKeyUserId(user.user_id);
         }} />
-        <ActionMenu label="用户操作菜单" trigger={
+        {editable && <ActionMenu label="用户操作菜单" trigger={
           <button type="button" aria-label={`${user.username} 的操作`} className="ui-btn ui-btn-text management-icon-button" data-slot="button" data-size="icon-sm"
             onFocus={(event) => { dialogTrigger.current = event.currentTarget; }}
             onPointerDown={(event) => { dialogTrigger.current = event.currentTarget; }}><IconMore /></button>
         }>
-          {user.keys.length > 0 ? <ActionMenuItem onSelect={() => setKeyDialog({ userId: user.user_id, updateOnly: false })}><KeyRound size={14} aria-hidden="true" />客户端密钥</ActionMenuItem> : null}
-          {editable ? <>
-            <ActionMenuItem onSelect={() => void run(() => setUserActive(user.user_id, user.status !== "active", "管理员操作"))}>{user.status === "active" ? "禁用用户" : "解禁用户"}</ActionMenuItem>
-            {user.role === "admin" ? <ActionMenuItem onSelect={() => setPendingAction({ type: "reset-password", target: user })}>重置密码</ActionMenuItem> : null}
-            {user.user_id !== currentUser?.user_id ? <ActionMenuItem destructive onSelect={() => setPendingAction({ type: "delete-user", target: user })}><Trash2 size={14} aria-hidden="true" />删除用户</ActionMenuItem> : null}
-          </> : null}
-        </ActionMenu>
+          <ActionMenuItem onSelect={() => void run(() => setUserActive(user.user_id, user.status !== "active", "管理员操作"))}>{user.status === "active" ? "禁用用户" : "解禁用户"}</ActionMenuItem>
+          {user.role === "admin" ? <ActionMenuItem onSelect={() => setPendingAction({ type: "reset-password", target: user })}>重置密码</ActionMenuItem> : null}
+          {user.user_id !== currentUser?.user_id ? <ActionMenuItem destructive onSelect={() => setPendingAction({ type: "delete-user", target: user })}><Trash2 size={14} aria-hidden="true" />删除用户</ActionMenuItem> : null}
+        </ActionMenu>}
       </div>;
     } },
   ];
@@ -247,8 +252,12 @@ export function AdminUsersPage() {
       <div className="record-layout">
         <div className="record-browser" ref={browser}>
           <Card className="management-table-panel ui-management-card collection-panel">
-            <div className="collection-command">
-              <h2 className="collection-title"><IconUserGroup size={17} aria-hidden="true" />用户列表<small>共 {filteredUsers.length} 个结果</small></h2>
+            <div className="collection-command collection-overview">
+              <ManagementSummary ariaLabel="用户管理摘要" items={[
+                { label: "用户", value: users.length },
+                { label: "正常", value: activeUsers },
+                { label: "有效密钥", value: activeKeys },
+              ]} />
               <div className="sentry-user-filters" role="group" aria-label="用户筛选">
                 <Input.Search aria-label="搜索用户" placeholder="搜索用户" value={search} onChange={setSearch} />
                 <Select label="筛选用户状态" value={statusFilter} onValueChange={(value) => setStatusFilter(value as UserStatusFilter)}
@@ -258,16 +267,6 @@ export function AdminUsersPage() {
             <Table<AdminUser> className="admin-record-table user-record-table" border={false} columns={columns} data={pagedUsers} loading={loading} noDataElement="没有符合条件的用户" pagination={false} rowKey="user_id" />
             {filteredUsers.length > pageSize ? <Pagination current={page} pageSize={pageSize} showTotal total={filteredUsers.length} onChange={setPage} /> : null}
           </Card>
-
-          <details className="console-fold">
-            <summary><span className="fold-title">用户统计</span></summary>
-            <ManagementSummary ariaLabel="用户管理摘要" items={[
-              { label: "平台用户", value: users.length },
-              { label: "正常用户", value: activeUsers },
-              { label: "有效密钥", value: activeKeys },
-            ]} />
-          </details>
-
         </div>
         {createOpen ? <FormDialog
           className="admin-create-user-form"
@@ -293,7 +292,7 @@ export function AdminUsersPage() {
 
       </div>
 
-      {keyOwner && keyDialog ? <AdminUserKeysDialog user={keyOwner} updateOnly={keyDialog.updateOnly} close={() => setKeyDialog(undefined)} reload={load} returnFocusRef={dialogTrigger} /> : null}
+      {keyOwner ? <AdminUserKeysDialog user={keyOwner} close={() => setKeyUserId(undefined)} reload={load} returnFocusRef={dialogTrigger} /> : null}
 
       {pendingAction?.type === "edit-user" ? (
         <FormDialog title="编辑用户" layout="record" busy={dialog.busy} close={closeAction} onSubmit={submitProfile} returnFocusRef={dialogTrigger}>

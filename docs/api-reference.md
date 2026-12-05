@@ -311,7 +311,7 @@ SeAT 密钥管理使用独立的服务端 Bearer Token，不接受网页登录�
 | `DELETE` | `/api/v1/me/keys/{id}` | 吊销本地设备密钥或历史管理密钥。Seat key 返回 `410 seat_key_management_required` |
 | `POST` | `/api/v1/me/keys/{id}/enable` | 重新启用手动吊销的本地或历史密钥。Seat key 返回 `410 seat_key_management_required` |
 | `DELETE` | `/api/v1/me/keys/{id}/record` | 删除已吊销的本地或历史密钥记录。Seat key 返回 `410 seat_key_management_required` |
-| `GET/POST` | `/api/v1/admin/users` | 用户列表和创建用户 |
+| `GET/POST` | `/api/v1/admin/users` | 用户列表和创建用户。独立版创建用户时自动签发设备密钥 |
 | `POST` | `/api/v1/admin/users/{id}/profile` | 修改平台用户的用户名和备注 |
 | `GET` | `/api/v1/admin/clients` | 管理员读取包含归属信息的完整客户端心跳和状态 |
 | `GET/POST` | `/api/v1/admin/bot-integrations` | 管理员登录会话读取通知插件、保存接入配置及启停 |
@@ -385,7 +385,10 @@ POST 可提交 `{"generate_service_token":true,"revision":0}` 生成并保存新
 
 ### 独立版设备密钥
 
-独立版创建设备密钥使用登录会话和 `X-CSRF-Token`。提交 `{"name":"监控机"}`，
+独立版的 `POST /api/v1/admin/users` 在同一事务中创建用户和设备密钥。创建响应返回用户资料。
+管理员可通过下述复制接口读取当前密钥。未签发密钥的已有用户仍可以从账号设置首次签发。
+
+独立版单独签发设备密钥使用登录会话和 `X-CSRF-Token`。提交 `{"name":"监控机"}`，
 成功返回 HTTP 201 和 `{"key": {..., "key_type":"local_client", "secret":"eve_..."}}`。
 每个独立版账号同时最多有一把有效设备密钥。已有有效密钥时，再签发或启用另一把
 返回 HTTP 409 和 `local_client_key_exists`。使用上述本人或管理员签发接口，提交

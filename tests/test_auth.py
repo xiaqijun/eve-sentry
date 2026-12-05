@@ -673,3 +673,34 @@ def test_standalone_cannot_restore_another_key_while_one_is_active(tmp_path):
     finally:
         service.close()
         store.close()
+
+
+def test_automatic_device_key_audit_failure_rolls_back_new_user(tmp_path):
+    import sqlite3
+
+    from app.server.seat_token_vault import SecretCipher
+
+    store = AuthTestStore(tmp_path / "intel.json")
+    repository = AuthRepository(store._connect)
+    service = AuthService(
+        repository, None, local_client_keys_enabled=True,
+        device_key_cipher=SecretCipher(tmp_path / "device-keys.key"),
+    )
+    try:
+        with store._connect() as connection:
+            connection.execute("""
+                CREATE TRIGGER reject_key_audit BEFORE INSERT ON auth_audit_log
+                WHEN NEW.action = 'api_key.created'
+                BEGIN SELECT RAISE(ABORT, 'device audit unavailable'); END
+            """)
+
+        with pytest.raises(sqlite3.IntegrityError, match="device audit unavailable"):
+            service.create_user("pilot", "", issue_device_key=True)
+
+        assert repository.user_by_username("pilot") is None
+        _, keys = repository.list_users_and_api_keys()
+        assert keys == []
+        assert repository.list_audit() == []
+    finally:
+        service.close()
+        store.close()
