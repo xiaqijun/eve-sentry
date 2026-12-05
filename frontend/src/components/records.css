@@ -65,6 +65,7 @@ body[data-theme] .record-workspace .collection-command :is(.sentry-user-filters,
   border: 0;
   background: transparent;
 }
+body[data-theme] .record-workspace .collection-command .sentry-user-filters { flex-wrap: nowrap; }
 .record-workspace .collection-command .search-field { flex: 1 1 9.5rem; width: clamp(9rem, 16vw, 13rem); max-width: 13rem; min-width: 0; position: relative; }
 .collection-command .search-field::before { content: ""; position: absolute; pointer-events: none; left: 9px; top: 50%; width: 9px; height: 9px; margin-top: -6px; border: 1.4px solid var(--text-secondary); border-radius: 50%; }
 .collection-command .search-field::after { content: ""; position: absolute; pointer-events: none; left: 17px; top: 50%; width: 5px; height: 1.5px; margin-top: 3px; background: var(--text-secondary); transform: rotate(45deg); }
@@ -140,6 +141,23 @@ body[data-theme] .record-workspace .collection-panel .admin-record-table .ui-tab
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.record-workspace :is(.user-record-table, .client-record-table) {
+  --inventory-status-width: 84px;
+  --inventory-time-width: 128px;
+}
+.record-workspace :is(.user-record-table, .client-record-table) > .ui-table-container { scrollbar-gutter: stable; }
+.record-workspace .user-record-table {
+  --user-name-width: 32%;
+  --user-key-width: 144px;
+  --user-actions-width: 152px;
+}
+.record-workspace .collection-panel :is(.user-record-table, .client-record-table) :is(th, td):nth-child(4) { text-align: center; }
+.record-workspace .collection-panel :is(.user-record-table, .client-record-table) :is(th, td):nth-child(5) {
+  text-align: end;
+  white-space: nowrap;
+}
+.record-row-primary { min-width: 0; }
+.user-row-key, .client-row-time { display: none; }
 .record-workspace .user-row-controls { display: flex; justify-content: flex-end; align-items: center; gap: 2px; }
 .record-workspace .collection-panel .console-snapshot-time {
   color: var(--text-secondary);
@@ -208,9 +226,20 @@ body:has(.record-workspace) .ui-drawer:is(.management-user-drawer, :has(.ui-draw
   & .ui-descriptions :is(dt,dd) { min-width: 0; margin: 0; padding-block: 0; }
   & .ui-descriptions-item-label { font-size: 12px; color: var(--text-secondary); }
 }
+@container records (max-width: 800px) {
+  .record-workspace :is(.user-record-table, .client-record-table) {
+    --inventory-status-width: 76px;
+    --inventory-time-width: 108px;
+  }
+  .record-workspace .user-record-table { --user-name-width: 27%; --user-key-width: 112px; }
+}
+@container records (max-width: 700px) {
+  .record-workspace .collection-panel .user-record-table :is(th, td):nth-child(5) { display: none; }
+}
 @container records (max-width: 640px) {
   .record-workspace .collection-command { padding: 10px 12px; }
   .record-workspace .collection-overview { flex-wrap: wrap; }
+  body[data-theme] .record-workspace .collection-overview .sentry-user-filters { flex: 1 0 100%; }
   .record-workspace .collection-command .search-field { max-width: 11rem; }
   body[data-theme] .record-workspace .collection-panel .admin-record-table :is(.ui-table-th,.ui-table-tr .ui-table-td) { padding-inline: 7px; }
   .record-workspace .collection-panel .console-data-link { gap: 6px; }
@@ -218,6 +247,11 @@ body:has(.record-workspace) .ui-drawer:is(.management-user-drawer, :has(.ui-draw
   .record-workspace .collection-panel .account-record-table th:first-child { width: auto; }
   .record-workspace .collection-panel .account-record-table th:nth-child(2) { width: 66px; }
   .record-workspace .collection-panel .account-record-table th:last-child { width: 112px; }
+  .record-workspace :is(.user-record-table, .client-record-table) {
+    --inventory-status-width: 68px;
+    --inventory-time-width: 100px;
+  }
+  .record-workspace .user-record-table { --user-name-width: 31%; --user-key-width: 96px; }
 }
 @container records (max-width: 400px) {
   .record-workspace .collection-panel:has(.record-filter-options:not([hidden])) {
@@ -239,8 +273,17 @@ body:has(.record-workspace) .ui-drawer:is(.management-user-drawer, :has(.ui-draw
   .record-workspace .collection-command .search-field-clear { min-width: 44px; }
   .record-workspace .collection-command .search-field input { padding-inline-end: 44px; }
 }
-@container records (max-width: 540px) {
-  .record-workspace .user-record-table { --user-actions-width: 108px; --user-status-width: 66px; --user-key-width: 86px; }
-  .record-workspace .collection-panel .user-record-table :is(th, td):nth-child(5) { display: none; }
+@container records (max-width: 640px) {
+  .record-workspace .user-record-table { --user-actions-width: 108px; }
   .record-workspace .user-row-controls { display: grid; grid-template-columns: repeat(2, max-content); }
+}
+@container records (max-width: 480px) {
+  .record-workspace .user-record-table { --user-name-width: auto; }
+  .record-workspace .collection-panel .user-record-table :is(th, td):nth-child(2) { display: none; }
+  .record-workspace .collection-panel .client-record-table :is(th, td):nth-child(5) { display: none; }
+  .client-row-time { display: block; font-size: 12px; }
+}
+@container records (max-width: 350px) {
+  .record-workspace .collection-panel .user-record-table :is(th, td):nth-child(3) { display: none; }
+  .user-row-key:not(:empty) { display: block; margin-block-end: 3px; }
 }
