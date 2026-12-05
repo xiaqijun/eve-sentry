@@ -223,31 +223,34 @@ function ClientRows({
 }) {
   return (
     <Table<AdminClientDevice> className="admin-record-table client-record-table" data={devices} rowKey="id"
-      loading={loading} noDataElement="没有符合筛选条件的客户端" pagination={false} scroll={{ x: "22rem" }}
+      loading={loading} noDataElement="没有符合筛选条件的客户端" pagination={false}
       columns={[
         { title: "客户端", render: (_, device) => {
           const expanded = selectedDeviceId === device.id;
-          return <Button type="button" variant="ghost" size="sm" className="client-row-button" aria-label={"查看 " + device.name}
-            aria-haspopup="dialog" aria-expanded={expanded} aria-controls={expanded ? sheetId : undefined}
-            onClick={event => onOpen(device.detailId ?? device.clients[0].client_id, event.currentTarget)}>
-            <span className="record-glyph" aria-hidden="true"><IconDesktop size={16} /></span>
-            <span className="client-row-name" title={device.name}>{device.name}</span>
-            <ChevronRight aria-hidden="true" className="client-row-chevron" />
-          </Button>;
+          return <div className="record-row-primary">
+            <Button type="button" variant="ghost" size="sm" className="client-row-button" aria-label={"查看 " + device.name}
+              aria-haspopup="dialog" aria-expanded={expanded} aria-controls={expanded ? sheetId : undefined}
+              onClick={event => onOpen(device.detailId ?? device.clients[0].client_id, event.currentTarget)}>
+              <span className="record-glyph" aria-hidden="true"><IconDesktop size={16} /></span>
+              <span className="client-row-name" title={device.name}>{device.name}</span>
+              <ChevronRight aria-hidden="true" className="client-row-chevron" />
+            </Button>
+            <div className="client-row-time"><SnapshotTime value={device.clients[0].seen_at} now={Date.now()} /></div>
+          </div>;
         } },
-        { title: "用户", render: (_, device) => {
+        { title: "用户", width: "var(--client-owner-width)", render: (_, device) => {
           const client = device.clients[0];
           const owner = clientOwner(client);
           const label = owner?.username || ownerName(owner, client.user_id);
           return <span className="block truncate" title={label}>{label}</span>;
         } },
-        { title: "类型", render: (_, device) => <div className="client-type-list">
+        { title: "类型", width: "var(--client-types-width)", render: (_, device) => <div className="client-type-list">
           {Array.from(new Set(device.clients.map((client) => client.client_type || "client"))).map((type) => (
             <ClientTypeBadge key={type} type={type} />
           ))}
         </div> },
-        { title: "状态", render: (_, device) => <ClientStateTag health={managementDeviceHealth(device)} /> },
-        { title: "最近心跳", render: (_, device) => <SnapshotTime value={device.clients[0].seen_at} now={Date.now()} /> },
+        { title: "状态", width: "var(--inventory-status-width)", render: (_, device) => <ClientStateTag health={managementDeviceHealth(device)} /> },
+        { title: "最近心跳", width: "var(--inventory-time-width)", render: (_, device) => <SnapshotTime value={device.clients[0].seen_at} now={Date.now()} /> },
       ]}
     />
   );

@@ -45,6 +45,16 @@ function userNote(user: AdminUser): string {
   return note && note !== user.username ? note : "";
 }
 
+function UserKeyPreview({ user, empty = null }: { user: AdminUser; empty?: string | null }) {
+  const keys = user.keys.filter((key) => key.status === "active" && (key.key_type === "local_client" || key.key_type === "seat"));
+  const key = keys.find((item) => item.key_type === "local_client") ?? keys[0];
+  if (!key) return empty;
+  return <span className="flex min-w-0 items-center gap-1 whitespace-nowrap text-xs text-muted-foreground">
+    <code className="inline-flex min-w-0"><span className="truncate">{key.key_prefix.slice(0, 8)}</span>••••</code>
+    {keys.length > 1 && <span title={`另有 ${keys.length - 1} 把有效密钥`}>+{keys.length - 1}</span>}
+  </span>;
+}
+
 export function AdminUsersPage() {
   const feedback = useOperationFeedback();
   const { user: currentUser, refresh: refreshAuth } = useAuth();
@@ -187,32 +197,29 @@ export function AdminUsersPage() {
   };
 
   const columns = [
-    { title: "用户", render: (_: unknown, user: AdminUser) => {
+    { title: "用户", width: "var(--user-name-width)", render: (_: unknown, user: AdminUser) => {
       const name = <><span className="record-glyph record-initial" aria-hidden="true">{user.username.slice(0, 1).toUpperCase()}</span><span>{user.username}</span></>;
-      return user.role === "admin" || user.role === "member" ? (
-        <button type="button" className="console-data-link" aria-label={`编辑 ${user.username}`}
-          onClick={(event) => {
-            dialogTrigger.current = event.currentTarget;
-            setPendingAction({ type: "edit-user", target: user });
-          }}>{name}</button>
-      ) : <span className="console-data-link">{name}</span>;
+      return <div className="record-row-primary">
+        {user.role === "admin" || user.role === "member" ? (
+          <button type="button" className="console-data-link" aria-label={`编辑 ${user.username}`} title={user.username}
+            onClick={(event) => {
+              dialogTrigger.current = event.currentTarget;
+              setPendingAction({ type: "edit-user", target: user });
+            }}>{name}</button>
+        ) : <span className="console-data-link" title={user.username}>{name}</span>}
+        <div className="user-row-key"><UserKeyPreview user={user} /></div>
+      </div>;
     } },
     { title: "备注", dataIndex: "display_name", render: (_: unknown, user: AdminUser) => {
       const note = userNote(user);
       return note ? <span className="user-record-note" title={note}>{note}</span> : "—";
     } },
-    { title: "密钥", width: "var(--user-key-width, 130px)", render: (_: unknown, user: AdminUser) => {
-      const keys = user.keys.filter((key) => key.status === "active" && (key.key_type === "local_client" || key.key_type === "seat"));
-      const key = keys.find((item) => item.key_type === "local_client") ?? keys[0];
-      if (!key) return "—";
-      return <span className="flex items-center gap-1 whitespace-nowrap text-xs text-muted-foreground">
-        <code className="inline-flex min-w-0"><span className="truncate">{key.key_prefix.slice(0, 8)}</span>••••</code>
-        {keys.length > 1 && <span title={`另有 ${keys.length - 1} 把有效密钥`}>+{keys.length - 1}</span>}
-      </span>;
-    } },
-    { title: "状态", dataIndex: "status", width: "var(--user-status-width, 80px)", render: (status: AdminUser["status"]) => <AccountStatusTag status={status} /> },
-    { title: "最近更新", width: 120, render: (_: unknown, user: AdminUser) => <SnapshotTime value={user.updated_at} now={Date.now()} /> },
-    { title: "操作", width: "var(--user-actions-width, 158px)", render: (_: unknown, user: AdminUser) => {
+    { title: "密钥", width: "var(--user-key-width)", render: (_: unknown, user: AdminUser) => (
+      <UserKeyPreview user={user} empty="—" />
+    ) },
+    { title: "状态", dataIndex: "status", width: "var(--inventory-status-width)", render: (status: AdminUser["status"]) => <AccountStatusTag status={status} /> },
+    { title: "最近更新", width: "var(--inventory-time-width)", render: (_: unknown, user: AdminUser) => <SnapshotTime value={user.updated_at} now={Date.now()} /> },
+    { title: "操作", width: "var(--user-actions-width)", render: (_: unknown, user: AdminUser) => {
       const editable = user.role === "admin" || user.role === "member";
       return <div className="user-row-controls">
         {editable ? <Button variant="ghost" size="icon-sm" icon={<Pencil />} title="编辑" aria-label={`编辑用户 ${user.username}`} onClick={(event) => {
