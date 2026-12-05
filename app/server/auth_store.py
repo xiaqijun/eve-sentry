@@ -164,6 +164,12 @@ def migrate_auth_schema(connection: Any) -> None:
         )
         """,
         """
+        CREATE TABLE IF NOT EXISTS seat_account_nicknames (
+            account_id TEXT PRIMARY KEY,
+            nickname TEXT NOT NULL
+        )
+        """,
+        """
         CREATE TABLE IF NOT EXISTS auth_external_accounts (
             provider TEXT NOT NULL,
             account_id TEXT NOT NULL,
@@ -694,7 +700,12 @@ class AuthRepository:
             rows = self._all(query, (normalized_user_id,))
         else:
             rows = self._all(
-                "SELECT * FROM seat_integration_keys ORDER BY created_at DESC"
+                """
+                SELECT keys.*, names.nickname AS account_nickname
+                FROM seat_integration_keys AS keys
+                LEFT JOIN seat_account_nicknames AS names ON names.account_id = keys.account_id
+                ORDER BY keys.created_at DESC
+                """
             )
         result: list[dict[str, Any]] = []
         for row in rows:
@@ -707,6 +718,24 @@ class AuthRepository:
             item["last_used_at"] = ""
             result.append(item)
         return result
+
+    def sync_seat_account_nicknames(self, names: dict[str, str]) -> None:
+        if not names:
+            return
+        placeholders = ", ".join("(?, ?)" for _ in names)
+        params = tuple(value for pair in names.items() for value in pair)
+        with self._connect() as connection:
+            connection.execute(
+                f"""
+                WITH incoming(account_id, nickname) AS (VALUES {placeholders})
+                INSERT INTO seat_account_nicknames (account_id, nickname)
+                SELECT account_id, nickname FROM incoming
+                WHERE account_id IN (SELECT account_id FROM seat_integration_keys)
+                ON CONFLICT (account_id) DO UPDATE SET nickname = excluded.nickname
+                WHERE seat_account_nicknames.nickname <> excluded.nickname
+                """,
+                params,
+            )
 
     def list_seat_integration_keys_with_users(self) -> list[dict[str, Any]]:
         """Return all active or historical Seat projections with local owners."""

@@ -4110,6 +4110,57 @@ def test_admin_cannot_issue_client_key_from_sentry(tmp_path):
         store.close()
 
 
+def test_seat_nickname_sync_updates_both_admin_lists(tmp_path):
+    store = AuthTestStore(tmp_path / "intel.json")
+    auth = AuthService(AuthRepository(store._connect), resolver=None, seat_auth_mode="enforce")
+    admin = auth.create_user("admin", "admin-password-123", role="admin")
+    key = _create_seat_http_key(auth, admin["user_id"])
+    account_id = key["account_id"]
+    owner_id = f"seat:{account_id}"
+    token = "test-nickname-sync-" + "x" * 40
+    server = IntelHTTPServer(store, port=0, auth_service=auth, seat_integration_token=token)
+    server.start()
+    base = f"{server.url}/api/v1"
+    sync_url = f"{base}/integrations/seat/account-nicknames"
+    service_headers = {"Authorization": f"Bearer {token}"}
+    device_headers = {"Authorization": f"Bearer {key['secret']}"}
+    try:
+        login = auth.login("admin", "admin-password-123")
+        browser_headers = {"Cookie": f"{SESSION_COOKIE_NAME}={login['session_token']}"}
+        initial = {"accounts": [{"account_id": account_id, "nickname": "测试昵称"}]}
+        for unauthorized in ({}, browser_headers, device_headers):
+            status, _, body = authenticated_request(
+                sync_url, method="PUT", payload=initial, headers=unauthorized,
+            )
+            assert (status, body["code"]) == (401, "seat_integration_unauthorized")
+
+        status, _, _ = authenticated_request(
+            f"{base}/clients/heartbeats", method="POST", headers=device_headers,
+            payload={"client_id": "detector-client:nickname", "client_type": "detector_client"},
+        )
+        assert status == 201
+        for nickname in ("测试昵称", "更新的昵称", ""):
+            status, _, body = authenticated_request(
+                sync_url, method="PUT", headers=service_headers,
+                payload={"accounts": [{"account_id": account_id, "nickname": nickname}]},
+            )
+            assert (status, body) == (200, {"ok": True})
+            status, _, users = authenticated_request(f"{base}/admin/users", headers=browser_headers)
+            assert status == 200
+            external, = [user for user in users["users"] if user["user_id"] == owner_id]
+            assert external["username"] == owner_id
+            assert external["display_name"] == (nickname or owner_id)
+            status, _, clients = authenticated_request(f"{base}/admin/clients", headers=browser_headers)
+            assert status == 200
+            heartbeat, = clients["clients"]["heartbeats"]
+            assert heartbeat["user_id"] == owner_id
+            assert heartbeat["owner"]["display_name"] == external["display_name"]
+    finally:
+        server.stop()
+        auth.close()
+        store.close()
+
+
 def test_seat_integration_key_lifecycle_is_bearer_only_and_idempotent(tmp_path):
     store = AuthTestStore(tmp_path / "intel.json")
     token = "seat-service-token-" + "x" * 40

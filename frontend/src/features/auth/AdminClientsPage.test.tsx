@@ -104,15 +104,23 @@ describe("AdminClientsPage", () => {
     });
   }
 
+  function cellByHeader(row: HTMLTableRowElement, name: string) {
+    const headers = [...row.closest("table")!.tHead!.rows[0].cells];
+    const header = headers.find((cell) => cell.textContent === name);
+    if (!header) throw new Error(`Missing table header: ${name}`);
+    return row.cells[header.cellIndex];
+  }
+
   it("switches clients in a desktop drawer while preserving the inventory", async () => {
     listAdminClientsMock.mockResolvedValue(snapshot);
     await renderPage();
 
     const table = container.querySelector("table")!;
-    expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["客户端", "用户", "类型", "状态", "最近心跳"]);
-    const owners = [...table.querySelectorAll("tbody tr td:nth-child(2)")].map((cell) => cell.textContent);
+    expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["客户端", "状态", "类型", "用户", "最近心跳"]);
+    const rows = [...table.tBodies[0].rows];
+    const owners = rows.map((row) => cellByHeader(row, "用户").textContent);
     expect(owners).toEqual(["admin", "user-2"]);
-    const types = [...table.querySelectorAll("tbody tr td:nth-child(3)")].map((cell) => cell.textContent);
+    const types = rows.map((row) => cellByHeader(row, "类型").textContent);
     expect(types).toEqual(["监控端", "预警端"]);
     expect(table).toHaveTextContent("阿尔法监控端");
     expect(table).not.toHaveTextContent("舰队管理员");
@@ -165,6 +173,25 @@ describe("AdminClientsPage", () => {
     expect(detail).not.toBeInTheDocument();
 
     expect(container.querySelector('[aria-label="搜索客户端"]')).toBeInTheDocument();
+  });
+
+  it("shows and searches by the SeAT nickname while filtering by stable account ID", async () => {
+    const seatOwner = { ...owner, role: "client" as const, user_id: "seat:41", username: "seat:41", display_name: "晨星" };
+    const device = { ...clients[0], owner: seatOwner, user_id: seatOwner.user_id };
+    const second = { ...clients[1], owner: { ...seatOwner, user_id: "seat:42", username: "seat:42", display_name: "" }, user_id: "seat:42" };
+    listAdminClientsMock.mockResolvedValue({ clients: { count: 2, heartbeats: [device, second] }, keys: [] });
+    await renderPage();
+
+    const rows = [...container.querySelectorAll<HTMLTableRowElement>("tbody tr")];
+    expect(cellByHeader(rows[0], "用户")).toHaveTextContent("晨星");
+    expect(cellByHeader(rows[1], "用户")).toHaveTextContent("seat:42");
+    const filters = { clientType: "all", online: "all" as const, userId: seatOwner.user_id };
+    expect(filterAdminClients([device, second], { ...filters, search: "晨星" })).toEqual([device]);
+    expect(filterAdminClients([device, second], { ...filters, search: "seat:41" })).toEqual([device]);
+    await act(async () => rows[0].querySelector("button")!.click());
+    const dialog = document.querySelector('[role="dialog"]')!;
+    const ownerTerm = [...dialog.querySelectorAll("dt")].find((term) => term.textContent === "所属账号");
+    expect(ownerTerm?.nextElementSibling).toHaveTextContent("晨星");
   });
 
   it("filters by search, type, online state and owner", () => {
@@ -225,7 +252,7 @@ describe("AdminClientsPage", () => {
       });
 
     await renderPage();
-    const stateFor = (label: string) => container.querySelector('[aria-label="查看 ' + label + '"]')?.closest("tr")?.cells[3];
+    const stateFor = (label: string) => cellByHeader(container.querySelector('[aria-label="查看 ' + label + '"]')!.closest("tr")!, "状态");
     const summary = container.querySelector('[aria-label="客户端状态"]');
     expect(stateFor("已退出设备")).toHaveTextContent("已停止");
     expect(stateFor("空闲设备")).toHaveTextContent("离线");
@@ -278,9 +305,9 @@ describe("AdminClientsPage", () => {
 
     const rows = [...container.querySelectorAll<HTMLTableRowElement>("tbody tr")];
     expect(rows).toHaveLength(3);
-    expect(rows[0].cells[2]).toHaveTextContent("监控端预警端");
-    expect(rows[1].cells[2]).toHaveTextContent("监控端");
-    expect(rows[0].cells[0].textContent).not.toBe(rows[1].cells[0].textContent);
+    expect(cellByHeader(rows[0], "类型")).toHaveTextContent("监控端预警端");
+    expect(cellByHeader(rows[1], "类型")).toHaveTextContent("监控端");
+    expect(cellByHeader(rows[0], "客户端").textContent).not.toBe(cellByHeader(rows[1], "客户端").textContent);
     expect(container).toHaveTextContent("3 / 3 台设备");
     expect(container.querySelector('[aria-label="客户端状态"]')).toHaveTextContent("在线2");
 
@@ -341,7 +368,7 @@ describe("AdminClientsPage", () => {
     const trigger = container.querySelector<HTMLButtonElement>('[aria-label="查看 EVE Sentry 移动预警"]')!;
     const row = trigger.closest("tr")!;
     expect(row.querySelector("time")).toHaveAttribute("datetime", second.seen_at);
-    expect(row.cells[3]).toHaveTextContent("离线");
+    expect(cellByHeader(row, "状态")).toHaveTextContent("离线");
     await act(async () => trigger.click());
 
     const detail = document.querySelector(".client-detail-sheet");
@@ -350,7 +377,7 @@ describe("AdminClientsPage", () => {
     await act(async () => refresh?.click());
     expect(container.querySelectorAll("tbody tr")).toHaveLength(3);
     expect(row.querySelector("time")).toHaveAttribute("datetime", latest.seen_at);
-    expect(row.cells[3]).toHaveTextContent("在线");
+    expect(cellByHeader(row, "状态")).toHaveTextContent("在线");
     expect(detail).toHaveTextContent("latest-heartbeat");
     expect(trigger).toHaveAttribute("aria-expanded", "true");
   });

@@ -28,7 +28,8 @@ export interface ApiKeyRecord {
   secret?: string;
 }
 
-export interface AdminUser extends AuthUser {
+export interface AdminUser extends Omit<AuthUser, "role"> {
+  role: UserRole | "client";
   keys: ApiKeyRecord[];
 }
 
@@ -56,7 +57,7 @@ export interface AdminClientOwner {
   user_id: string;
   username: string;
   display_name: string;
-  role: UserRole;
+  role: AdminUser["role"];
   status: "active" | "disabled";
 }
 

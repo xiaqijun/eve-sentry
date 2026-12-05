@@ -408,6 +408,7 @@ class AuthHttpMixin:
         create_path = "/api/v1/integrations/seat/keys"
         service_paths = {
             ("POST", create_path),
+            ("PUT", "/api/v1/integrations/seat/account-nicknames"),
             ("PUT", "/api/v1/integrations/seat/alert-consumption"),
             ("GET", "/api/v1/integrations/seat/alert-consumption"),
             ("GET", "/api/v1/integrations/seat/monitor-contributions"),
@@ -460,6 +461,18 @@ class AuthHttpMixin:
         if service is None or principal is None:
             return True
         return service.is_principal_active(principal)
+
+    def _handle_seat_account_nicknames(self) -> None:
+        service = self._auth_service()
+        if service is None:
+            self._send_json({"error": "Account directory unavailable"}, HTTPStatus.SERVICE_UNAVAILABLE)
+            return
+        try:
+            service.sync_seat_account_nicknames(self._read_json().get("accounts"))
+        except (AuthError, ValueError) as exc:
+            self._send_auth_exception(exc)
+            return
+        self._send_json({"ok": True})
 
     def _handle_seat_admin_settings(self, *, write: bool) -> None:
         try:

@@ -1,8 +1,18 @@
-.record-workspace .client-record-table { --client-owner-width: 34%; --client-types-width: 124px; }
-.record-workspace .collection-panel .client-record-table th:first-child { width: auto; }
+.record-workspace .client-record-table {
+  --client-name-width: var(--inventory-name-width);
+  --client-owner-width: auto;
+  --client-types-width: auto;
+}
 .client-type-badge { max-inline-size: 100%; vertical-align: middle; }
 .client-type-list { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
 
+@container records (max-width: 800px) {
+  .record-workspace .client-record-table {
+    --client-name-width: auto;
+    --client-owner-width: 30%;
+    --client-types-width: 124px;
+  }
+}
 @container records (max-width: 640px) {
   .record-workspace .client-record-table { --client-owner-width: 27%; --client-types-width: 84px; }
 }

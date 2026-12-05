@@ -9,6 +9,7 @@ import logging
 import secrets
 import threading
 import time
+import unicodedata
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -863,7 +864,50 @@ class AuthService:
             user = _public_user(item)
             user["keys"] = self.list_api_keys(str(item["user_id"]))
             users.append(user)
+        if self.seat_integration_status("")["enabled"]:
+            users.extend(self._seat_account_users())
         return users
+
+    def sync_seat_account_nicknames(self, accounts: object) -> None:
+        if not isinstance(accounts, list) or len(accounts) > 200:
+            raise AuthError("accounts must be an array of at most 200 entries", 400, "invalid_seat_accounts")
+        names: dict[str, str] = {}
+        for account in accounts:
+            if not isinstance(account, dict):
+                raise AuthError("invalid SeAT account entry", 400, "invalid_seat_accounts")
+            account_id = account.get("account_id")
+            nickname = account.get("nickname")
+            if not isinstance(account_id, str) or not isinstance(nickname, str):
+                raise AuthError("account_id and nickname must be strings", 400, "invalid_seat_accounts")
+            if any(unicodedata.category(char) in {"Cc", "Cs"} for field in (account_id, nickname) for char in field):
+                raise AuthError("invalid character in SeAT account data", 400, "invalid_seat_accounts")
+            account_id, nickname = account_id.strip(), nickname.strip()
+            if not 1 <= len(account_id) <= 128 or len(nickname) > 64:
+                raise AuthError("invalid SeAT account ID or nickname length", 400, "invalid_seat_accounts")
+            names[account_id] = nickname
+        self.repository.sync_seat_account_nicknames(names)
+
+    def _seat_account_users(self) -> list[dict[str, Any]]:
+        users: dict[str, dict[str, Any]] = {}
+        for key in self.repository.list_seat_integration_keys():
+            if not key.get("account_id"):
+                continue
+            user_id = str(key["user_id"])
+            if user_id not in users:
+                users[user_id] = {
+                    "user_id": user_id,
+                    "username": user_id,
+                    "display_name": key.get("account_nickname") or user_id,
+                    "role": "client",
+                    "status": "active",
+                    "must_change_password": False,
+                    "disabled_reason": "",
+                    "created_at": "",
+                    "updated_at": "",
+                    "keys": [],
+                }
+            users[user_id]["keys"].append(self._public_seat_api_key_record(key))
+        return list(users.values())
 
     def list_users_with_api_keys(self) -> list[dict[str, Any]]:
         """Return only public user and API-key fields for client management."""
@@ -874,36 +918,12 @@ class AuthService:
             keys_by_user.setdefault(user_id, []).append(
                 self._public_api_key_record(item)
             )
-        for item in self.repository.list_seat_integration_keys():
-            user_id = str(item.get("user_id") or "").strip()
-            if not user_id:
-                continue
-            keys_by_user.setdefault(user_id, []).append(
-                self._public_seat_api_key_record(item)
-            )
         users = []
         for item in user_rows:
             user = _public_user(item)
             user["keys"] = keys_by_user.get(str(item.get("user_id") or ""), [])
             users.append(user)
-        local_user_ids = {str(item.get("user_id") or "") for item in user_rows}
-        for user_id, key_rows_for_user in keys_by_user.items():
-            if user_id in local_user_ids or not user_id.startswith("seat:"):
-                continue
-            users.append(
-                {
-                    "user_id": user_id,
-                    "username": user_id,
-                    "display_name": user_id,
-                    "role": "client",
-                    "status": "active",
-                    "must_change_password": False,
-                    "disabled_reason": "",
-                    "created_at": "",
-                    "updated_at": "",
-                    "keys": key_rows_for_user,
-                }
-            )
+        users.extend(self._seat_account_users())
         return users
 
     def _public_api_key_record(self, key: dict[str, Any]) -> dict[str, Any]:
