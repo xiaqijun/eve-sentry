@@ -29,6 +29,7 @@ import {
   updateUserProfile,
 } from "./api";
 import { useAuth } from "./AuthContext";
+import { accountName, isSeatAccount } from "./accountName";
 import type { AdminUser } from "./types";
 import { useManagementDialogAction } from "./useManagementDialogAction";
 import { AdminUserKeysDialog } from "./AdminUserKeysDialog";
@@ -41,6 +42,7 @@ type UserAction =
   | { type: "reset-password"; target: AdminUser };
 
 function userNote(user: AdminUser): string {
+  if (isSeatAccount(user.user_id)) return "";
   const note = user.display_name?.trim();
   return note && note !== user.username ? note : "";
 }
@@ -198,28 +200,30 @@ export function AdminUsersPage() {
 
   const columns = [
     { title: "用户", width: "var(--user-name-width)", render: (_: unknown, user: AdminUser) => {
-      const name = <><span className="record-glyph record-initial" aria-hidden="true">{user.username.slice(0, 1).toUpperCase()}</span><span>{user.username}</span></>;
+      const label = accountName(user);
+      const name = <><span className="record-glyph record-initial" aria-hidden="true">{label.slice(0, 1).toUpperCase()}</span><span>{label}</span></>;
       return <div className="record-row-primary">
-        {user.role === "admin" || user.role === "member" ? (
+        {!isSeatAccount(user.user_id) && (user.role === "admin" || user.role === "member") ? (
           <button type="button" className="console-data-link" aria-label={`编辑 ${user.username}`} title={user.username}
             onClick={(event) => {
               dialogTrigger.current = event.currentTarget;
               setPendingAction({ type: "edit-user", target: user });
             }}>{name}</button>
-        ) : <span className="console-data-link" title={user.username}>{name}</span>}
+        ) : <span className="console-data-link" title={label}>{name}</span>}
         <div className="user-row-key"><UserKeyPreview user={user} /></div>
       </div>;
     } },
+    { title: "状态", dataIndex: "status", width: "var(--inventory-status-width)", render: (status: AdminUser["status"]) => <AccountStatusTag status={status} /> },
+    { title: "密钥", width: "var(--user-key-width)", render: (_: unknown, user: AdminUser) => (
+      <UserKeyPreview user={user} empty="—" />
+    ) },
     { title: "备注", dataIndex: "display_name", render: (_: unknown, user: AdminUser) => {
       const note = userNote(user);
       return note ? <span className="user-record-note" title={note}>{note}</span> : "—";
     } },
-    { title: "密钥", width: "var(--user-key-width)", render: (_: unknown, user: AdminUser) => (
-      <UserKeyPreview user={user} empty="—" />
-    ) },
-    { title: "状态", dataIndex: "status", width: "var(--inventory-status-width)", render: (status: AdminUser["status"]) => <AccountStatusTag status={status} /> },
     { title: "最近更新", width: "var(--inventory-time-width)", render: (_: unknown, user: AdminUser) => <SnapshotTime value={user.updated_at} now={Date.now()} /> },
     { title: "操作", width: "var(--user-actions-width)", render: (_: unknown, user: AdminUser) => {
+      if (isSeatAccount(user.user_id)) return "—";
       const editable = user.role === "admin" || user.role === "member";
       return <div className="user-row-controls">
         {editable ? <Button variant="ghost" size="icon-sm" icon={<Pencil />} title="编辑" aria-label={`编辑用户 ${user.username}`} onClick={(event) => {

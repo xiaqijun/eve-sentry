@@ -316,3 +316,41 @@ def test_postgres_standalone_key_migration_and_rotation() -> None:
             store.close()
         with psycopg.connect(POSTGRES_DSN) as connection:
             connection.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema_name)))
+
+
+def test_postgres_seat_nicknames_migrate_and_sync_existing_key_owners() -> None:
+    schema_name = f"eve_sentry_ci_{uuid.uuid4().hex}"
+    isolated_dsn = make_conninfo(POSTGRES_DSN, options=f"-csearch_path={schema_name}")
+    with psycopg.connect(POSTGRES_DSN) as connection:
+        connection.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema_name)))
+    store = None
+    try:
+        store = PostgreSQLIntelStore(isolated_dsn, systems={}, links=[])
+        with store._connect() as connection:
+            connection.execute("DROP TABLE seat_account_nicknames")
+            connection.execute(
+                """
+                INSERT INTO seat_integration_keys (key_id, account_id, name, key_prefix, key_hash, created_at)
+                VALUES ('old-key', 'first', 'Monitor', 'old', 'test-hash', '2026-01-01')
+                """
+            )
+            migrate_auth_schema(connection)
+        auth = AuthService(AuthRepository(store._connect), None, seat_auth_mode="enforce")
+        for nickname in ("北辰", "北辰", "新昵称", ""):
+            auth.sync_seat_account_nicknames([
+                {"account_id": "first", "nickname": nickname},
+                {"account_id": "unknown", "nickname": "未知"},
+            ])
+            for users in (auth.list_users(), auth.list_users_with_api_keys()):
+                assert len(users) == 1
+                assert users[0]["user_id"] == "seat:first"
+                assert users[0]["display_name"] == (nickname or "seat:first")
+                assert users[0]["keys"][0]["key_id"] == "old-key"
+        with store._connect() as connection:
+            rows = connection.execute("SELECT account_id FROM seat_account_nicknames").fetchall()
+            assert [row["account_id"] for row in rows] == ["first"]
+    finally:
+        if store is not None:
+            store.close()
+        with psycopg.connect(POSTGRES_DSN) as connection:
+            connection.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema_name)))

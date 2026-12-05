@@ -2841,6 +2841,9 @@ class IntelRequestHandler(AuthHttpMixin, BaseHTTPRequestHandler):
         return attributed
 
     def _handle_v1_put(self, path: str) -> None:
+        if path == f"{API_V1_PREFIX}/integrations/seat/account-nicknames":
+            self._handle_seat_account_nicknames()
+            return
         if path == f"{API_V1_PREFIX}/integrations/seat/alert-consumption":
             self._handle_seat_alert_consumption_put()
             return

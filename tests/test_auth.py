@@ -131,6 +131,67 @@ def test_seat_key_authenticates_without_local_account_binding(tmp_path):
         store.close()
 
 
+def test_seat_nicknames_follow_accounts_without_changing_identity_or_keys(tmp_path):
+    store = AuthTestStore(tmp_path / "intel.json")
+    repository = AuthRepository(store._connect)
+    service = AuthService(repository, None, seat_auth_mode="enforce")
+    try:
+        secret, key_id = _seat_key(service, "first")
+        _seat_key(service, "second")
+        local = _member(service)
+        snapshot = [
+            {"account_id": account_id, "nickname": "  北辰  "}
+            for account_id in ("first", "second", "unknown")
+        ]
+        service.sync_seat_account_nicknames(snapshot)
+        service.sync_seat_account_nicknames(snapshot)
+        _seat_key(service, "unknown")
+
+        restarted = AuthService(repository, None, seat_auth_mode="enforce")
+        for listing in (restarted.list_users(), restarted.list_users_with_api_keys()):
+            users = {row["user_id"]: row for row in listing}
+            assert len(users) == 4
+            assert users["seat:first"]["username"] == "seat:first"
+            assert users["seat:first"]["display_name"] == users["seat:second"]["display_name"] == "北辰"
+            assert users["seat:unknown"]["display_name"] == "seat:unknown"
+            assert users[local["user_id"]]["username"] == "pilot"
+            assert users["seat:first"]["keys"][0]["key_id"] == key_id
+
+        restarted.sync_seat_account_nicknames([
+            {"account_id": "first", "nickname": "新昵称"},
+            {"account_id": "second", "nickname": ""},
+        ])
+        names = {row["user_id"]: row["display_name"] for row in restarted.list_users()}
+        assert names["seat:first"] == "新昵称"
+        assert names["seat:second"] == "seat:second"
+        assert restarted.authenticate_api_key(secret).user_id == "seat:first"
+        assert len(repository.list_users()) == 1
+        assert [row["user_id"] for row in AuthService(repository, None).list_users()] == [local["user_id"]]
+    finally:
+        store.close()
+
+
+@pytest.mark.parametrize("invalid", [
+    None,
+    [None],
+    [{}],
+    [{"account_id": "", "nickname": "pilot"}],
+    [{"account_id": "first", "nickname": 2}],
+    [{"account_id": "first", "nickname": "x" * 65}],
+    [{"account_id": "first", "nickname": "a\x00b"}],
+    [{"account_id": "first", "nickname": "a\nb"}],
+    [{"account_id": "first", "nickname": "x"}] * 201,
+])
+def test_seat_nickname_sync_rejects_invalid_batches_without_partial_writes(auth, invalid):
+    _seat_key(auth, "first")
+    auth.sync_seat_account_nicknames([{"account_id": "first", "nickname": "原名"}])
+    with pytest.raises(AuthError) as error:
+        batch = [{"account_id": "first", "nickname": "新名"}, *invalid] if isinstance(invalid, list) else invalid
+        auth.sync_seat_account_nicknames(batch)
+    assert error.value.status == 400
+    assert auth.list_users_with_api_keys()[0]["display_name"] == "原名"
+
+
 def test_seat_auth_modes_and_revocation_disable_active_principal(tmp_path):
     store = AuthTestStore(tmp_path / "intel.json")
     repository = AuthRepository(store._connect)

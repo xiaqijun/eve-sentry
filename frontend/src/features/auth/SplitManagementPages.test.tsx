@@ -103,6 +103,27 @@ describe("split management pages", () => {
     await act(async () => button?.click());
   };
 
+  it("shows the SeAT nickname once and leaves external accounts read-only", async () => {
+    const external = { ...user, user_id: "seat:41", username: "seat:41", role: "client", display_name: "晨星" };
+    apiMocks.listAdminUsers.mockResolvedValue([
+      external,
+      { ...external, user_id: "seat:42", username: "seat:42", display_name: "" },
+      user,
+    ]);
+    await render(<AdminUsersPage />);
+
+    const table = container.querySelector("table")!;
+    const [named, unnamed, local] = [...table.tBodies[0].rows];
+    const noteColumn = [...table.tHead!.rows[0].cells].find((th) => th.textContent === "备注")!.cellIndex;
+    expect(named.cells[0]).toHaveTextContent("晨星");
+    expect(named.cells[noteColumn]).toHaveTextContent("—");
+    expect(named).not.toHaveTextContent(external.user_id);
+    expect(unnamed.cells[0]).toHaveTextContent("seat:42");
+    expect(named.querySelector("button")).toBeNull();
+    expect(unnamed.querySelector("button")).toBeNull();
+    expect(local.querySelector('[aria-label="编辑用户 admin"]')).toBeInTheDocument();
+  });
+
   it("shows masked device keys and opens editing directly from the user list", async () => {
     apiMocks.listAdminUsers.mockResolvedValue([
       { ...user, keys: [
@@ -115,17 +136,20 @@ describe("split management pages", () => {
     await render(<AdminUsersPage />);
     expect(container.querySelector(".collection-overview")).toContainElement(container.querySelector('[aria-label="用户管理摘要"]'));
     const table = container.querySelector("table")!;
-    expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["用户", "备注", "密钥", "状态", "最近更新", "操作"]);
-    const rows = table.querySelectorAll("tbody tr");
+    const headers = [...table.tHead!.rows[0].cells].map((header) => header.textContent);
+    expect(headers).toEqual(["用户", "状态", "密钥", "备注", "最近更新", "操作"]);
+    const rows = table.tBodies[0].rows;
     const adminButton = rows[0].querySelector<HTMLButtonElement>('[aria-label="编辑 admin"]')!;
     expect(adminButton).toHaveTextContent("admin");
     expect(rows[0].querySelector('[aria-label="编辑用户 admin"]')).toBeInTheDocument();
     expect(rows[0].querySelector('[aria-label="复制密钥 admin"]')).toBeInTheDocument();
     expect(rows[0].querySelector('[aria-label="更新密钥 admin"]')).toBeInTheDocument();
-    expect(rows[0].querySelectorAll("td")[1]).toHaveTextContent("舰队管理员");
-    expect(rows[1].querySelectorAll("td")[1]).toHaveTextContent("—");
-    expect(rows[0].querySelectorAll("td")[2]).toHaveTextContent("eve_oldp••••+1");
-    expect(rows[1].querySelectorAll("td")[2]).toHaveTextContent("—");
+    const noteColumn = headers.indexOf("备注");
+    const keyColumn = headers.indexOf("密钥");
+    expect(rows[0].cells[noteColumn]).toHaveTextContent("舰队管理员");
+    expect(rows[1].cells[noteColumn]).toHaveTextContent("—");
+    expect(rows[0].cells[keyColumn]).toHaveTextContent("eve_oldp••••+1");
+    expect(rows[1].cells[keyColumn]).toHaveTextContent("—");
     expect(table).not.toHaveTextContent("eve_oldprefix");
     expect(table).not.toHaveTextContent("fixture-full-secret");
     expect(apiMocks.fetchCurrentDeviceKey).not.toHaveBeenCalled();

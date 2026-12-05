@@ -31,6 +31,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useRecordPage, useRecordPageSize } from "@/components/useRecordPagination";
 import { SnapshotTime } from "../dashboard/QuickIntelLinks";
+import { accountName, isSeatAccount } from "./accountName";
 
 import { ChevronDown, ChevronRight, CircleAlert, Monitor as IconDesktop } from "lucide-react";
 
@@ -85,6 +86,7 @@ function clientOwner(client: AdminClientHeartbeatRecord): AdminClientOwner | und
 
 function ownerName(owner: AdminClientOwner | undefined, fallback = ""): string {
   if (!owner) return fallback || "未关联用户";
+  if (isSeatAccount(owner.user_id)) return accountName(owner);
   return owner.display_name || owner.username || owner.user_id;
 }
 
@@ -225,7 +227,7 @@ function ClientRows({
     <Table<AdminClientDevice> className="admin-record-table client-record-table" data={devices} rowKey="id"
       loading={loading} noDataElement="没有符合筛选条件的客户端" pagination={false}
       columns={[
-        { title: "客户端", render: (_, device) => {
+        { title: "客户端", width: "var(--client-name-width)", render: (_, device) => {
           const expanded = selectedDeviceId === device.id;
           return <div className="record-row-primary">
             <Button type="button" variant="ghost" size="sm" className="client-row-button" aria-label={"查看 " + device.name}
@@ -238,18 +240,18 @@ function ClientRows({
             <div className="client-row-time"><SnapshotTime value={device.clients[0].seen_at} now={Date.now()} /></div>
           </div>;
         } },
-        { title: "用户", width: "var(--client-owner-width)", render: (_, device) => {
-          const client = device.clients[0];
-          const owner = clientOwner(client);
-          const label = owner?.username || ownerName(owner, client.user_id);
-          return <span className="block truncate" title={label}>{label}</span>;
-        } },
+        { title: "状态", width: "var(--inventory-status-width)", render: (_, device) => <ClientStateTag health={managementDeviceHealth(device)} /> },
         { title: "类型", width: "var(--client-types-width)", render: (_, device) => <div className="client-type-list">
           {Array.from(new Set(device.clients.map((client) => client.client_type || "client"))).map((type) => (
             <ClientTypeBadge key={type} type={type} />
           ))}
         </div> },
-        { title: "状态", width: "var(--inventory-status-width)", render: (_, device) => <ClientStateTag health={managementDeviceHealth(device)} /> },
+        { title: "用户", width: "var(--client-owner-width)", render: (_, device) => {
+          const client = device.clients[0];
+          const owner = clientOwner(client);
+          const label = (owner && accountName(owner)) || ownerName(owner, client.user_id);
+          return <span className="block truncate" title={label}>{label}</span>;
+        } },
         { title: "最近心跳", width: "var(--inventory-time-width)", render: (_, device) => <SnapshotTime value={device.clients[0].seen_at} now={Date.now()} /> },
       ]}
     />
