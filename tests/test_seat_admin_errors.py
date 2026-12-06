@@ -138,3 +138,31 @@ def test_service_key_attribution_sampling_and_keepalive_isolation(site, monkeypa
         ))
     finally:
         conn.close()
+
+
+def test_service_auth_check_is_separate_from_consumption_audit(site):
+    server, auth, _ = site
+    check_url = server.url + INTEGRATION + "/auth-check"
+    billing_url = server.url + INTEGRATION + "/alert-consumption"
+    errors_url = server.url + ADMIN + "/errors"
+    admin_session = browser_session(auth, "admin")
+    valid = {"Authorization": "Bearer " + TOKEN}
+    invalid = {"Authorization": "Bearer wrong-test-service-token"}
+
+    for headers in ({}, invalid, admin_session):
+        assert authenticated_request(check_url, headers=headers)[0] == 401
+    status, headers, result = authenticated_request(check_url, headers=valid)
+    assert status == 200
+    assert headers["Cache-Control"] == "no-store"
+    assert result == {"ok": True}
+    assert authenticated_request(errors_url, headers=admin_session)[2] == {"errors": []}
+
+    status, _, result = authenticated_request(billing_url, headers=invalid)
+    assert status == 401 and result["code"] == "seat_integration_unauthorized"
+    status, _, result = authenticated_request(billing_url, headers=valid)
+    assert status == 200 and result == {"enabled": False, "protocol_version": 1}
+    status, _, result = authenticated_request(errors_url, headers=admin_session)
+    assert status == 200
+    assert [(row["operation"], row["reason"]) for row in result["errors"]] == [
+        (seat_errors.OPERATIONS["consumption.read"], seat_errors.REASONS["seat_integration_unauthorized"])
+    ]

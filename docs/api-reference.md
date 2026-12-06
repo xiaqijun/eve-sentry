@@ -226,6 +226,7 @@ SeAT 密钥管理使用独立的服务端 Bearer Token，不接受网页登录�
 | `POST` | `/api/v1/integrations/seat/keys` | 保存 Seat 已生成的密钥投影（`operation_id`、`key_id`、`account_id`、`key_prefix`、`key_hash`、`permissions`、`protocol_version`）；响应不含明文 |
 | `DELETE` | `/api/v1/integrations/seat/keys/{key_id}` | 幂等吊销 Seat 密钥；未知 ID 返回 `404`、`seat_key_not_found` |
 | `PUT` | `/api/v1/integrations/seat/account-nicknames` | 按账号 ID 批量更新 SeAT 昵称，成功返回 `200 {"ok":true}` |
+| `GET` | `/api/v1/integrations/seat/auth-check` | 检查 SeAT 服务令牌鉴权。有效令牌返回 `200 {"ok":true}`，接入启用时匿名或无效令牌返回 `401`，接入关闭时返回 `503`。匿名鉴权探针使用此路径并预期 `401`。检查结果写入 HTTP 访问日志。 |
 
 昵称同步使用同一 SeAT 服务端令牌。请求示例为 `{"accounts":[{"account_id":"<SeAT 账号 ID>","nickname":"阿蓝"}]}`。每批最多 200 个账号，昵称最多 64 个字符。空昵称清除旧值，遗漏的账号保留原值。Sentry 只为已签发过 SeAT 密钥的账号保存昵称。管理台按昵称显示用户和设备归属，缺少昵称时显示 `seat:<account_id>`。鉴权、密钥和计费归属始终使用稳定 ID。
 
