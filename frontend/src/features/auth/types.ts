@@ -128,6 +128,14 @@ export interface EsiGatewayHealth {
 }
 
 export interface EsiGatewaySnapshot {
+  transport_metrics?: {
+    requests: number;
+    attempts: number;
+    success: number;
+    final_errors: number;
+    sample_count: number;
+    p95_ms: number | null;
+  };
   gateway: {
     transport_mode?: "legacy" | "direct" | "relay";
     configured: boolean;

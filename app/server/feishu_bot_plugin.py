@@ -76,6 +76,12 @@ class FeishuBotPlugin:
                 self.runtime.stop()
 
     def snapshot(self) -> dict[str, Any]:
+        stats = None
+        if self.vault is not None:
+            try:
+                stats = self.vault.repository.bot_delivery_stats(self.id)
+            except Exception:
+                logger.warning("Could not read Feishu delivery counts")
         with self._lock:
             values = self._settings
             return {
@@ -83,6 +89,7 @@ class FeishuBotPlugin:
                 "credentials_configured": bool(values.webhook_url),
                 "running": bool(self.runtime and self.runtime.running),
                 "delivery_failed": bool(self.runtime and self.runtime.delivery_failed),
+                "delivery_stats": stats,
                 "editable": self.vault is not None and self._supported and not self.storage_error,
                 "configuration_error": self.storage_error, "revision": values.revision,
                 "fields": [

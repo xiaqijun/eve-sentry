@@ -1,3 +1,4 @@
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -36,6 +37,13 @@ def test_plugin_reuses_existing_credentials_and_reloads_only_its_worker(tmp_path
 
     transitions = []
     monkeypatch.setattr("app.server.qq_bot_plugin.QQBotRuntime", Worker)
+    reads = []
+
+    def read_stats(redis_url, app_id):
+        reads.append((redis_url, app_id))
+        return {"success": 3, "failed": 1}
+
+    monkeypatch.setattr("bot.src.eve_risk.delivery_stats.read_delivery_stats", read_stats)
     vault = Vault()
     server = SimpleNamespace(url="http://127.0.0.1:19000")
     config = QQBotRuntimeConfig(tmp_path, "", "first-app", "startup-secret", "", "redis://private-db/0")
@@ -54,8 +62,11 @@ def test_plugin_reuses_existing_credentials_and_reloads_only_its_worker(tmp_path
     assert transitions == [("start", "first-app")]
 
     [before] = integrations.snapshot()["platforms"]
+    assert before["delivery_stats"] == {"success": 3, "failed": 1}
+    assert reads[-1] == ("redis://private-db/0", "first-app")
     assert save()["revision"] == before["revision"]
     changed = save(app_id="second-app", app_secret="", redis_url="redis://private-db/1")
+    assert reads[-1] == ("redis://private-db/1", "second-app")
     assert plugin.config.app_secret == "startup-secret"
     assert plugin.config.redis_url.endswith("/1")
     assert plugin.runtime.config.events_url == "http://127.0.0.1:19000/api/v1/events"
@@ -84,4 +95,25 @@ def test_unreadable_config_does_not_reenable_the_startup_bot(tmp_path):
     plugin.start()
     status = plugin.snapshot()
     assert not status["enabled"] and not status["editable"] and status["configuration_error"]
+    assert status["delivery_stats"] is None
     assert plugin.runtime is None
+
+
+def test_missing_bundled_stats_keeps_reads_and_config_saves_available(tmp_path, monkeypatch):
+    monkeypatch.setitem(sys.modules, "bot.src.eve_risk.delivery_stats", None)
+    saved = []
+    vault = SimpleNamespace(load=lambda: "", save=lambda raw, now: saved.append(raw))
+    config = QQBotRuntimeConfig(tmp_path / "external-bot", "", "old-app", "secret", "", "")
+    integrations = BotIntegrations(QQBotPlugin(None, config, False, vault))
+
+    before, = integrations.snapshot()["platforms"]
+    assert before["delivery_stats"] is None
+    assert before["editable"]
+
+    after, = integrations.update({
+        "id": "qq", "revision": before["revision"], "enabled": False, "fields": {"app_id": "new-app"},
+    })["platforms"]
+    assert len(saved) == 1
+    assert after["revision"] != before["revision"]
+    assert after["delivery_stats"] is None
+    assert next(field["value"] for field in after["fields"] if field["key"] == "app_id") == "new-app"

@@ -1,32 +1,136 @@
-.bot-platform-list {
+.bot-panels {
   display: grid;
-  gap: var(--page-gap, 14px);
-  width: min(100%, 72rem);
+  flex: 1;
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+  grid-template-rows: auto minmax(min-content, 1fr);
+  width: 100%;
+  min-height: 0;
+  gap: var(--page-gap, 16px);
+  --bot-inset: var(--workspace-card-inset, clamp(16px, 1.7vw, 24px));
 }
 
-.sentry-workspace .management-content .bot-platform-card {
-  margin: 0;
+.bot-panel {
+  min-width: 0;
   border: 1px solid var(--pane-line);
   border-radius: var(--workspace-card-radius, 12px);
   background: var(--pane-surface);
-  box-shadow: none;
 }
 
-.bot-platform-card > .ui-card-header {
+.bot-overview {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px var(--bot-inset);
+}
+
+.bot-overview-primary, .bot-platform-title, .bot-panel-heading {
+  display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 8px;
-  padding: 8px 16px;
+}
+
+.bot-overview-icon, .bot-platform-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--pane-line);
+  border-radius: 10px;
+  background: var(--pane-well);
+  color: var(--text-secondary);
+}
+
+.bot-overview-icon svg, .bot-platform-icon svg { width: 18px; height: 18px; }
+.bot-overview-primary { gap: 12px; }
+.bot-overview-primary h2, .bot-overview-facts dt, .bot-platform-details {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+.bot-overview-primary strong { font-size: 22px; line-height: 1.2; }
+.bot-overview-primary strong, .bot-overview-facts dd { font-variant-numeric: tabular-nums; }
+.bot-overview-facts { display: flex; flex-wrap: wrap; gap: 12px clamp(32px, 5vw, 80px); margin: 0; }
+.bot-overview-facts dd { margin: 3px 0 0; font-size: 14px; }
+
+.bot-panel-heading {
+  margin: 0;
+  min-height: var(--workspace-heading-height, 44px);
+  padding: 0 var(--bot-inset);
   border-bottom: 1px solid var(--pane-line);
+  font-size: 15px;
+  font-weight: 600;
 }
+.bot-panel-heading svg, .bot-issue-list svg { width: 16px; height: 16px; color: var(--text-secondary); }
 
-.bot-platform-card > .ui-card-body {
-  padding: 12px 16px;
+.bot-platform-list, .bot-issue-list { list-style: none; padding: 0 var(--bot-inset); margin: 0; }
+.bot-platforms {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
-
-.bot-platform-card .ui-descriptions-item {
+.bot-platforms > .bot-panel-heading, .bot-issues > .bot-panel-heading { flex: none; }
+.bot-platforms > :is(.ui-empty, .ui-spin) { flex: 1; align-self: stretch; justify-content: center; min-height: 10rem; }
+.bot-platform-list {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.bot-platform-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
+  align-content: center;
+  gap: 12px;
+  padding-block: var(--bot-inset);
 }
+.bot-platform-row + .bot-platform-row, .bot-issue-list li + li { border-top: 1px solid var(--pane-line); }
+.bot-platform-title { flex-wrap: wrap; gap: 4px 8px; }
+.bot-platform-title h3, .bot-issue-list strong { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.bot-platform-details { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; }
+.bot-platform-body {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+  gap: var(--bot-inset);
+  margin-top: 4px;
+}
+.bot-platform-body h4 { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+.bot-delivery-counts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  padding: clamp(12px, 2vh, 22px) var(--bot-inset);
+  gap: 12px;
+  border-radius: 8px;
+  background: var(--pane-well);
+}
+.bot-delivery-counts dt, .bot-config-facts dt, .bot-stats-empty { color: var(--text-secondary); font-size: 12px; }
+.bot-delivery-counts dd { margin: 2px 0 0; font-size: clamp(20px, 2.4vh, 30px); line-height: 1.25; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.bot-count-failed { color: var(--warning-text); }
+.bot-stats-empty { margin: 0; }
+.bot-config-facts { margin: 0; }
+.bot-config-facts div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 12px; min-block-size: clamp(30px, 3.8vh, 50px); }
+.bot-config-facts div + div { border-top: 1px solid var(--pane-line); }
+.bot-config-facts dd { margin: 0; font-size: 13px; text-align: end; overflow-wrap: anywhere; }
+
+.bot-issues { display: flex; flex-direction: column; }
+.bot-issues > .ui-empty { flex: 1; padding: 12px var(--bot-inset); }
+.bot-issue-list { max-height: 9rem; overflow: auto; }
+.bot-issue-list li {
+  display: grid;
+  grid-template-columns: auto minmax(8rem, .35fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 12px;
+  min-height: var(--workspace-row-height, 46px);
+  padding-block: 8px;
+}
+.bot-issue-list svg { color: var(--warning-text); }
+.bot-issue-list span { font-size: 13px; overflow-wrap: anywhere; }
 
 .bot-platform-setup {
   display: grid;
@@ -38,4 +142,25 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+@media (min-width: 1001px) and (min-height: 600px) {
+  .bot-panels { grid-template-rows: auto minmax(12rem, 1fr); }
+  .bot-platform-list { min-height: 0; overflow-y: auto; }
+}
+
+@container console (max-width: 760px) {
+  .bot-panels { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(min-content, 1fr); }
+  .bot-overview { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .bot-overview-facts { gap: 12px 24px; }
+  .bot-issue-list { max-height: none; overflow: visible; }
+}
+
+@container console (max-width: 520px) {
+  .bot-panels { --bot-inset: 14px; gap: 12px; }
+  .bot-platform-row { gap: 8px; }
+  .bot-platform-body { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .bot-platform-row button { min-width: 44px; min-height: 44px; }
+  .bot-issue-list li { grid-template-columns: auto minmax(0, 1fr); }
+  .bot-issue-list span { grid-column: 2; }
 }

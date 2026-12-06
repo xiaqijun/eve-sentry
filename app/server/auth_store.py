@@ -214,6 +214,13 @@ def migrate_auth_schema(connection: Any) -> None:
             updated_at TEXT NOT NULL DEFAULT ''
         )
         """,
+        """
+        CREATE TABLE IF NOT EXISTS bot_delivery_totals (
+            platform_id TEXT PRIMARY KEY,
+            success BIGINT NOT NULL DEFAULT 0 CHECK (success >= 0),
+            failed BIGINT NOT NULL DEFAULT 0 CHECK (failed >= 0)
+        )
+        """,
     )
     for statement in statements:
         connection.execute(statement)
@@ -289,6 +296,20 @@ class AuthRepository:
         with self._connect() as connection:
             row = connection.execute("SELECT COUNT(*) AS count FROM auth_users").fetchone()
         return int(row["count"] if row is not None else 0)
+
+    def record_bot_delivery(self, platform_id: str, success: bool) -> None:
+        with self._connect() as connection:
+            connection.execute("""
+                INSERT INTO bot_delivery_totals (platform_id, success, failed)
+                VALUES (?, ?, ?)
+                ON CONFLICT (platform_id) DO UPDATE SET
+                    success = bot_delivery_totals.success + excluded.success,
+                    failed = bot_delivery_totals.failed + excluded.failed
+            """, (platform_id, int(success), int(not success)))
+
+    def bot_delivery_stats(self, platform_id: str) -> dict[str, int]:
+        row = self._one("SELECT success, failed FROM bot_delivery_totals WHERE platform_id = ?", (platform_id,))
+        return row if row is not None else {"success": 0, "failed": 0}
 
     def setting(self, key: str) -> str | None:
         row = self._one(

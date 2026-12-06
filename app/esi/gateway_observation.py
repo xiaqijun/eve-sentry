@@ -8,6 +8,27 @@ from app.esi.diagnostics import failure_summary
 from app.esi.transport import TransportEsiClient
 
 
+def transport_request_metrics(client, client_metrics):
+    """Project only the process counters and latency available without endpoint rows."""
+    if not isinstance(client, TransportEsiClient):
+        return None
+    if isinstance(client_metrics, dict) and (client_metrics.get("endpoints") or client_metrics.get("durations_ms")):
+        return None
+    telemetry = getattr(client.connections, "telemetry", None)
+    if telemetry is None:
+        return None
+    raw = telemetry.snapshot()
+    # TransportMetrics uses an empty Counter until the first logical request.
+    counts = {key: raw.get(key, 0) for key in ("requests", "attempts", "success", "final_errors")}
+    counts["sample_count"] = raw.get("sample_count")
+    if any(type(value) is not int or value < 0 for value in counts.values()):
+        return None
+    p95 = raw.get("p95_ms")
+    if p95 is not None and (type(p95) not in (int, float) or not 0 <= p95 < float("inf")):
+        return None
+    return {**counts, "p95_ms": p95}
+
+
 def transport_gateway(client):
     """Return None for legacy clients; direct transport has no relay to probe."""
     if not isinstance(client, TransportEsiClient):

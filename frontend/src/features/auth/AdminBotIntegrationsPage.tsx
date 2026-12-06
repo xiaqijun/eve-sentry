@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, MessageCircle, Send } from "lucide-react";
+import { Activity, Bot, CircleAlert, MessageCircle, Send, Settings2 } from "lucide-react";
 
 import { ManagementError, ManagementPageHeader } from "@/components/ManagementPage";
 import { useOperationFeedback } from "@/components/operationFeedback";
-import { Button, Card, Descriptions, Empty, Field, FormDialog, Input, Space, Spin, Switch, Tag } from "@/components/ui";
+import { Button, Empty, Field, FormDialog, Input, Spin, Switch, Tag } from "@/components/ui";
 import { ApiError, apiRequest } from "./api";
 import "./bot-integrations.css";
 
@@ -28,6 +28,7 @@ interface BotPlatform {
   credentials_configured: boolean;
   running: boolean;
   delivery_failed?: boolean;
+  delivery_stats?: { success: number; failed: number } | null;
   editable: boolean;
   configuration_error: boolean;
   revision: string;
@@ -104,23 +105,63 @@ function BotPlatformCard({ platform }: { platform: BotPlatform }) {
   const Icon = platform.id === "qq" ? MessageCircle : platform.id === "feishu" ? Send : Bot;
 
   return (
-    <Card
-      className="ui-management-card bot-platform-card"
-      title={<Space><Icon size={18} aria-hidden="true" /><span>{platform.title}</span></Space>}
-      extra={platform.editable && (
-        <Button aria-label={`配置${platform.title}`} aria-haspopup="dialog" onClick={() => setEditing(platform)}>配置</Button>
-      )}
-    >
-      <Descriptions column={{ xs: 1, sm: 2, lg: 3 }} data={[
-        { label: "启用状态", value: <Tag color={platform.enabled ? "blue" : "gray"}>{platform.enabled ? "已启用" : "未启用"}</Tag> },
-        { label: "应用凭据", value: <Tag color={platform.credentials_configured ? "green" : "gray"}>{platform.credentials_configured ? "已配置" : "未配置"}</Tag> },
-        { label: "机器人进程", value: <Tag color={platform.running ? "green" : platform.enabled ? "orange" : "gray"}>{platform.running ? "运行中" : "未运行"}</Tag> },
-      ]} />
-      <ManagementError error={platform.configuration_error ? "BOT 配置暂不可读取" : ""} />
-      {platform.delivery_failed && <Tag color="orange">最近投递失败</Tag>}
+    <li className="bot-platform-row">
+      <span className="bot-platform-icon" aria-hidden="true"><Icon /></span>
+      <div className="bot-platform-identity">
+        <div className="bot-platform-title">
+          <h3>{platform.title}</h3>
+          <Tag color={platform.running ? "green" : platform.enabled ? "orange" : "gray"}>
+            {platform.running ? "运行中" : "未运行"}
+          </Tag>
+        </div>
+        <div className="bot-platform-details">
+          {platform.configuration_error ? "配置状态未知" : <>
+            <span>{platform.enabled ? "已启用" : "未启用"}</span>
+            <span>凭据{platform.credentials_configured ? "已配置" : "未配置"}</span>
+          </>}
+        </div>
+      </div>
+      {platform.editable
+        ? <Button size="sm" icon={<Settings2 />} aria-label={`配置${platform.title}`}
+            aria-haspopup="dialog" onClick={() => setEditing(platform)}>配置</Button>
+        : <Tag>只读</Tag>}
+      <div className="bot-platform-body">
+        <section aria-label="发送统计">
+          <h4>发送统计</h4>
+          {platform.delivery_stats ? (
+            <dl className="bot-delivery-counts">
+              <div><dt>成功</dt><dd>{platform.delivery_stats.success.toLocaleString("zh-CN")}</dd></div>
+              <div><dt>失败</dt><dd className={platform.delivery_stats.failed > 0 ? "bot-count-failed" : undefined}>
+                {platform.delivery_stats.failed.toLocaleString("zh-CN")}
+              </dd></div>
+            </dl>
+          ) : <p className="bot-stats-empty">暂无统计</p>}
+        </section>
+        {platform.fields.length > 0 && !platform.configuration_error && (
+          <section aria-label="配置明细">
+            <h4>配置明细</h4>
+            <dl className="bot-config-facts">
+              {platform.fields.map(field => (
+                <div key={field.key}>
+                  <dt>{field.label}</dt>
+                  <dd>{field.configured ? (!field.secret && field.value) || "已配置" : "未配置"}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        )}
+      </div>
       {editing && <BotSettingsDialog platform={editing} close={() => setEditing(null)} />}
-    </Card>
+    </li>
   );
+}
+
+function platformIssues(platform: BotPlatform) {
+  const reasons: string[] = [];
+  if (platform.configuration_error) reasons.push("配置读取失败");
+  if (platform.delivery_failed) reasons.push("最近投递失败");
+  if (!platform.configuration_error && platform.enabled && !platform.running) reasons.push("已启用，进程未运行");
+  return reasons;
 }
 
 export function AdminBotIntegrationsPage() {
@@ -130,15 +171,44 @@ export function AdminBotIntegrationsPage() {
     retry: false,
   });
 
+  const platforms = data?.platforms;
+  const issues = (platforms ?? []).flatMap(platform => {
+    const reasons = platformIssues(platform);
+    return reasons.length ? [{ platform, reasons }] : [];
+  });
+
   return (
-    <section className="admin-shell bot-integrations-page">
+    <section className="content-page account-page ui-management-page bot-integrations-page">
       <ManagementPageHeader title="BOT 接入" loading={isFetching} refreshLabel="刷新状态" onRefresh={() => void refetch()} />
-      {isError ? <ManagementError error="读取 BOT 接入状态失败，请刷新重试。" /> :
-        isPending ? <Spin tip="正在读取接入状态" /> :
-        data.platforms.length === 0 ? <Empty description="暂无通知平台" /> :
-        <div className="bot-platform-list">
-          {data.platforms.map(platform => <BotPlatformCard key={platform.id} platform={platform} />)}
-        </div>}
+      {isError && <ManagementError error={platforms ? "刷新失败，当前显示上次读取的状态。" : "读取 BOT 接入状态失败，请刷新重试。"} />}
+      <div className="bot-panels">
+        <section className="bot-panel bot-overview" aria-label="接入概况">
+          <div className="bot-overview-primary">
+            <span className="bot-overview-icon" aria-hidden="true"><Bot /></span>
+            <div><h2>运行中</h2><strong>{platforms ? platforms.filter(platform => platform.running).length : "—"}</strong></div>
+          </div>
+          <dl className="bot-overview-facts">
+            <div><dt>通知平台</dt><dd>{platforms?.length ?? "—"}</dd></div>
+            <div><dt>异常平台</dt><dd>{platforms ? issues.length : "—"}</dd></div>
+          </dl>
+        </section>
+        <section className="bot-panel bot-issues" aria-labelledby="bot-issues-title">
+          <h2 className="bot-panel-heading" id="bot-issues-title"><Activity aria-hidden="true" />当前异常</h2>
+          {issues.length > 0 ? <ul className="bot-issue-list">{issues.map(({ platform, reasons }) => (
+            <li key={platform.id}>
+              <CircleAlert aria-hidden="true" />
+              <strong>{platform.title}</strong>
+              <span>{reasons.join("、")}</span>
+            </li>
+          ))}</ul> : <Empty description={isPending ? "正在读取状态" : platforms ? "暂无异常" : "暂无状态数据"} />}
+        </section>
+        <section className="bot-panel bot-platforms" aria-labelledby="bot-platforms-title">
+          <h2 className="bot-panel-heading" id="bot-platforms-title"><Settings2 aria-hidden="true" />平台配置</h2>
+          {isPending ? <Spin tip="正在读取接入状态" /> : platforms?.length
+            ? <ul className="bot-platform-list">{platforms.map(platform => <BotPlatformCard key={platform.id} platform={platform} />)}</ul>
+            : <Empty description={platforms ? "暂无通知平台" : "暂无平台数据"} />}
+        </section>
+      </div>
     </section>
   );
 }

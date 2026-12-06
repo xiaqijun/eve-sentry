@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, Card, Descriptions, Field, FormDialog, Input, Select, Space, Tag } from "@/components/ui";
-import { Network } from "lucide-react";
+import { Button, Field, FormDialog, Input, Select, Tag } from "@/components/ui";
 
 import { ManagementError } from "../../components/ManagementPage";
 import { useOperationFeedback } from "../../components/operationFeedback";
@@ -76,31 +75,29 @@ export function EsiGatewaySettingsPanel({ onSaved }: { onSaved: () => void }) {
     (!token.trim() && url === settings?.url && settings.token_configured)));
 
   return (
-    <Card className="ui-management-card" title={<Space><Network aria-hidden="true" size={17} /><span>ESI 网关接入</span></Space>} loading={loading}>
-      <Space direction="vertical" size="medium" style={{ width: "100%" }}>
-        <ManagementError error={editing ? "" : error} />
-        {settings ? (
-          <>
-            <Descriptions column={1} data={[
-              { label: "网关地址", value: settings.url || "未配置" },
-              { label: "服务令牌", value: <Tag color={settings.token_configured ? "green" : "gray"}>
-                {settings.token_configured ? "已配置" : "未配置"}
-              </Tag> },
-            ]} />
-            {settings.editable && (
-              <Space wrap>
-                <Button disabled={busy} aria-haspopup="dialog" onClick={() => {
-                  setUrl(settings.url);
-                  setEditing(true);
-                  setError("");
-                }}>编辑设置</Button>
-                <Button loading={busy} disabled={!settings.url || !settings.token_configured}
-                  onClick={() => void runCheck(false)}>测试连接</Button>
-              </Space>
-            )}
-          </>
-        ) : error && <Button onClick={() => void load()}>重新读取</Button>}
-      </Space>
+    <div className="esi-settings" role="group" aria-label="网关设置" aria-busy={loading}>
+      <ManagementError error={editing ? "" : error} />
+      {settings ? <>
+        <dl className="esi-settings-facts">
+          <div><dt>网关地址</dt><dd>{settings.url || "未配置"}</dd></div>
+          <div>
+            <dt>服务令牌</dt>
+            <dd><Tag color={settings.token_configured ? "green" : "gray"}>
+              {settings.token_configured ? "已配置" : "未配置"}
+            </Tag></dd>
+          </div>
+        </dl>
+        {settings.editable && <div className="esi-settings-actions">
+          <Button disabled={busy || loading} aria-haspopup="dialog" onClick={() => {
+            setUrl(settings.url);
+            setEditing(true);
+            setError("");
+          }}>编辑设置</Button>
+          <Button loading={busy} disabled={loading || !settings.url || !settings.token_configured}
+            onClick={() => void runCheck(false)}>测试连接</Button>
+        </div>}
+      </> : loading ? <span role="status">加载中…</span>
+        : error && <Button onClick={() => void load()}>重新读取</Button>}
       {editing && settings ? (
         <FormDialog
           title="ESI 网关设置"
@@ -123,6 +120,6 @@ export function EsiGatewaySettingsPanel({ onSaved }: { onSaved: () => void }) {
           <ManagementError error={error} />
         </FormDialog>
       ) : null}
-    </Card>
+    </div>
   );
 }
