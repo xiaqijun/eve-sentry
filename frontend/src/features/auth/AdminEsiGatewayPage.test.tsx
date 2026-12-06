@@ -174,10 +174,10 @@ describe("AdminEsiGatewayPage", () => {
     expectKpis({ "网关请求总数": "0", "网关缓存命中率": "0%", "平均上游延迟": "—", "网关错误": "—" });
   });
 
-  it.each(["direct", "relay"])("shows aggregate %s transport requests without inventing endpoints", async (mode) => {
+  it("shows aggregate direct transport requests without inventing endpoints", async () => {
     fetchEsiGatewayMock.mockResolvedValue({
       ...snapshot,
-      gateway: { configured: mode === "relay", reachable: true, transport_mode: mode },
+      gateway: { configured: false, reachable: true, transport_mode: "direct" },
       client_metrics: {},
       transport_metrics: { requests: 812, attempts: 804, success: 790, final_errors: 22, sample_count: 14, p95_ms: 577 },
     });
@@ -187,6 +187,48 @@ describe("AdminEsiGatewayPage", () => {
     expect(transport).toHaveTextContent("812");
     expect(transport).toHaveTextContent("577");
     expect(container.querySelector('[aria-label="端点请求"]')).toBeNull();
+  });
+
+  it("shows measured relay endpoint calls and windowed P95 without substituting transport totals", async () => {
+    const gateway = { ...snapshot.gateway, transport_mode: "relay" as const };
+    fetchEsiGatewayMock.mockResolvedValueOnce({
+      ...snapshot, gateway,
+      transport_metrics: { requests: 812, sample_count: 14, p95_ms: 577 },
+      client_metrics: { endpoints: {
+        get_character: { requests: 21, p95_ms: 0 }, get_system: { requests: 9, p95_ms: null },
+      } },
+    }).mockResolvedValueOnce({
+      ...snapshot, gateway: { ...gateway, reachable: false, health: undefined }, client_metrics: {},
+      transport_metrics: { requests: 812, sample_count: 14, p95_ms: 577 },
+    });
+    await renderPage();
+    const panel = container.querySelector('[aria-label="端点请求"]');
+    expect(panel).toBeVisible();
+    expect(panel).toHaveTextContent("调用次数");
+    expect(panel).toHaveTextContent("最近 5 分钟");
+    const rows = Array.from(panel!.querySelectorAll("tbody tr"), row =>
+      Array.from(row.querySelectorAll("th,td"), cell => cell.textContent?.trim()));
+    expect(rows).toEqual([["get_character", "21", "0"], ["get_system", "9", "—"]]);
+    expect(panel).not.toHaveTextContent("812");
+    const refresh = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "刷新观测")!;
+    await act(async () => refresh.click());
+    expect(panel).toHaveTextContent("暂无端点统计");
+    expect(panel).not.toHaveTextContent("get_character");
+    expect(container.querySelector('[aria-label="传输请求"]')).toBeNull();
+  });
+
+  it("keeps the relay endpoint panel empty before the first observed call", async () => {
+    fetchEsiGatewayMock.mockResolvedValue({
+      ...snapshot, gateway: { ...snapshot.gateway, transport_mode: "relay" },
+      client_metrics: { endpoints: {} },
+      transport_metrics: { requests: 17, sample_count: 0, p95_ms: null },
+    });
+    await renderPage();
+    const panel = container.querySelector('[aria-label="端点请求"]');
+    expect(panel).toBeVisible();
+    expect(panel).toHaveTextContent("暂无端点统计");
+    expect(panel?.querySelector("tbody")).toBeNull();
+    expect(container.querySelector('[aria-label="传输请求"]')).toBeNull();
   });
 
   it("labels legacy endpoint duration counts as samples, even with an empty endpoint map", async () => {
@@ -352,6 +394,114 @@ describe("AdminEsiGatewayPage", () => {
     });
     expect(document.querySelector('.toast-success[role="status"]')).toHaveTextContent("网关设置已保存");
     expect(container.querySelector(".admin-shell")).not.toHaveTextContent("网关设置已保存");
+  });
+
+  describe("inline gateway settings", () => {
+    const settingsPath = "/api/v1/admin/esi-gateway/settings";
+    const current = snapshot.gateway.url!;
+    const alternate = "http://10.233.53.18:8787";
+
+    function configureSettings(editable = true) {
+      const fallback = apiRequestMock.getMockImplementation()!;
+      apiRequestMock.mockImplementation(async (path, options) => {
+        if (path !== settingsPath) return fallback(path, options);
+        const updated = options?.body ? JSON.parse(options.body) : undefined;
+        return { settings: {
+          url: updated?.url ?? current, token_configured: true, revision: "configured-1",
+          allowed_urls: [current, alternate], editable,
+        } };
+      });
+      fetchEsiGatewayMock.mockResolvedValue(snapshot);
+    }
+
+    function buttonIn(parent: Element, label: string) {
+      const button = [...parent.querySelectorAll("button")].find(item => item.textContent?.trim() === label);
+      expect(button).toBeDefined();
+      return button!;
+    }
+
+    async function editSettings() {
+      const connection = container.querySelector('section[aria-label="ESI 网关接入"]')!;
+      await act(async () => buttonIn(connection, "编辑设置").click());
+      const form = connection.querySelector<HTMLFormElement>('form[aria-label="ESI 网关设置"]');
+      expect(form).toBeVisible();
+      expect(form!.closest('[role="dialog"], dialog')).toBeNull();
+      return form!;
+    }
+
+    async function selectAlternate(form: HTMLFormElement) {
+      // Radix scrolls the active option into view when keyboard focus changes.
+      const scroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
+      if (!scroll) Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+      try {
+        const trigger = form.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="网关地址"]')!;
+        const pressEnter = (element: Element) => act(async () => {
+          element.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        });
+        await pressEnter(trigger);
+        const option = [...document.querySelectorAll('[role="option"]')].find(item => item.textContent === alternate);
+        expect(option).toBeDefined();
+        await pressEnter(option!);
+        expect(trigger).toHaveTextContent(alternate);
+      } finally {
+        if (!scroll) Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+      }
+    }
+
+    async function enterToken(form: HTMLFormElement, value: string) {
+      const input = form.querySelector<HTMLInputElement>('input[type="password"]')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    }
+
+    it("discards the draft address and token on cancel and returns focus to edit", async () => {
+      configureSettings();
+      await renderPage();
+      const form = await editSettings();
+      await selectAlternate(form);
+      await enterToken(form, "a".repeat(32));
+      await act(async () => buttonIn(form, "取消").click());
+      expect(form).not.toBeInTheDocument();
+      await vi.waitFor(() => expect(buttonIn(container, "编辑设置")).toHaveFocus());
+      expect(apiRequestMock.mock.calls.some(([, options]) => options?.method === "POST")).toBe(false);
+      const reopened = await editSettings();
+      expect(reopened.querySelector('[role="combobox"]')).toHaveTextContent(current);
+      expect(reopened.querySelector('input[type="password"]')).toHaveValue("");
+    });
+
+    it("requires a new valid token for a different address and submits the configuration revision", async () => {
+      configureSettings();
+      await renderPage();
+      const form = await editSettings();
+      await selectAlternate(form);
+      const save = buttonIn(form, "测试并保存");
+      expect(save).toBeDisabled();
+      await enterToken(form, "t".repeat(31));
+      expect(save).toBeDisabled();
+      await enterToken(form, "令".repeat(32));
+      expect(save).toBeDisabled();
+      const token = "t".repeat(32);
+      await enterToken(form, token);
+      expect(save).toBeEnabled();
+      await act(async () => save.click());
+      const writes = apiRequestMock.mock.calls.filter(([, options]) => options?.method === "POST");
+      expect(writes).toHaveLength(1);
+      expect(writes[0][0]).toBe(settingsPath);
+      expect(JSON.parse(writes[0][1].body)).toEqual({ url: alternate, revision: "configured-1", token });
+      expect(form).not.toBeInTheDocument();
+    });
+
+    it("shows the configured address and token state without actions when settings are read-only", async () => {
+      configureSettings(false);
+      await renderPage();
+      const settings = container.querySelector('[aria-label="网关设置"]')!;
+      expect(settings).toHaveTextContent(current);
+      expect(settings).toHaveTextContent("已配置");
+      expect(settings).not.toHaveTextContent("编辑设置");
+      expect(settings).not.toHaveTextContent("测试连接");
+    });
   });
 
   it("recognizes relay and does not display legacy zero cache or latency", async () => {

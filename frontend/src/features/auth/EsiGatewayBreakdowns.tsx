@@ -11,7 +11,7 @@ type Props = {
   caches: CacheRow[];
   totals: NonNullable<EsiGatewaySnapshot["resolver_cache"]>["totals"];
   transport: EsiGatewaySnapshot["transport_metrics"];
-  transportMode: boolean;
+  transportMode: EsiGatewaySnapshot["gateway"]["transport_mode"];
   samplesOnly: boolean;
   stale: boolean;
   retainedEndpoints: boolean;
@@ -40,7 +40,7 @@ function Panel({ title, stale, children, icon }: { title: string; stale: boolean
 
 export function EsiGatewayBreakdowns({ endpoints, caches, totals, transport, transportMode, samplesOnly,
   stale, retainedEndpoints, loading }: Props) {
-  const transportOnly = transportMode && endpoints.length === 0;
+  const transportOnly = transportMode === "direct" && endpoints.length === 0;
   const maxCount = endpoints.reduce((max, row) => typeof row.count === "number" ? Math.max(max, row.count) : max, 0);
   const slowest = endpoints.reduce<EndpointRow | undefined>((current, row) =>
     typeof row.p95 === "number" && (!current || row.p95 > Number(current.p95)) ? row : current, undefined);
@@ -61,7 +61,7 @@ export function EsiGatewayBreakdowns({ endpoints, caches, totals, transport, tra
         </dl>
       </> : endpoints.length ? <>
         <div className="esi-featured">
-          <span>最高端点 P95</span><strong>{display(slowest?.p95, " ms")}</strong>
+          <span>{transportMode === "relay" ? "最高端点 P95 · 最近 5 分钟" : "最高端点 P95"}</span><strong>{display(slowest?.p95, " ms")}</strong>
           {slowest && <small>{slowest.endpoint}</small>}
         </div>
         <div className="esi-data-list" role="region" aria-label="端点请求列表" tabIndex={0}>

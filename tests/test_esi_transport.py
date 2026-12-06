@@ -2,6 +2,8 @@
 
 import io
 import ssl
+import time
+from concurrent.futures import ThreadPoolExecutor
 from email.message import Message
 from types import SimpleNamespace
 from urllib.error import HTTPError, URLError
@@ -10,6 +12,7 @@ from urllib.request import Request
 import pytest
 
 from app.esi.transport import EsiConnections, TransportEsiClient, configured_client
+from app.esi.transport_metrics import TransportMetrics
 
 
 class Response:
@@ -38,6 +41,107 @@ class Connection:
 
     def close(self):
         self.closed = True
+
+
+def test_relay_counts_only_attempted_http_calls_and_excludes_budget_wait(monkeypatch):
+    now = [100.0]
+    pool = EsiConnections(relay_host="10.1.2.3", relay_token="g" * 32, size=1)
+    connection = Connection([Response(), Response(status=429)])
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(pool, "_connection", lambda timeout: connection)
+
+    def permit(deadline):
+        now[0] += 1
+
+    def getresponse():
+        now[0] += 0.125
+        return connection.responses.pop(0)
+
+    monkeypatch.setattr(pool, "_permit", permit)
+    monkeypatch.setattr(connection, "getresponse", getresponse)
+    req = Request("https://esi.evetech.net/latest/characters/123/search/?search=private-name",
+                  headers={"Authorization": "Bearer test-token"})
+    pool(req, timeout=5)
+    with pytest.raises(HTTPError) as limited:
+        pool(req, timeout=5)
+    assert limited.value.code == 429
+    monkeypatch.delattr(pool, "_permit")
+    with pytest.raises(URLError, match="budget unavailable"):
+        pool(req, timeout=5)
+    with pytest.raises(URLError):
+        pool(Request("http://example.test/latest/characters/99/"), timeout=5)
+    assert len(connection.requests) == 2
+    assert pool.telemetry.endpoint_snapshot() == {"search_characters": {"requests": 2, "p95_ms": 125.0}}
+    assert pool.telemetry.snapshot()["requests"] == 4
+    assert pool.telemetry.snapshot()["attempts"] == 2
+    assert "endpoints" not in pool.telemetry.snapshot()
+
+
+def test_direct_calls_do_not_populate_the_relay_endpoint_statistics(monkeypatch):
+    pool = EsiConnections()
+    monkeypatch.setattr(pool, "_connection", lambda timeout: Connection([Response()]))
+    TransportEsiClient(pool).get_character(9)
+    assert pool.telemetry.endpoint_snapshot() == {}
+
+
+def test_relay_endpoint_labels_are_fixed_and_cover_client_operations():
+    telemetry = TransportMetrics()
+    now = time.monotonic()
+    routes = [
+        ("POST", "/latest/universe/ids/", "resolve_ids"),
+        ("POST", "/v3/universe/names/", "resolve_names"),
+        ("POST", "/characters/affiliation/", "get_character_affiliations"),
+        ("GET", "/characters/1/", "get_character"),
+        ("GET", "/corporations/2/", "get_corporation"),
+        ("GET", "/alliances/3/", "get_alliance"),
+        ("GET", "/universe/systems/4/", "get_system"),
+        ("GET", "/characters/5/search/", "search_characters"),
+        ("GET", "/characters/6/location/", "get_character_location"),
+        ("GET", "/characters/7/standings/", "get_character_standings"),
+        ("GET", "/characters/8/contacts/", "get_character_contacts"),
+        ("GET", "/corporations/9/contacts/", "get_corporation_contacts"),
+        ("GET", "/alliances/10/contacts/", "get_alliance_contacts"),
+    ]
+    for method, path, _ in routes:
+        telemetry.record_relay_attempt(method, path, now, now)
+    for path in ("/private-value/", "/characters/private-value/", "/characters/{id}/", "/universe/names/"):
+        telemetry.record_relay_attempt("GET", path, now, now)
+    assert telemetry.endpoint_snapshot() == {
+        label: {"requests": 1, "p95_ms": 0} for _, _, label in routes
+    }
+
+
+def test_relay_p95_is_per_endpoint_bounded_and_expires_independently_of_counts(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    telemetry = TransportMetrics()
+    for duration in range(1, 21):
+        telemetry.record_relay_attempt("GET", "/characters/1/", now[0] - duration, now[0])
+    assert telemetry.endpoint_snapshot()["get_character"] == {"requests": 20, "p95_ms": 19000}
+    for _ in range(80):
+        telemetry.record_relay_attempt("GET", "/characters/1/", now[0] - 1, now[0])
+    now[0] += 1
+    telemetry.record_relay_attempt("GET", "/corporations/2/", now[0], now[0])
+    for i in range(1000):
+        telemetry.record_relay_attempt("GET", f"/characters/{i}/", now[0], now[0])
+    assert telemetry.endpoint_snapshot()["get_character"] == {"requests": 1100, "p95_ms": 0}
+    now[0] += 301
+    assert telemetry.endpoint_snapshot() == {
+        "get_character": {"requests": 1100, "p95_ms": None},
+        "get_corporation": {"requests": 1, "p95_ms": None},
+    }
+
+
+def test_concurrent_relay_attempts_are_counted_once_each():
+    telemetry = TransportMetrics()
+    now = time.monotonic()
+
+    def record(character_id):
+        telemetry.record_relay_attempt("GET", f"/characters/{character_id}/", now, now)
+
+    with ThreadPoolExecutor(max_workers=4) as workers:
+        list(workers.map(record, range(120)))
+    assert telemetry.endpoint_snapshot() == {"get_character": {"requests": 120, "p95_ms": 0}}
 
 
 def test_pool_reuses_fully_read_responses_and_preserves_304(monkeypatch):

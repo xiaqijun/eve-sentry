@@ -120,7 +120,8 @@ export function AdminEsiGatewayPage() {
           && next.gateway.transport_mode === current.gateway.transport_mode
           && (!next.gateway.url || next.gateway.url === current.gateway.url)
           && current.gateway.health;
-        const keepClientMetrics = !Object.keys(next.client_metrics || {}).length && !!Object.keys(current.client_metrics || {}).length;
+        const keepClientMetrics = next.gateway.transport_mode !== "relay"
+          && !Object.keys(next.client_metrics || {}).length && !!Object.keys(current.client_metrics || {}).length;
         return keepLastHealth
           ? {
             ...next,
@@ -182,8 +183,9 @@ export function AdminEsiGatewayPage() {
     }))
     .sort((a, b) => numberValue(b.lookups) - numberValue(a.lookups)), [snapshot.resolver_cache?.namespaces]);
   const hasEndpointCounts = !!Object.keys(snapshot.client_metrics.endpoints || {}).length;
+  const legacyDurations = relayMode ? undefined : snapshot.client_metrics.durations_ms;
   const latencyRows = useMemo(() => Object.entries(
-    (hasEndpointCounts ? snapshot.client_metrics.endpoints : snapshot.client_metrics.durations_ms) || {},
+    (hasEndpointCounts ? snapshot.client_metrics.endpoints : legacyDurations) || {},
   )
     .map(([endpoint, values]) => ({
       key: endpoint,
@@ -197,7 +199,7 @@ export function AdminEsiGatewayPage() {
       p50: measured("p50_ms" in values ? values.p50_ms : values.p50),
       p95: measured("p95_ms" in values ? values.p95_ms : values.p95),
     }))
-    .sort((a, b) => numberValue(b.count) - numberValue(a.count)), [hasEndpointCounts, snapshot.client_metrics.endpoints, snapshot.client_metrics.durations_ms]);
+    .sort((a, b) => numberValue(b.count) - numberValue(a.count)), [hasEndpointCounts, snapshot.client_metrics.endpoints, legacyDurations]);
   const cacheMisses = measured(health.cache_misses ?? health.upstream_requests ?? health.requests);
   const cacheRate = measuredRate(health.cache_hit_rate);
   const hasSnapshot = snapshot !== EMPTY_SNAPSHOT;
@@ -257,7 +259,7 @@ export function AdminEsiGatewayPage() {
       {!detailsOpen && (
         <EsiGatewayBreakdowns endpoints={latencyRows} caches={resolverCacheRows}
           totals={snapshot.resolver_cache?.totals} transport={snapshot.transport_metrics}
-          transportMode={directMode || relayMode}
+          transportMode={snapshot.gateway.transport_mode}
           samplesOnly={!hasEndpointCounts}
           stale={staleSnapshot} retainedEndpoints={Boolean(snapshot.retainedClientMetrics)} loading={!hasSnapshot && loading} />
       )}
@@ -344,7 +346,7 @@ export function AdminEsiGatewayPage() {
               </details>
             </Card>
             <Card className="ui-management-card" title={<Space><Activity aria-hidden="true" size={17} /><span>远端客户端请求</span></Space>}
-              extra={<Typography.Text type="secondary">最近 1000 次调用</Typography.Text>}>
+              extra={<Typography.Text type="secondary">{relayMode ? "P95 · 最近 5 分钟" : "最近 1000 次调用"}</Typography.Text>}>
               <GatewayMetricTable rows={latencyRows} loading={loading} empty="暂无远端 ESI 请求记录"
                 name={{ title: "端点", dataIndex: "endpoint" }}
                 visible={[{ title: "调用次数", dataIndex: "count" }, { title: "P95 (ms)", dataIndex: "p95" }]}

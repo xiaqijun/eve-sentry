@@ -85,7 +85,7 @@ OAuth2 token 仅服务端保存，不下发客户端、SeAT 或 Gateway。
 `configured=true` 表示已配置 relay，`reachable=true` 仅表示健康检查成功，不保证 ESI 上游成功。
 直连返回 `configured=false, reachable=false, transport_mode=direct`，不是网关故障；旧 Gateway 返回保持兼容。
 Relay 的 `health.relay` 提供可选 `requests/attempts/active/connected/connect_errors/stream_errors` 计数，
-单位为连接/隧道，不是 ESI 请求。Relay 不提供业务缓存命中率或 ESI 请求级延迟，缺失指标不能填成 0。
+单位为连接或隧道。经 Relay 发出的 ESI 请求由 Sentry 统计，见下文的 `client_metrics.endpoints`。
 探测不携带 ESI/网关令牌、不使用本地代理、不自动重试或切换出口，响应体限 64 KiB，socket 超时 2 秒并检查读取总预算。
 异常仅返回脱敏类别。管理员认证边界、公共 health 和 ESI 请求调度不变。
 
@@ -554,10 +554,17 @@ Gateway 的 `requests` 是总请求数，`upstream_requests` 是实际访问 ESI
 为最近 60 秒请求率，`endpoints` 提供端点级拆分。`client_metrics` 同样包含 `totals`、
 `endpoints` 和兼容保留的 `counts`/`durations_ms`。
 
-直连和 Relay 客户端无端点明细时，此管理员接口另提供顶层 `transport_metrics`。其中
+Relay 模式的 `client_metrics.endpoints` 以固定操作名为键，例如 `get_character`、
+`get_corporation` 和 `get_character_contacts`。每行的 `requests` 累计该端点实际发起的 HTTP 调用，
+包含发送后失败的尝试。不同 ID 或搜索参数汇总到同一端点，分页逐次计数。连接池、限流预算或地址校验
+在发送前拒绝的调用不计入。每个端点的 `p95_ms` 按最近 300 秒内至多 1000 个实际尝试的耗时计算，
+从开始发送计至读取结束或失败。窗口内没有样本时返回 `null`，累计次数继续保留。
+计数自 Sentry 进程启动开始，没有调用记录时返回空对象。旧版本可缺少此字段。
+
+Relay 另提供顶层 `transport_metrics`，直连客户端在缺少端点明细时也提供该字段。其中
 `requests`、`attempts`、`success` 和 `final_errors` 分别是本进程的逻辑请求数、实际尝试数、
 成功数（HTTP 200–399）和最终失败数。`sample_count` 与 `p95_ms` 使用最近 300 秒内最多
-1000 个请求的延迟样本，无样本时分别返回 `0` 和 `null`。旧业务网关或已有端点明细时省略该字段。
+1000 个请求的延迟样本，无样本时分别返回 `0` 和 `null`。旧业务网关省略该字段。
 
 历史报告和观察记录支持显式游标分页。首个请求传 `cursor=start`，后续请求原样传回
 `next_cursor`；`next_cursor` 为 `null` 表示结束。普通列表和分页默认每次最多 100 条，
