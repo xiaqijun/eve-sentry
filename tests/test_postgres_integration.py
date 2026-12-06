@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -23,6 +24,34 @@ if not POSTGRES_DSN:
 psycopg = pytest.importorskip("psycopg")
 sql = pytest.importorskip("psycopg.sql")
 make_conninfo = pytest.importorskip("psycopg.conninfo").make_conninfo
+
+
+def test_postgres_seat_error_retention_under_concurrent_writes() -> None:
+    schema_name = f"eve_sentry_ci_{uuid.uuid4().hex}"
+    isolated_dsn = make_conninfo(POSTGRES_DSN, options=f"-csearch_path={schema_name}")
+    with psycopg.connect(POSTGRES_DSN) as connection:
+        connection.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema_name)))
+    store = None
+    try:
+        store = PostgreSQLIntelStore(isolated_dsn, systems={}, links=[])
+        repository = AuthRepository(store._connect)
+
+        def write_batch():
+            for _ in range(26):
+                repository.record_seat_error(operation="settings.read", reason="forbidden")
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futures = [pool.submit(write_batch) for _ in range(4)]
+            for future in futures:
+                future.result()
+        with store._connect() as connection:
+            assert connection.execute("SELECT COUNT(*) AS n FROM seat_recent_errors").fetchone()["n"] == 100
+        assert [row["id"] for row in repository.list_seat_errors()] == [str(i) for i in range(104, 84, -1)]
+    finally:
+        if store is not None:
+            store.close()
+        with psycopg.connect(POSTGRES_DSN) as connection:
+            connection.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema_name)))
 
 
 def test_postgres_schema_persistence_and_retention_contract() -> None:

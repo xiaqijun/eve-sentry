@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import hmac
+import time
 from collections import Counter
+from dataclasses import dataclass
 from hashlib import sha256
 from http import HTTPStatus
 from http.cookies import SimpleCookie
@@ -12,6 +14,7 @@ from ipaddress import ip_address
 from typing import Any
 from urllib.parse import unquote
 
+from app.server import seat_errors
 from app.server.auth import (
     LOCAL_CLIENT_KEY_TYPE,
     SESSION_COOKIE_NAME,
@@ -287,10 +290,37 @@ def _is_legacy_client_route(method: str, path: str) -> bool:
     return False
 
 
+_SEAT_ADMIN_PATH = "/api/v1/admin/seat-integration"
+_SEAT_SERVICE_PATH = "/api/v1/integrations/seat"
+_SEAT_ERROR_OPERATIONS = {
+    ("GET", _SEAT_ADMIN_PATH): "settings.read",
+    ("POST", _SEAT_ADMIN_PATH): "settings.update",
+    ("POST", _SEAT_ADMIN_PATH + "/copy-token"): "token.copy",
+    ("GET", _SEAT_ADMIN_PATH + "/activity"): "activity.read",
+    ("GET", _SEAT_ADMIN_PATH + "/usage"): "usage.read",
+    ("POST", _SEAT_SERVICE_PATH + "/keys"): "keys.create",
+    ("PUT", _SEAT_SERVICE_PATH + "/account-nicknames"): "nicknames.sync",
+    ("PUT", _SEAT_SERVICE_PATH + "/alert-consumption"): "consumption.update",
+    ("GET", _SEAT_SERVICE_PATH + "/alert-consumption"): "consumption.read",
+    ("GET", _SEAT_SERVICE_PATH + "/monitor-contributions"): "contributions.read",
+    ("GET", _SEAT_SERVICE_PATH + "/client-usage"): "client_usage.read",
+}
+
+
+@dataclass
+class _SeatErrorContext:
+    operation: str
+    actor_user_id: str | None = None
+    key_id: str | None = None
+    account_id: str | None = None
+
+
 class AuthHttpMixin:
     """Mixin used by the standard-library request handler."""
 
     _auth_principal: AuthPrincipal | None = None
+    _seat_error_context: _SeatErrorContext | None = None
+    _seat_integration_authenticated = False
 
     def _auth_service(self) -> AuthService | None:
         return getattr(type(self), "auth_service", None)
@@ -298,7 +328,13 @@ class AuthHttpMixin:
     def _authorize_request(self, method: str, path: str) -> bool:
         service = self._auth_service()
         self._auth_principal = None
-        if self._is_seat_integration_request(method, path):
+        is_service_route = self._is_seat_integration_request(method, path)
+        operation = _SEAT_ERROR_OPERATIONS.get((method, path))
+        if is_service_route and method == "DELETE":
+            operation = "keys.revoke"
+        if operation:
+            self._seat_error_context = _SeatErrorContext(operation)
+        if is_service_route:
             return self._authorize_seat_integration_request()
         if service is None:
             return True
@@ -336,6 +372,8 @@ class AuthHttpMixin:
                     raise AuthError("authentication is required", 401, "authentication_required")
                 principal = service.authenticate_session(session_token)
 
+            if self._seat_error_context and principal.auth_type == "session":
+                self._seat_error_context.actor_user_id = principal.user_id
             local_client = principal.api_key_type == LOCAL_CLIENT_KEY_TYPE
             if (
                 (client_route or legacy_client_route)
@@ -402,6 +440,31 @@ class AuthHttpMixin:
 
         self._auth_principal = principal
         return True
+
+    def _record_seat_failure(self, reason: str | None) -> None:
+        """Record one recognized failed operation without changing the response."""
+        context = getattr(self, "_seat_error_context", None)
+        if context is None:
+            return
+        self._seat_error_context = None
+        try:
+            verified_service = self._seat_integration_authenticated
+            if not verified_service and not context.actor_user_id:
+                with self._seat_error_sample_lock:
+                    now = time.monotonic()
+                    if now < self._seat_error_next_sample.get(context.operation, 0):
+                        return
+                    self._seat_error_next_sample[context.operation] = now + 60
+            self._seat_integration_repository().record_seat_error(
+                operation=context.operation,
+                reason=reason if isinstance(reason, str) and reason in seat_errors.REASONS else "request_failed",
+                actor_user_id=context.actor_user_id,
+                key_id=context.key_id if verified_service else None,
+                account_id=context.account_id if verified_service else None,
+            )
+        except Exception:
+            # The original operation and its response remain authoritative.
+            return
 
     def _is_seat_integration_request(self, method: str, path: str) -> bool:
         """Identify Seat integration methods before browser auth middleware."""
@@ -483,7 +546,9 @@ class AuthHttpMixin:
             startup_token = str(getattr(type(self), "seat_integration_token", "") or "").strip()
             response: dict[str, Any] = {}
             if write:
-                settings, generated = service.apply_seat_integration_settings(self._read_optional_json(), startup_token)
+                settings, generated = service.apply_seat_integration_settings(
+                    self._read_optional_json(), startup_token, actor_user_id=principal.user_id,
+                )
                 if generated:
                     response["service_token"] = generated
             else:
@@ -520,6 +585,9 @@ class AuthHttpMixin:
             "/api/v1/admin/esi-gateway/settings",
             "/api/v1/admin/personnel-settings",
             "/api/v1/admin/seat-integration",
+            "/api/v1/admin/seat-integration/activity",
+            "/api/v1/admin/seat-integration/usage",
+            "/api/v1/admin/seat-integration/errors",
         }
         if path not in auth_paths:
             return False
@@ -533,6 +601,27 @@ class AuthHttpMixin:
             self._handle_bot_integrations(write=False)
             return True
         principal = self._require_principal()
+        if path in {
+            "/api/v1/admin/seat-integration/activity", "/api/v1/admin/seat-integration/usage",
+            "/api/v1/admin/seat-integration/errors",
+        }:
+            if not principal.is_admin or principal.auth_type != "session":
+                self._send_auth_error(AuthError("请使用管理员会话", 403, "admin_session_required"))
+            elif path == "/api/v1/admin/seat-integration/usage":
+                self._handle_seat_admin_usage()
+            elif path == "/api/v1/admin/seat-integration/errors":
+                try:
+                    errors = service.repository.list_seat_errors()
+                except Exception:
+                    self._send_auth_json(
+                        {"error": "SeAT error history is unavailable", "code": "integration_storage_error"},
+                        HTTPStatus.SERVICE_UNAVAILABLE,
+                    )
+                else:
+                    self._send_auth_json({"errors": errors})
+            else:
+                self._send_auth_json({"activity": service.repository.list_seat_activity()})
+            return True
         if path == "/api/v1/auth/me":
             user = service.repository.user_by_id(principal.user_id)
             payload = principal.to_dict()
@@ -881,6 +970,8 @@ class AuthHttpMixin:
         status: HTTPStatus = HTTPStatus.OK,
         cookie: str = "",
     ) -> None:
+        if status >= 400:
+            self._record_seat_failure(payload.get("code"))
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self._send_common_headers("application/json; charset=utf-8", len(body))

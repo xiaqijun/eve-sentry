@@ -33,7 +33,9 @@ from app.server.source_authority import (
 )
 from app.server.system_state import realtime_event_payload
 from app.server.monitoring_scope import current_scope, in_scope
-from app.server.map_settings import handle_settings, install_scope, static_topology, sync_catalogue_scope
+from app.server.map_settings import (
+    handle_settings, install_scope, static_topology, sync_catalogue_scope, system_names_for_ids,
+)
 from app.server.seat_billing import (
     SEAT_BILLING_PROTOCOL_VERSION,
     SeatBillingError,
@@ -1273,7 +1275,8 @@ class IntelHTTPServer:
 
     def _make_handler(self):
         class Handler(IntelRequestHandler):
-            pass
+            _seat_error_sample_lock = threading.Lock()
+            _seat_error_next_sample: dict[str, float] = {}
 
         Handler.auth_service = self.auth_service
         Handler.seat_integration_token = self.seat_integration_token
@@ -1290,9 +1293,16 @@ class IntelRequestHandler(AuthHttpMixin, BaseHTTPRequestHandler):
         """Serve one request and emit one structured access-log record."""
         self._request_id = uuid.uuid4().hex
         self._response_status = None
+        self._seat_error_context = None
+        self._seat_integration_authenticated = False
+        self._auth_principal = None
         started_at = time.perf_counter()
         try:
             super().handle_one_request()
+        except Exception:
+            if self._response_status is None:
+                self._record_seat_failure("request_failed")
+            raise
         finally:
             if getattr(self, "raw_requestline", b""):
                 self._log_access_request(started_at)
@@ -2312,6 +2322,9 @@ class IntelRequestHandler(AuthHttpMixin, BaseHTTPRequestHandler):
             operation_id = str(payload.get("operation_id") or "").strip()
             key_id = str(payload.get("key_id") or "").strip()
             account_id = str(payload.get("account_id") or "").strip()
+            if self._seat_integration_authenticated and self._seat_error_context:
+                self._seat_error_context.key_id = key_id if 0 < len(key_id) <= 128 else None
+                self._seat_error_context.account_id = account_id if 0 < len(account_id) <= 128 else None
             protocol_version = payload.get("protocol_version")
             if not operation_id or len(operation_id) > 128:
                 raise SeatIntegrationError(
@@ -2507,6 +2520,8 @@ class IntelRequestHandler(AuthHttpMixin, BaseHTTPRequestHandler):
                 HTTPStatus.NOT_FOUND,
             )
             return
+        if self._seat_integration_authenticated and self._seat_error_context and len(key_id) <= 128:
+            self._seat_error_context.key_id = key_id
         try:
             repository = self._seat_integration_repository()
             result = repository.revoke_seat_integration_key(
@@ -2660,6 +2675,27 @@ class IntelRequestHandler(AuthHttpMixin, BaseHTTPRequestHandler):
             )
             return
         self._send_json(result)
+
+    def _handle_seat_admin_usage(self) -> None:
+        try:
+            usage = self._seat_billing_repository().recent_admin_usage()
+            if usage:
+                names = system_names_for_ids(
+                    self._store(), self._map_config_store(), {row["system_id"] for row in usage},
+                )
+                for row in usage:
+                    row["system_name"] = names.get(row["system_id"])
+        except SeatIntegrationError as exc:
+            self._send_auth_json({"error": str(exc), "code": exc.code}, exc.status)
+            return
+        except Exception:
+            logger.exception("Seat admin usage read failed")
+            self._send_auth_json(
+                {"error": "Seat billing storage is unavailable", "code": "billing_storage_error"},
+                HTTPStatus.SERVICE_UNAVAILABLE,
+            )
+            return
+        self._send_auth_json({"usage": usage})
 
     def _handle_seat_client_usage_get(self, query_string: str) -> None:
         """Export authenticated client online intervals to Seat."""
@@ -5378,6 +5414,8 @@ class IntelRequestHandler(AuthHttpMixin, BaseHTTPRequestHandler):
         payload: dict[str, Any],
         status: HTTPStatus = HTTPStatus.OK,
     ) -> None:
+        if status >= 400:
+            self._record_seat_failure(payload.get("code"))
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self._send_common_headers("application/json; charset=utf-8", len(body))

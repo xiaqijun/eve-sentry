@@ -7,9 +7,14 @@ but no authorization path reads or writes them anymore.
 from __future__ import annotations
 
 import json
+import logging
 from datetime import UTC, datetime
 from typing import Any, Callable
 
+from app.server import seat_errors
+
+
+logger = logging.getLogger(__name__)
 
 class LocalClientKeyConflict(RuntimeError):
     """An account already has a key or its rotation target changed."""
@@ -170,6 +175,22 @@ def migrate_auth_schema(connection: Any) -> None:
         )
         """,
         """
+        CREATE TABLE IF NOT EXISTS seat_error_sequence (
+            singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+            last_sequence BIGINT NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS seat_recent_errors (
+            slot INTEGER PRIMARY KEY CHECK (slot BETWEEN 0 AND 99),
+            sequence_id BIGINT NOT NULL,
+            operation TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            account_name TEXT,
+            created_at TEXT NOT NULL
+        )
+        """,
+        """
         CREATE TABLE IF NOT EXISTS auth_external_accounts (
             provider TEXT NOT NULL,
             account_id TEXT NOT NULL,
@@ -279,7 +300,9 @@ class AuthRepository:
     def set_setting(self, key: str, value: str, updated_at: str) -> None:
         self.set_settings({key: value}, updated_at)
 
-    def set_settings(self, settings: dict[str, str], updated_at: str) -> None:
+    def set_settings(
+        self, settings: dict[str, str], updated_at: str, *, audits: list[dict[str, Any]] | None = None,
+    ) -> None:
         with self._connect() as connection:
             connection.executemany(
                 """
@@ -291,6 +314,8 @@ class AuthRepository:
                 """,
                 [(str(key), str(value), str(updated_at)) for key, value in settings.items()],
             )
+            for audit in audits or ():
+                self._insert_audit(connection, audit)
 
     def create_user(
         self,
@@ -1188,6 +1213,66 @@ class AuthRepository:
                 row["details"] = json.loads(str(row.pop("details_json", "{}")))
             except json.JSONDecodeError:
                 row["details"] = {}
+        return rows
+
+    def list_seat_activity(self) -> list[dict[str, Any]]:
+        return self._all(
+            """
+            SELECT events.audit_id AS id, events.action, events.created_at,
+                   users.username AS actor_name,
+                   COALESCE(NULLIF(names.nickname, ''), 'seat:' || NULLIF(keys.account_id, '')) AS account_name
+            FROM auth_audit_log AS events
+            LEFT JOIN auth_users AS users ON users.user_id = events.actor_user_id
+                AND events.action NOT IN ('seat_key.created', 'seat_key.revoked')
+            LEFT JOIN seat_integration_keys AS keys ON keys.key_id = events.target_user_id
+                AND events.action IN ('seat_key.created', 'seat_key.revoked')
+            LEFT JOIN seat_account_nicknames AS names ON names.account_id = keys.account_id
+            WHERE events.action IN ('seat.integration.enabled', 'seat.integration.disabled',
+                                    'seat.integration.token_updated', 'seat.integration.token_copy',
+                                    'seat_key.created', 'seat_key.revoked')
+            ORDER BY events.created_at DESC, events.audit_id DESC LIMIT 20
+            """,
+            (),
+        )
+
+    def record_seat_error(
+        self, *, operation: str, reason: str, actor_user_id: str | None = None,
+        key_id: str | None = None, account_id: str | None = None,
+    ) -> None:
+        if operation not in seat_errors.OPERATIONS:
+            return
+        safe_reason = reason if reason in seat_errors.REASONS else "request_failed"
+        try:
+            with self._connect() as connection:
+                # A single transactional counter orders writers across processes.
+                counter = connection.execute("""
+                    INSERT INTO seat_error_sequence (singleton, last_sequence) VALUES (1, 1)
+                    ON CONFLICT (singleton) DO UPDATE SET last_sequence = seat_error_sequence.last_sequence + 1
+                    RETURNING last_sequence
+                """).fetchone()
+                sequence = counter["last_sequence"]
+                name = seat_errors.error_account_name(connection, operation, safe_reason, actor_user_id, key_id, account_id)
+                connection.execute(
+                    """
+                    INSERT INTO seat_recent_errors (slot, sequence_id, operation, reason, account_name, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (slot) DO UPDATE SET sequence_id = excluded.sequence_id,
+                        operation = excluded.operation, reason = excluded.reason,
+                        account_name = excluded.account_name, created_at = excluded.created_at
+                    """,
+                    (sequence % 100, sequence, operation, safe_reason, name, datetime.now(UTC).isoformat()),
+                )
+        except Exception as exc:
+            logger.warning("SeAT error record could not be saved (%s)", type(exc).__name__)
+
+    def list_seat_errors(self) -> list[dict[str, Any]]:
+        rows = self._all("""
+            SELECT CAST(sequence_id AS TEXT) AS id, created_at, operation, reason, account_name
+            FROM seat_recent_errors ORDER BY sequence_id DESC LIMIT 20
+        """)
+        for row in rows:
+            row["operation"] = seat_errors.OPERATIONS.get(row["operation"], "接入操作")
+            row["reason"] = seat_errors.REASONS.get(row["reason"], "操作失败")
         return rows
 
     def ensure_identity_job(self, record: dict[str, Any]) -> dict[str, Any]:

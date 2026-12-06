@@ -614,6 +614,25 @@ class SeatBillingRepository:
             "created": created,
         }
 
+    def recent_admin_usage(self) -> list[dict[str, Any]]:
+        """Return the twenty latest recorded, attributed alert-client intervals."""
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT u.usage_id AS id, u.system_id, u.started_at, u.ended_at,
+                       u.duration_seconds,
+                       COALESCE(NULLIF(TRIM(n.nickname), ''), 'seat:' || u.account_id) AS account_name
+                FROM seat_client_usage AS u
+                LEFT JOIN seat_account_nicknames AS n ON n.account_id = u.account_id
+                WHERE TRIM(u.account_id) <> '' AND TRIM(u.key_id) <> ''
+                  AND TRIM(u.client_id) <> '' AND TRIM(u.system_id) <> ''
+                  AND u.duration_seconds > 0
+                ORDER BY u.created_at DESC, u.usage_id DESC
+                LIMIT 20
+                """
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def list_client_usage(self, *, after: str = "", limit: int = 100) -> dict[str, Any]:
         """Return authenticated client online intervals in stable cursor order."""
         page_limit = max(1, min(500, int(limit)))

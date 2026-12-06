@@ -38,7 +38,7 @@ Relay 展示连接和当前隧道计数，不把旧 JSON 缓存的零计数当�
 | `/dashboard` | 实时处置工作台 | 认证关闭时公开，否则需登录 |
 | `/admin/users` | 用户管理 | 管理员 |
 | `/admin/clients` | 客户端管理 | 管理员 |
-| `/admin/seat-integration` | SeAT 接入与服务令牌 | 管理员 |
+| `/admin/seat-integration` | 运行模式、服务鉴权和令牌；接入日志显示操作人或密钥归属，消费日志显示预警用时，异常日志显示发生时间、失败原因及可核实的关联账号 | 管理员 |
 | `/admin/bot-integrations` | BOT 接入与配置 | 管理员 |
 | `/admin/esi-gateway` | ESI 网关接入配置、连接测试和运行观测 | 管理员 |
 | `/login` | 管理员和普通用户平台账号密码登录 | 未登录用户 |
