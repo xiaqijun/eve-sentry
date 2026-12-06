@@ -139,6 +139,8 @@ class EsiConnections:
             headers = dict(request.header_items())
             # Gateway credentials only occur in CONNECT, never in the ESI request.
             self.local.attempted = True
+            if relay_target[0]:
+                self.local.relay_started_at = time.monotonic()
             connection.request(request.get_method(), parsed.path + ("?" + parsed.query if parsed.query else ""),
                                body=request.data, headers=headers)
             response = connection.getresponse()

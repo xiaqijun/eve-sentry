@@ -215,7 +215,7 @@ export interface EsiGatewaySnapshot {
       last_ms?: number;
       average_ms?: number;
       p50_ms?: number;
-      p95_ms?: number;
+      p95_ms?: number | null;
     }>;
     durations_ms?: Record<string, {
       count?: number;

@@ -3038,6 +3038,9 @@ class IntelRequestHandler(AuthHttpMixin, BaseHTTPRequestHandler):
         transport_metrics = transport_request_metrics(client, client_metrics)
         if transport_metrics is not None:
             payload["transport_metrics"] = transport_metrics
+        if gateway.get("transport_mode") == "relay":
+            endpoints = client.connections.telemetry.endpoint_snapshot()
+            payload["client_metrics"] = {**client_metrics, "endpoints": endpoints}
         return payload
 
     def _event_bootstrap_payload(

@@ -185,3 +185,28 @@ def test_public_esi_health_does_not_export_transport_metrics():
         "public": True, "transport_metrics": {"requests": 5}, "config": {"transport": {"requests": 5}}
     })
     assert IntelRequestHandler._public_esi_health(handler) == {"public": True, "config": {}}
+
+
+def test_admin_relay_endpoint_rows_match_outbound_calls(monkeypatch):
+    pool = EsiConnections(relay_host="10.1.2.3", relay_token="a" * 32, size=1, rate=100000)
+    transport = TransportEsiClient(pool)
+    upstream = Connection([Response(), Response(), Response()])
+    monkeypatch.setattr(pool, "_connection", lambda timeout: upstream)
+    monkeypatch.setattr(
+        "app.esi.gateway_observation.http.client.HTTPConnection",
+        lambda *args, **kwargs: Connection([Response(json.dumps(health()).encode())]),
+    )
+    handler = SimpleNamespace(_esi_config=dict, _store=lambda: object(), _public_esi_health=dict,
+                              _esi_public_resolver=lambda: SimpleNamespace(client=transport))
+    assert IntelRequestHandler._esi_gateway_observability(handler)["client_metrics"]["endpoints"] == {}
+
+    transport.get_character(70001)
+    transport.get_character(70002)
+    transport.get_corporation(70003)
+
+    snapshot = IntelRequestHandler._esi_gateway_observability(handler)
+    rows = snapshot["client_metrics"]["endpoints"]
+    assert {name: row["requests"] for name, row in rows.items()} == {"get_character": 2, "get_corporation": 1}
+    assert all(row["p95_ms"] >= 0 for row in rows.values())
+    assert snapshot["transport_metrics"]["attempts"] == len(upstream.requests) == 3
+    assert "endpoints" not in pool.telemetry.snapshot()

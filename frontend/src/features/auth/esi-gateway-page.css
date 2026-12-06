@@ -1,6 +1,6 @@
 .esi-overview {
   display: grid;
-  grid-template-columns: minmax(13rem, .8fr) minmax(0, 2.2fr);
+  grid-template-columns: clamp(12rem, 20%, 17rem) minmax(0, 1fr);
   align-items: center;
   gap: var(--settings-inset);
   padding: 16px var(--settings-inset);
@@ -25,14 +25,49 @@
 .esi-symbol[data-tone="green"] { color: var(--success); background: var(--success-surface); }
 .esi-symbol[data-tone="red"] { color: var(--danger-text); background: var(--danger-surface); }
 .esi-identity-title h2 { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.25; }
-.esi-status-facts, .esi-settings-facts { margin: 0; }
+.esi-status-facts { margin: 0; }
 .esi-status-facts > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; }
-.esi-status-facts dt, .esi-settings-facts dt { color: var(--text-secondary); font-size: 12px; }
+.esi-status-facts dt, .esi-settings-caption { color: var(--text-secondary); font-size: 12px; }
 .esi-status-facts dd { margin: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
-.esi-settings { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; min-width: 0; }
-.esi-settings-facts { flex: 1 1 15rem; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(max-content, .65fr); gap: 12px; }
-.esi-settings-facts dd { margin: 3px 0 0; font-size: 13px; overflow-wrap: anywhere; }
-.esi-settings-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.esi-settings {
+  container: esi-settings / inline-size;
+  min-width: 0;
+  padding-inline-start: var(--settings-inset);
+  border-inline-start: 1px solid var(--pane-line);
+}
+.esi-settings-current {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) auto minmax(max-content, 1fr);
+  align-items: center;
+  gap: 10px 16px;
+}
+.esi-settings-endpoint { display: grid; min-width: 0; gap: 5px; }
+.esi-settings-caption { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.esi-settings-endpoint code { font-size: 13px; overflow-wrap: anywhere; }
+.esi-settings-current > .ui-btn:last-child { justify-self: end; }
+.esi-settings-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 12px 16px;
+}
+.esi-settings-form .ui-form-item { min-width: 0; margin: 0; }
+.esi-settings-form :is(.ui-select-trigger, .ui-input-inner-wrapper) { width: 100%; min-height: 40px; }
+.esi-settings-form .ui-input { min-width: 0; }
+.esi-token-error { grid-column: 1 / -1; color: var(--danger-text); font-size: 12px; }
+.esi-settings-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; }
+@container esi-settings (min-width: 54rem) {
+  .esi-settings-form { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) auto; }
+  .esi-settings-actions { grid-column: auto; align-items: center; min-height: 40px; }
+}
+@container esi-settings (max-width: 33rem) {
+  .esi-settings-current, .esi-settings-form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 8px; }
+  .esi-settings-endpoint, .esi-settings-form .ui-form-item { grid-column: 1 / -1; }
+  .esi-settings-current > .ui-btn:last-child { justify-self: stretch; }
+  .esi-settings-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .esi-settings-actions > :nth-last-child(3) { grid-column: 1 / -1; }
+  .esi-settings :is(.ui-btn, .ui-select-trigger, .ui-input-inner-wrapper) { min-height: 44px; }
+}
 .esi-overview, .esi-statbar { flex: none; }
 .esi-diagnostics { flex: 1; min-height: 0; overflow: auto; }
 .esi-statbar { padding-block: 16px; }
@@ -135,11 +170,10 @@
 
 @container console (max-width: 760px) {
   .esi-overview { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .esi-settings { border-top: 1px solid var(--pane-line); padding-top: 12px; }
+  .esi-settings { padding: 12px 0 0; border-inline-start: 0; border-top: 1px solid var(--pane-line); }
   .esi-observation-heading { padding-inline: 10px; }
   .esi-observation-heading [role="tab"] { min-height: 44px; }
   .esi-observations .gateway-section { padding: 12px; }
-  .esi-settings-facts { grid-template-columns: minmax(0, 1fr) auto; }
   .esi-statbar { padding-block: 12px; }
   .esi-kpis dl { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 15px; }
   .esi-kpis dl > div:nth-child(odd) { border-inline-start: 0; }
