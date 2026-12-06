@@ -2999,7 +2999,7 @@ class IntelRequestHandler(AuthHttpMixin, BaseHTTPRequestHandler):
 
     def _esi_gateway_observability(self) -> dict[str, Any]:
         """Return admin-only gateway and client metrics without credentials."""
-        from app.esi.gateway_observation import transport_gateway
+        from app.esi.gateway_observation import transport_gateway, transport_request_metrics
 
         config = self._esi_config()
         resolver = self._esi_public_resolver()
@@ -3028,12 +3028,17 @@ class IntelRequestHandler(AuthHttpMixin, BaseHTTPRequestHandler):
         runtime = getattr(self._store(), "_personnel_runtime", None)
         if runtime is not None:
             cache_payload["archive"] = runtime.snapshot()
-        return {
+        client_metrics = metrics() if callable(metrics) else {}
+        payload = {
             "gateway": gateway,
             "resolver_cache": cache_payload,
-            "client_metrics": metrics() if callable(metrics) else {},
+            "client_metrics": client_metrics,
             "esi": self._public_esi_health(),
         }
+        transport_metrics = transport_request_metrics(client, client_metrics)
+        if transport_metrics is not None:
+            payload["transport_metrics"] = transport_metrics
+        return payload
 
     def _event_bootstrap_payload(
         self,

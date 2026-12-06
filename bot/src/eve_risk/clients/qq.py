@@ -13,6 +13,7 @@ from redis.asyncio import Redis
 
 from eve_risk.clients.base import request_with_retries
 from eve_risk.clients.qq_limits import QQProactiveBudget
+from eve_risk.delivery_stats import record_delivery
 
 
 class QQAPIError(RuntimeError):
@@ -196,6 +197,17 @@ class QQOpenAPIClient:
                 await self._record_rate_limit(group_openid, error, shared=False)
                 raise error
         token = await self._access_token()
+        try:
+            message = await self._request_message(group_openid, payload, token, proactive=proactive)
+        except Exception:
+            await record_delivery(self.redis, self.app_id, success=False)
+            raise
+        await record_delivery(self.redis, self.app_id, success=True)
+        return message
+
+    async def _request_message(
+        self, group_openid: str, payload: dict[str, object], token: str, *, proactive: bool
+    ) -> dict[str, object]:
         try:
             # One reservation covers exactly one request. The consumer owns
             # retries; blind HTTP retries can duplicate a delivered message.

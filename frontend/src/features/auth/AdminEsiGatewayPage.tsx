@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, Card, Descriptions, Grid, Progress, Space, Statistic, Table, Tag, Typography } from "@/components/ui";
-import { Activity, Archive, Cloud as IconCloud, Database, RefreshCw as IconRefresh, Timer } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Alert, Button, Card, Descriptions, Space, Table, Tabs, TabsContent, TabsList, TabsTrigger, Tag, Typography } from "@/components/ui";
+import { Activity, Archive, ChevronDown, Database, Network, TriangleAlert } from "lucide-react";
 
 import {
   ManagementError,
@@ -13,12 +13,16 @@ import { PersonnelSettingsPanel } from "./PersonnelSettingsPanel";
 import { EsiAuthPanel } from "./EsiAuthPanel";
 import { GatewayMetricTable } from "./GatewayMetricTable";
 import { EsiGatewaySettingsPanel } from "./EsiGatewaySettingsPanel";
+import { EsiGatewayStatistics } from "./EsiGatewayStatistics";
+import { EsiGatewayBreakdowns } from "./EsiGatewayBreakdowns";
+import "./esi-gateway-page.css";
 
 const GATEWAY_SECTIONS = [
-  { id: "gateway-runtime", label: "运行状态" },
-  { id: "gateway-connection", label: "接入与授权" },
-  { id: "gateway-traffic", label: "缓存与请求" },
-  { id: "gateway-personnel", label: "人员档案" },
+  { id: "gateway-runtime", label: "运行状态", compact: "运行" },
+  { id: "gateway-connection", label: "ESI 授权", compact: "授权" },
+  { id: "gateway-traffic", label: "缓存与请求", compact: "流量" },
+  { id: "gateway-personnel", label: "人员档案", compact: "档案" },
+  { id: "gateway-errors", label: "异常", compact: "异常" },
 ];
 
 const EMPTY_SNAPSHOT: EsiGatewaySnapshot = {
@@ -38,10 +42,6 @@ const CACHE_NAMESPACE_LABELS: Record<string, string> = {
 function numberValue(value: unknown): number {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function percentValue(value: unknown): number {
-  return Math.round(numberValue(value) * 100);
 }
 
 function measured(value: unknown): number | "—" {
@@ -86,44 +86,68 @@ function healthOf(snapshot: EsiGatewaySnapshot): EsiGatewayHealth {
 }
 
 export function AdminEsiGatewayPage() {
-  const [snapshot, setSnapshot] = useState<EsiGatewaySnapshot>(EMPTY_SNAPSHOT);
+  const [snapshot, setSnapshot] = useState<EsiGatewaySnapshot & { retainedClientMetrics?: boolean }>(EMPTY_SNAPSHOT);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const latestRequest = useRef(0);
+  const requestInFlight = useRef(false);
   const [fragment, setFragment] = useState(() => window.location.hash);
-  const activeSection = GATEWAY_SECTIONS.find(({ id }) => fragment === "#" + id)?.id ?? "gateway-runtime";
+  const selectedSection = GATEWAY_SECTIONS.find(({ id }) => fragment === "#" + id);
+  const detailsOpen = Boolean(selectedSection);
+  const activeSection = selectedSection?.id ?? "gateway-runtime";
+
+  function showSection(id: string | null) {
+    const hash = id ? "#" + id : "";
+    if (window.location.hash !== hash) {
+      window.history.pushState(window.history.state, "", window.location.pathname + window.location.search + hash);
+    }
+    setFragment(hash);
+  }
 
   const load = useCallback(async (background = false) => {
+    if (background && requestInFlight.current) return;
+    const request = ++latestRequest.current;
+    requestInFlight.current = true;
     if (!background) setLoading(true);
-    setError("");
     try {
       const next = await fetchEsiGateway();
+      if (request !== latestRequest.current) return;
+      setError("");
       setSnapshot((current) => {
         const keepLastHealth = next.gateway.configured
           && !next.gateway.reachable
           && current.gateway.configured
           && next.gateway.transport_mode === current.gateway.transport_mode
+          && (!next.gateway.url || next.gateway.url === current.gateway.url)
           && current.gateway.health;
+        const keepClientMetrics = !Object.keys(next.client_metrics || {}).length && !!Object.keys(current.client_metrics || {}).length;
         return keepLastHealth
           ? {
             ...next,
             gateway: { ...next.gateway, health: current.gateway.health },
-            client_metrics: Object.keys(next.client_metrics || {}).length
-              ? next.client_metrics
-              : current.client_metrics,
+            client_metrics: keepClientMetrics ? current.client_metrics : next.client_metrics || {},
+            retainedClientMetrics: keepClientMetrics,
           }
           : next;
       });
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "ESI 网关观测数据加载失败");
+      if (request === latestRequest.current) setError(reason instanceof Error ? reason.message : "ESI 网关观测数据加载失败");
     } finally {
-      if (!background) setLoading(false);
+      if (request === latestRequest.current) {
+        requestInFlight.current = false;
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     void load();
     const timer = window.setInterval(() => { void load(true); }, 15_000);
-    return () => window.clearInterval(timer);
+    return () => {
+      latestRequest.current += 1;
+      requestInFlight.current = false;
+      window.clearInterval(timer);
+    };
   }, [load]);
 
   useEffect(() => {
@@ -152,12 +176,14 @@ export function AdminEsiGatewayPage() {
       misses: measured(values.misses),
       staleHits: measured(values.stale_hits),
       hitRate: measuredRate(values.hit_rate),
+      hitFraction: values.hit_rate,
       activeEntries: measured(values.active_entries),
       staleEntries: measured(values.stale_entries),
     }))
     .sort((a, b) => numberValue(b.lookups) - numberValue(a.lookups)), [snapshot.resolver_cache?.namespaces]);
+  const hasEndpointCounts = !!Object.keys(snapshot.client_metrics.endpoints || {}).length;
   const latencyRows = useMemo(() => Object.entries(
-    snapshot.client_metrics.endpoints || snapshot.client_metrics.durations_ms || {},
+    (hasEndpointCounts ? snapshot.client_metrics.endpoints : snapshot.client_metrics.durations_ms) || {},
   )
     .map(([endpoint, values]) => ({
       key: endpoint,
@@ -171,11 +197,16 @@ export function AdminEsiGatewayPage() {
       p50: measured("p50_ms" in values ? values.p50_ms : values.p50),
       p95: measured("p95_ms" in values ? values.p95_ms : values.p95),
     }))
-    .sort((a, b) => numberValue(b.count) - numberValue(a.count)), [snapshot.client_metrics.endpoints, snapshot.client_metrics.durations_ms]);
-  const upstreamRequestCount = numberValue(health.upstream_requests ?? health.requests);
-  const cacheMisses = numberValue(health.cache_misses ?? upstreamRequestCount);
-  const cacheRate = percentValue(health.cache_hit_rate);
-  const requestRate = numberValue(health.request_rate_per_second);
+    .sort((a, b) => numberValue(b.count) - numberValue(a.count)), [hasEndpointCounts, snapshot.client_metrics.endpoints, snapshot.client_metrics.durations_ms]);
+  const cacheMisses = measured(health.cache_misses ?? health.upstream_requests ?? health.requests);
+  const cacheRate = measuredRate(health.cache_hit_rate);
+  const hasSnapshot = snapshot !== EMPTY_SNAPSHOT;
+  const staleSnapshot = hasSnapshot && Boolean(error);
+  const savedMetrics = Boolean(snapshot.gateway.health) && (staleSnapshot || !snapshot.gateway.reachable);
+  const errorRows = Object.entries(health.endpoints || {})
+    .map(([endpoint, value]) => ({ endpoint, count: value.errors ?? 0 }))
+    .filter(row => row.count > 0)
+    .sort((a, b) => b.count - a.count || a.endpoint.localeCompare(b.endpoint));
   const nameLookups = measured(
     personnelCache?.lookups ?? nameNamespaceCache?.lookups ?? resolverTotals.lookups,
   );
@@ -191,104 +222,99 @@ export function AdminEsiGatewayPage() {
   const resolverEntries = snapshot.resolver_cache?.entries || {};
 
   return (
-    <div className="admin-shell admin-esi-gateway-page">
+    <section className="content-page account-page admin-shell ui-management-page admin-esi-gateway-page">
       <ManagementPageHeader
         loading={loading}
         refreshLabel="刷新观测"
-        title="ESI 网关观测"
+        title="ESI 网关"
         onRefresh={() => void load()}
+        extra={<Button variant="outline" className="esi-details-toggle" aria-expanded={detailsOpen} aria-controls="esi-observation-panels"
+          onClick={() => showSection(detailsOpen ? null : activeSection)}>
+          网关详情<ChevronDown aria-hidden="true" />
+        </Button>}
       />
       <ManagementError error={error} />
 
-      <div className="settings-browser">
-        <nav className="gateway-section-nav" aria-label="网关页面导航">
-          {GATEWAY_SECTIONS.map(({ id, label }) => (
-            <a key={id} href={`#${id}`} aria-current={activeSection === id ? "location" : undefined}>{label}</a>
-          ))}
-        </nav>
-        <div className="settings-detail">
-          <h2 className="sr-only">{GATEWAY_SECTIONS.find(section => section.id === activeSection)?.label}</h2>
-          <section hidden={activeSection !== "gateway-runtime"} id="gateway-runtime" aria-label="运行状态" tabIndex={-1} className="gateway-section">
-            <Grid.Row gutter={16}>
-              <Grid.Col flex="1" xs={24} md={14}>
-                <Card
-                  className="ui-management-card"
-                  title={<Space><IconCloud /><span>Gateway 状态</span></Space>}
-                  extra={<Tag color={state.color}>{state.label}</Tag>}
-                >
-                  {!snapshot.gateway.configured ? (
-                    <Alert content={directMode ? "114 直接访问 ESI，不使用远端网关；这不是网关启动失败。" : "当前服务使用本地 ESI 后端，未配置远端 Gateway。"} type="info" />
-                  ) : (
-                    <Space direction="vertical" size={18} style={{ width: "100%" }}>
-                      {!snapshot.gateway.reachable ? (
-                        <Alert content={snapshot.gateway.error || "Gateway 健康检查失败，请检查 47 主机和 ZeroTier 网络。"} type="error" />
-                      ) : null}
-                      {!snapshot.gateway.reachable && snapshot.gateway.health ? <Typography.Text type="secondary">以下为上次成功检查数据，不代表当前在线。</Typography.Text> : null}
-                      {relayMode ? <Alert type="info" content="47 仅转发 TLS 流量，不维护业务缓存。连接数不是 ESI 请求数；健康检查正常不保证上游 ESI 请求成功。" /> : null}
-                      <Descriptions
-                        border
-                        column={1}
-                        data={relayMode ? [
-                          { label: "传输模式", value: "Relay TLS 转发" },
-                          { label: "运行时间", value: health.uptime_seconds === undefined ? "暂无" : formatUptime(health.uptime_seconds) },
-                          { label: "当前隧道", value: health.relay?.active ?? "暂无" },
-                          { label: "已建立连接", value: health.relay?.connected ?? "暂无" },
-                          { label: "连接失败", value: health.relay?.connect_errors ?? "暂无" },
-                          { label: "流传输异常", value: health.relay?.stream_errors ?? "暂无" },
-                          { label: "最后检查", value: formatCheckedAt(snapshot.gateway.checked_at) },
-                        ] : [
-                          { label: "服务", value: health.service || "eve-sentry-esi-gateway" },
-                          { label: "版本", value: health.version || "未知" },
-                          { label: "运行时间", value: formatUptime(health.uptime_seconds) },
-                          { label: "近 60 秒请求率", value: `${requestRate.toFixed(2)} req/s` },
-                          { label: "最后检查", value: formatCheckedAt(snapshot.gateway.checked_at) },
-                          { label: "限流", value: `${numberValue(health.rate_limit_per_second)} req/s` },
-                        ]}
-                        size="small"
-                      />
-                    </Space>
-                  )}
-                </Card>
-              </Grid.Col>
-              <Grid.Col flex="1" xs={24} md={10}>
-                <Card className="ui-management-card" title={<Space><Timer aria-hidden="true" size={17} /><span>延迟与缓存</span></Space>}>
-                  {relayMode || directMode ? <Alert type="info" content={relayMode
-                    ? "Relay 不解析 ESI 请求，网关业务缓存命中率与上游请求延迟不适用。业务缓存位于 114。"
-                    : "直连模式不使用 Gateway 缓存；业务缓存位于 114。"} /> : (
-                  <Space direction="vertical" size={20} style={{ width: "100%" }}>
-                    <Grid.Row gutter={16}>
-                      <Grid.Col span={12}><Statistic title="最近上游延迟" value={numberValue(health.latency_ms?.last)} suffix="ms" /></Grid.Col>
-                      <Grid.Col span={12}><Statistic title="平均上游延迟" value={numberValue(health.latency_ms?.average)} suffix="ms" /></Grid.Col>
-                    </Grid.Row>
-                    <div>
-                      <Typography.Text type="secondary">缓存命中率</Typography.Text>
-                      <Progress label="缓存命中率" percent={cacheRate} showText />
-                    </div>
-                    <Typography.Text type="secondary">当前缓存条目：{numberValue(health.cache_entries)}</Typography.Text>
-                    <Typography.Text type="secondary">缓存未命中：{cacheMisses}</Typography.Text>
-                  </Space>
-                  )}
-                </Card>
-              </Grid.Col>
-            </Grid.Row>
-          </section>
-          <section hidden={activeSection !== "gateway-connection"} id="gateway-connection" aria-label="接入与授权" tabIndex={-1} className="gateway-section">
-            <div className="sentry-connection-panels">
-              <EsiGatewaySettingsPanel onSaved={() => void load()} />
-              <EsiAuthPanel />
-            </div>
-          </section>
-          <section hidden={activeSection !== "gateway-traffic"} id="gateway-traffic" aria-label="缓存与请求" tabIndex={-1} className="gateway-section">
+      <section className="esi-overview" aria-label="ESI 网关接入">
+        <header className="esi-identity" aria-label="网关连接状态">
+          <div className="esi-identity-title">
+            <span className="esi-symbol" data-tone={hasSnapshot && !staleSnapshot ? state.color : "gray"} aria-hidden="true"><Network size={20} /></span>
+            <h2>{staleSnapshot ? "状态待确认" : hasSnapshot ? state.label : loading ? "加载中…" : "未知"}</h2>
+          </div>
+          <dl className="esi-status-facts">
+            <div><dt>最后检查</dt><dd>{snapshot.gateway.checked_at
+              ? <time dateTime={snapshot.gateway.checked_at}>{formatCheckedAt(snapshot.gateway.checked_at)}</time> : "—"}</dd></div>
+          </dl>
+          {snapshot.gateway.error && <Alert type="error" content={snapshot.gateway.error} />}
+          {staleSnapshot ? <Typography.Text type="warning">上次检查：{state.label}</Typography.Text>
+            : savedMetrics && <Typography.Text type="warning">上次成功检查的数据</Typography.Text>}
+        </header>
+        <EsiGatewaySettingsPanel onSaved={() => void load()} />
+      </section>
+      <div className="esi-statbar">
+        <EsiGatewayStatistics snapshot={snapshot} stale={staleSnapshot} retainedHealth={savedMetrics} />
+      </div>
+      {!detailsOpen && (
+        <EsiGatewayBreakdowns endpoints={latencyRows} caches={resolverCacheRows}
+          totals={snapshot.resolver_cache?.totals} transport={snapshot.transport_metrics}
+          transportMode={directMode || relayMode}
+          samplesOnly={!hasEndpointCounts}
+          stale={staleSnapshot} retainedEndpoints={Boolean(snapshot.retainedClientMetrics)} loading={!hasSnapshot && loading} />
+      )}
+      <div className="esi-diagnostics" hidden={!detailsOpen}>
+        <Tabs id="esi-observation-panels" className="esi-observations" hidden={!detailsOpen}
+          value={activeSection} onValueChange={showSection} aria-label="网关观测">
+          <div className="esi-observation-heading">
+            <TabsList aria-label="网关页面导航">
+              {GATEWAY_SECTIONS.map(({ id, label, compact }) => (
+                <TabsTrigger key={id} value={id} aria-controls={id} aria-label={label}>
+                  <span className="esi-tab-label">{label}</span>
+                  <span className="esi-tab-compact" aria-hidden="true">{compact}</span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+          <TabsContent forceMount value="gateway-runtime" hidden={activeSection !== "gateway-runtime"} id="gateway-runtime" className="gateway-section">
+            {snapshot.gateway.configured && !directMode ? (
+              <Descriptions className="esi-runtime-facts" data={[
+                { label: "传输模式", value: relayMode ? "Relay TLS 转发" : "业务网关" },
+                { label: "运行时间", value: health.uptime_seconds == null ? "—" : formatUptime(health.uptime_seconds) },
+                ...(relayMode ? [
+                  { label: "当前隧道", value: measured(health.relay?.active) },
+                  { label: "已建立连接", value: measured(health.relay?.connected) },
+                ] : [
+                  { label: "服务", value: health.service || "—" },
+                  { label: "版本", value: health.version || "—" },
+                  { label: "近 60 秒请求率", value: health.request_rate_per_second == null ? "—" : `${health.request_rate_per_second.toFixed(2)} req/s` },
+                  { label: "限流", value: health.rate_limit_per_second == null ? "—" : `${health.rate_limit_per_second} req/s` },
+                  { label: "最近上游延迟 (ms)", value: measured(health.latency_ms?.last) },
+                  { label: "平均上游延迟 (ms)", value: measured(health.latency_ms?.average) },
+                  { label: "缓存命中率", value: cacheRate },
+                  { label: "当前缓存条目", value: measured(health.cache_entries) },
+                  { label: "缓存未命中", value: cacheMisses },
+                ]),
+              ]} />
+            ) : (
+              <Typography.Text type="secondary">{hasSnapshot
+                ? directMode ? "通过 ESI 直连处理请求" : "使用本地 ESI 后端"
+                : loading ? "加载中…" : "暂无运行数据"}</Typography.Text>
+            )}
+            {(relayMode || directMode) && <Typography.Text type="secondary">业务缓存由 Sentry 提供</Typography.Text>}
+          </TabsContent>
+          <TabsContent forceMount value="gateway-connection" hidden={activeSection !== "gateway-connection"} id="gateway-connection" className="gateway-section">
+            <EsiAuthPanel />
+          </TabsContent>
+          <TabsContent forceMount value="gateway-traffic" hidden={activeSection !== "gateway-traffic"} id="gateway-traffic" className="gateway-section">
             <ManagementSummary ariaLabel="ESI 网关摘要" items={[
-              { label: "114 名单查询", value: nameLookups },
-              { label: "114 缓存命中", value: nameHits },
-              { label: "114 缓存未命中", value: nameMisses },
-              { label: "114 名单命中率", value: nameHitRate },
+              { label: "名单查询", value: nameLookups },
+              { label: "名单缓存命中", value: nameHits },
+              { label: "名单缓存未命中", value: nameMisses },
+              { label: "名单命中率", value: nameHitRate },
               { label: relayMode ? "Relay 已建立连接" : "Gateway 上游请求",
                 value: relayMode ? health.relay?.connected ?? "暂无" : directMode ? "不适用" : measured(health.upstream_requests ?? health.requests) },
             ]} />
-            <Card className="ui-management-card" title={<Space><Database aria-hidden="true" size={17} /><span>114 业务缓存</span></Space>}>
-              <GatewayMetricTable rows={resolverCacheRows} loading={loading} empty="暂无 114 ESI 缓存记录"
+            <Card className="ui-management-card" title={<Space><Database aria-hidden="true" size={17} /><span>Sentry 业务缓存</span></Space>}>
+              <GatewayMetricTable rows={resolverCacheRows} loading={loading} empty="暂无 ESI 缓存记录"
                 name={{ title: "缓存类型", dataIndex: "namespace" }}
                 visible={[{ title: "查询次数", dataIndex: "lookups" }, { title: "命中率", dataIndex: "hitRate" }]}
                 secondary={[
@@ -317,7 +343,7 @@ export function AdminEsiGatewayPage() {
                 />
               </details>
             </Card>
-            <Card className="ui-management-card" title={<Space><Activity aria-hidden="true" size={17} /><span>114 远端客户端请求</span></Space>}
+            <Card className="ui-management-card" title={<Space><Activity aria-hidden="true" size={17} /><span>远端客户端请求</span></Space>}
               extra={<Typography.Text type="secondary">最近 1000 次调用</Typography.Text>}>
               <GatewayMetricTable rows={latencyRows} loading={loading} empty="暂无远端 ESI 请求记录"
                 name={{ title: "端点", dataIndex: "endpoint" }}
@@ -328,8 +354,8 @@ export function AdminEsiGatewayPage() {
                 ]}
               />
             </Card>
-          </section>
-          <section hidden={activeSection !== "gateway-personnel"} id="gateway-personnel" aria-label="人员档案" tabIndex={-1} className="gateway-section">
+          </TabsContent>
+          <TabsContent forceMount value="gateway-personnel" hidden={activeSection !== "gateway-personnel"} id="gateway-personnel" className="gateway-section">
             <Card className="ui-management-card" title={<Space><Archive aria-hidden="true" size={17} /><span>全量人员档案</span></Space>}>
               <div className="archive-activity">
                 <div className="archive-state">
@@ -360,9 +386,28 @@ export function AdminEsiGatewayPage() {
                 <PersonnelSettingsPanel />
               </details>
             </Card>
-          </section>
-        </div>
+          </TabsContent>
+          <TabsContent forceMount value="gateway-errors" hidden={activeSection !== "gateway-errors"} id="gateway-errors" className="gateway-section">
+            <Card className="ui-management-card" title={<Space><TriangleAlert size={17} aria-hidden="true" /><span>异常统计</span></Space>}>
+              {savedMetrics && <Typography.Text type="warning">上次成功检查的数据</Typography.Text>}
+              {relayMode ? <Descriptions column={{ xs: 1, sm: 2 }} data={[
+                { label: "连接失败", value: measured(health.relay?.connect_errors) },
+                { label: "流传输异常", value: measured(health.relay?.stream_errors) },
+              ]} /> : directMode || !snapshot.gateway.configured
+                ? <Typography.Text type="secondary">暂无网关异常统计</Typography.Text>
+                : <>
+                  <Descriptions column={{ xs: 1, sm: 2 }} data={[
+                    { label: "网关错误次数", value: measured(health.errors) },
+                    { label: "最近错误", value: health.last_error_at != null
+                      ? new Date(health.last_error_at * 1000).toLocaleString("zh-CN", { hour12: false }) : "—" },
+                  ]} />
+                  {errorRows.length > 0 && <Table rowKey="endpoint" pagination={false} size="small" data={errorRows}
+                    columns={[{ title: "端点", dataIndex: "endpoint" }, { title: "错误次数", dataIndex: "count" }]} />}
+                </>}
+            </Card>
+          </TabsContent>
+        </Tabs>
       </div>
-    </div>
+    </section>
   );
 }

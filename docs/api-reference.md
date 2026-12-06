@@ -352,6 +352,12 @@ QQ 的 `id` 为 `qq`，接入字段为 `app_id`、`app_secret`、`database_url` 
 飞书在 PostgreSQL 持久事件存储下发送来敌、敌对事件和清空。修改配置会从当时的最新事件序号开始，
 服务重启后从此配置已确认的序号继续处理，只尝试投递最近 60 秒内的事件。
 
+QQ 和飞书的平台快照包含 `delivery_stats`，例如 `{"success":128,"failed":3}`。
+每次向单个群实际提交消息后，根据平台响应分别累计成功或失败。重试和格式降级再次提交时分别累计。
+QQ 的群回复及分析报告也计入。QQ 按 App ID 在配置的 Redis 中累计，飞书在 Sentry 数据库中累计。
+采用自定义 Redis ACL 时，机器人账号需要对 `qq:delivery-stats:*` 使用 `HINCRBY` 和 `HMGET`。
+统计从各发送进程升级后开始。统计写入失败时该次不会计入，读取不可用时返回 `null`。
+
 ### Web 管理员配置 ESI 网关
 
 设置和测试接口要求管理员登录会话。POST 需要 `X-CSRF-Token`。读取与保存返回
@@ -547,6 +553,11 @@ Gateway 的 `requests` 是总请求数，`upstream_requests` 是实际访问 ESI
 `cache_hits`、`cache_misses` 和 `cache_hit_rate` 使用同一总请求口径；`request_rate_per_second`
 为最近 60 秒请求率，`endpoints` 提供端点级拆分。`client_metrics` 同样包含 `totals`、
 `endpoints` 和兼容保留的 `counts`/`durations_ms`。
+
+直连和 Relay 客户端无端点明细时，此管理员接口另提供顶层 `transport_metrics`。其中
+`requests`、`attempts`、`success` 和 `final_errors` 分别是本进程的逻辑请求数、实际尝试数、
+成功数（HTTP 200–399）和最终失败数。`sample_count` 与 `p95_ms` 使用最近 300 秒内最多
+1000 个请求的延迟样本，无样本时分别返回 `0` 和 `null`。旧业务网关或已有端点明细时省略该字段。
 
 历史报告和观察记录支持显式游标分页。首个请求传 `cursor=start`，后续请求原样传回
 `next_cursor`；`next_cursor` 为 `null` 表示结束。普通列表和分页默认每次最多 100 条，

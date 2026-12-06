@@ -139,6 +139,17 @@ class FeishuNotifications:
     def _save_cursor(self, cursor: int) -> None:
         self.repository.set_setting(CURSOR_KEY, f"{self.revision}:{cursor}", utc_now_iso())
 
+    def _send(self, text: str) -> None:
+        success = False
+        try:
+            success = self.webhook.send(text)
+        finally:
+            self.delivery_failed = not success
+            try:
+                self.repository.record_bot_delivery("feishu", success)
+            except Exception:
+                logger.warning("Could not record Feishu delivery count")
+
     @staticmethod
     def _fresh(event: dict) -> bool:
         try:
@@ -171,7 +182,7 @@ class FeishuNotifications:
                                 return
                             if self._fresh(event):
                                 earliest_attempt = time.monotonic() + 0.7
-                                self.delivery_failed = not self.webhook.send(text)
+                                self._send(text)
                         cursor = event["seq"]
                         self._save_cursor(cursor)
                         saved = cursor

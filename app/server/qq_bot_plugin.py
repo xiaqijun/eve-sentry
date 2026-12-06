@@ -87,7 +87,8 @@ class QQBotPlugin:
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
-            return {
+            config = self.config
+            status = {
                 "id": self.id,
                 "title": "QQ 机器人",
                 "enabled": self.enabled and not self.storage_error,
@@ -105,6 +106,16 @@ class QQBotPlugin:
                     for key, label, secret, limit in FIELDS
                 ],
             }
+        # A broken saved configuration has no trustworthy application to look up.
+        status["delivery_stats"] = None
+        if not status["configuration_error"] and config.app_id:
+            try:
+                from bot.src.eve_risk.delivery_stats import read_delivery_stats
+            except ImportError:
+                return status
+
+            status["delivery_stats"] = read_delivery_stats(config.redis_url, config.app_id)
+        return status
 
     def _validate_connection(self, key: str, value: str, label: str) -> None:
         schemes = {"postgresql+asyncpg"} if key == "database_url" else {"redis", "rediss"}

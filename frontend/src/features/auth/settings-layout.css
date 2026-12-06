@@ -3,9 +3,9 @@
   --settings-heading: var(--workspace-heading-height, 44px);
   --settings-row: var(--workspace-row-height, 46px);
 }
-.sentry-main:has(.seat-integration-page) { --window-content-width: 100%; }
-.sentry-main > .management-content:has(> .seat-integration-page),
-.management-content > .seat-integration-page {
+.sentry-main:has(.seat-integration-page, .bot-integrations-page, .admin-esi-gateway-page) { --window-content-width: 100%; }
+.sentry-main > .management-content:has(> :is(.seat-integration-page, .bot-integrations-page, .admin-esi-gateway-page)),
+.management-content > :is(.seat-integration-page, .bot-integrations-page, .admin-esi-gateway-page) {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -95,7 +95,7 @@
 .seat-log-record dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 @media (min-width: 1001px) and (min-height: 600px) {
-  .sentry-main:has(.seat-integration-page) { block-size: 100dvh; }
+  .sentry-main:has(.seat-integration-page, .bot-integrations-page, .admin-esi-gateway-page) { block-size: 100dvh; }
   .seat-overview { min-block-size: 0; grid-template-rows: auto minmax(12rem, 1fr); }
   .seat-activity-list, .seat-log-records { min-block-size: 0; overflow-y: auto; }
 }

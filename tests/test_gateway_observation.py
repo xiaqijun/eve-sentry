@@ -124,3 +124,64 @@ def test_admin_snapshot_recognizes_relay_without_legacy_gateway_health(monkeypat
     result = IntelRequestHandler._esi_gateway_observability(handler)
     assert result["gateway"]["transport_mode"] == "relay"
     assert result["gateway"]["configured"] and result["gateway"]["reachable"]
+
+
+@pytest.mark.parametrize("mode", ["direct", "relay", "legacy"])
+def test_admin_transport_metrics_use_only_local_numeric_telemetry(mode, monkeypatch):
+    probes = []
+    response = Connection([Response(json.dumps(health()).encode())])
+
+    def connect(*args, **kwargs):
+        probes.append(args)
+        return response
+
+    monkeypatch.setattr("app.esi.gateway_observation.http.client.HTTPConnection", connect)
+    transport = client() if mode == "relay" else TransportEsiClient(EsiConnections())
+    telemetry = transport.connections.telemetry
+    telemetry.record(mode=mode, route="public", attempted=True, status=200, elapsed=0)
+    telemetry.record(mode=mode, route="public", attempted=False, status=0, elapsed=12.5)
+    telemetry.counts["secret_fixture_field"] = 100
+    # A legacy client can have a similarly named attribute without opting in.
+    resolver_client = transport if mode != "legacy" else SimpleNamespace(
+        connections=transport.connections, gateway_health=lambda: {"ok": True}
+    )
+    handler = SimpleNamespace(_esi_config=dict, _store=lambda: object(), _public_esi_health=dict,
+                              _esi_public_resolver=lambda: SimpleNamespace(client=resolver_client))
+    result = IntelRequestHandler._esi_gateway_observability(handler)
+    if mode == "legacy":
+        assert "transport_metrics" not in result
+    else:
+        assert result["transport_metrics"] == {
+            "requests": 2, "attempts": 1, "success": 1, "final_errors": 1,
+            "sample_count": 2, "p95_ms": 12.5,
+        }
+    assert "secret" not in json.dumps(result)
+    assert len(probes) == (1 if mode == "relay" else 0)
+    assert response.requests == ([(("GET", "/health"), {})] if mode == "relay" else [])
+
+
+@pytest.mark.parametrize("endpoint_metrics", [{}, {"endpoints": {"get_system": {"requests": 1}}},
+                                              {"durations_ms": {"get_system": {"count": 1}}}])
+def test_admin_transport_metrics_distinguish_no_samples_from_an_endpoint_breakdown(endpoint_metrics):
+    transport = TransportEsiClient(EsiConnections())
+    transport.metrics = SimpleNamespace(snapshot=lambda: endpoint_metrics)
+    handler = SimpleNamespace(_esi_config=dict, _store=lambda: object(), _public_esi_health=dict,
+                              _esi_public_resolver=lambda: SimpleNamespace(client=transport))
+    result = IntelRequestHandler._esi_gateway_observability(handler)
+    assert result["client_metrics"] == endpoint_metrics
+    if endpoint_metrics:
+        assert "transport_metrics" not in result
+    else:
+        assert result["transport_metrics"] == {
+            "requests": 0, "attempts": 0, "success": 0, "final_errors": 0,
+            "sample_count": 0, "p95_ms": None,
+        }
+        transport.connections.telemetry.record(mode="direct", route="public", attempted=True, status=200, elapsed=0)
+        assert IntelRequestHandler._esi_gateway_observability(handler)["transport_metrics"]["p95_ms"] == 0
+
+
+def test_public_esi_health_does_not_export_transport_metrics():
+    handler = SimpleNamespace(_esi_status_payload=lambda: {
+        "public": True, "transport_metrics": {"requests": 5}, "config": {"transport": {"requests": 5}}
+    })
+    assert IntelRequestHandler._public_esi_health(handler) == {"public": True, "config": {}}

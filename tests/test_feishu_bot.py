@@ -110,13 +110,15 @@ def test_feishu_worker_resumes_recent_transitions_without_delivering_old_events(
     committed = threading.Event()
     values = {CURSOR_KEY: "current:0"}
     delivered = []
+    outcomes = []
 
     def save(key, value, _timestamp):
         values[key] = value
         if value == "current:4":
             committed.set()
 
-    repository = SimpleNamespace(setting=values.get, set_setting=save)
+    repository = SimpleNamespace(setting=values.get, set_setting=save,
+                                 record_bot_delivery=lambda platform, success: outcomes.append((platform, success)))
     store = SimpleNamespace(list_intel_event_page=lambda *, after_seq, limit: [
         event for event in records if event["seq"] > after_seq
     ][:limit])
@@ -132,4 +134,56 @@ def test_feishu_worker_resumes_recent_transitions_without_delivering_old_events(
         "EVE Sentry｜S-KSWL 来敌", "EVE Sentry｜S-KSWL 敌对事件", "EVE Sentry｜S-KSWL 清空",
     ]
     assert "<at " not in delivered[0] and "敌对人数｜2" in delivered[0]
+    assert outcomes == [("feishu", True)] * 3
     assert FeishuNotifications(server, repository, "current", hook)._read_cursor() == 4
+
+
+def test_feishu_counts_attempts_including_retries_and_preserves_stats_across_restarts(tmp_path):
+    store = AuthTestStore(tmp_path / "intel.json")
+    repository = AuthRepository(store._connect)
+    vault = EncryptedSettingVault(repository, tmp_path / "bot-plugins.key", "bot_plugin.feishu")
+    server = SimpleNamespace(store=store)
+    outcomes = iter([_RetryDelivery(5), True, False])
+
+    def send(_text):
+        outcome = next(outcomes)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    try:
+        assert FeishuBotPlugin(server, vault).snapshot()["delivery_stats"] == {"success": 0, "failed": 0}
+        worker = FeishuNotifications(server, repository, "test", SimpleNamespace(send=send))
+        with pytest.raises(_RetryDelivery) as retry:
+            worker._send("warning")
+        assert retry.value.delay == 5 and worker.delivery_failed
+        worker._send("warning")
+        assert not worker.delivery_failed
+        worker._send("another warning")
+        assert worker.delivery_failed
+        repository.record_bot_delivery("other", True)
+        reloaded = EncryptedSettingVault(AuthRepository(store._connect), tmp_path / "bot-plugins.key", "bot_plugin.feishu")
+        assert FeishuBotPlugin(server, reloaded).snapshot()["delivery_stats"] == {"success": 1, "failed": 2}
+    finally:
+        store.close()
+
+
+def test_broken_feishu_stats_do_not_change_delivery_or_expose_a_false_zero(tmp_path):
+    def unavailable(*_args):
+        raise OSError("storage unavailable")
+
+    store = AuthTestStore(tmp_path / "intel.json")
+    repository = AuthRepository(store._connect)
+    vault = EncryptedSettingVault(repository, tmp_path / "bot-plugins.key", "bot_plugin.feishu")
+    server = SimpleNamespace(store=store)
+    try:
+        calls = []
+        repository.record_bot_delivery = unavailable
+        worker = FeishuNotifications(server, repository, "test", SimpleNamespace(send=lambda text: calls.append(text) or True))
+        worker._send("warning")
+        assert calls == ["warning"] and not worker.delivery_failed
+        repository.bot_delivery_stats = unavailable
+        assert FeishuBotPlugin(server, vault).snapshot()["delivery_stats"] is None
+        assert FeishuBotPlugin(server, None).snapshot()["delivery_stats"] is None
+    finally:
+        store.close()
