@@ -2,7 +2,7 @@
   display: grid;
   grid-template-columns: clamp(224px, 17vw, 258px) minmax(0, 1fr);
   min-height: 100dvh;
-  background: var(--window-canvas);
+  background-color: var(--background);
   color: var(--foreground);
   isolation: isolate;
   --window-inset: clamp(20px, 2vw, 36px);
@@ -16,6 +16,9 @@
   .sentry-workspace {
     --workspace-heading-height: 40px;
     --workspace-row-height: 46px;
+    background-image:
+      radial-gradient(ellipse at 0 12%, color-mix(in srgb, var(--window-tint-blue) 24%, transparent), transparent 65%),
+      radial-gradient(ellipse at 8% 78%, color-mix(in srgb, var(--window-tint-violet) 18%, transparent), transparent 60%);
   }
   .sentry-workspace::before {
     content: "";
@@ -63,18 +66,10 @@
   flex-direction: column;
   min-width: 0;
   min-height: 100dvh;
-  background: var(--pane-canvas);
 }
 .sentry-main:has(> .management-content-workbench) { --window-content-width: 100%; }
-@media (min-width: 1001px) {
-  .sentry-main {
-    background-image:
-      radial-gradient(ellipse at 0 12%, color-mix(in srgb, var(--window-tint-blue) 24%, transparent), transparent 65%),
-      radial-gradient(ellipse at 8% 78%, color-mix(in srgb, var(--window-tint-violet) 18%, transparent), transparent 60%);
-  }
-}
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .sentry-main { background-image: none; }
+  .sentry-workspace { background-image: none; }
 }
 .sentry-topbar {
   position: sticky;
