@@ -1,7 +1,8 @@
 .record-workspace .client-record-table {
   --client-name-width: var(--inventory-name-width);
+  --inventory-time-width: calc(var(--inventory-time-content-width) + var(--inventory-end-space));
   --client-owner-width: auto;
-  --client-types-width: max(10rem, 17cqi);
+  --client-types-width: max(10rem, 15cqi);
 }
 .client-type-badge { max-inline-size: 100%; vertical-align: middle; }
 .client-type-list { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
