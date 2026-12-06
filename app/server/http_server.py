@@ -1883,6 +1883,9 @@ class IntelRequestHandler(AuthHttpMixin, BaseHTTPRequestHandler):
 
     def _handle_v1_get(self, parsed) -> None:
         path = parsed.path
+        if path == f"{API_V1_PREFIX}/integrations/seat/auth-check":
+            self._send_json({"ok": True})
+            return
         if path == f"{API_V1_PREFIX}/integrations/seat/alert-consumption":
             self._handle_seat_alert_consumption_get()
             return

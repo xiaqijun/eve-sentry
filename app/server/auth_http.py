@@ -471,6 +471,7 @@ class AuthHttpMixin:
         create_path = "/api/v1/integrations/seat/keys"
         service_paths = {
             ("POST", create_path),
+            ("GET", _SEAT_SERVICE_PATH + "/auth-check"),
             ("PUT", "/api/v1/integrations/seat/account-nicknames"),
             ("PUT", "/api/v1/integrations/seat/alert-consumption"),
             ("GET", "/api/v1/integrations/seat/alert-consumption"),
