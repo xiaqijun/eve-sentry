@@ -6,6 +6,7 @@ import os
 import stat
 import tempfile
 from pathlib import Path
+from typing import Any
 
 from cryptography.fernet import Fernet
 
@@ -70,9 +71,12 @@ class EncryptedSettingVault(SecretCipher):
         ciphertext = self.repository.setting(self.setting_key)
         return self.decrypt(ciphertext) if ciphertext else ""
 
-    def save(self, token: str, now: str, *, settings: dict[str, str] | None = None) -> None:
+    def save(
+        self, token: str, now: str, *, settings: dict[str, str] | None = None,
+        audits: list[dict[str, Any]] | None = None,
+    ) -> None:
         ciphertext = self.encrypt(token)
-        self.repository.set_settings({**(settings or {}), self.setting_key: ciphertext}, now)
+        self.repository.set_settings({**(settings or {}), self.setting_key: ciphertext}, now, audits=audits)
 
 
 class SeatTokenVault(EncryptedSettingVault):

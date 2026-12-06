@@ -176,7 +176,7 @@ class AuthService:
         }
 
     def apply_seat_integration_settings(
-        self, payload: dict[str, Any], startup_token: str,
+        self, payload: dict[str, Any], startup_token: str, *, actor_user_id: str = "",
     ) -> tuple[dict[str, Any], str]:
         if not self.enforce_requests:
             raise AuthError("请先启用强制鉴权", 409, "seat_requires_auth")
@@ -209,12 +209,18 @@ class AuthService:
                 raise AuthError("请先生成或填入 SeAT 服务令牌", 409, "seat_token_required")
             override = enabled if enabled is not None else current.enabled
             settings_to_save: dict[str, str] = {}
+            audits: list[dict[str, Any]] = []
             now = _now_iso()
             if override != current.enabled or token_hash != current.service_token_hash:
                 enabled_before = current.enabled if current.enabled is not None else self.seat_auth_mode == "enforce"
                 enabled_at = current.enabled_at
                 if enabled is not None and enabled != enabled_before:
                     enabled_at = now if enabled else ""
+                    action = "seat.integration.enabled" if enabled else "seat.integration.disabled"
+                    audits.append(self._audit_record(actor_user_id, "", action, {}, now))
+                prior_token_hash = current.service_token_hash or _secret_hash(startup_token)
+                if replacement_hash and replacement_hash != prior_token_hash:
+                    audits.append(self._audit_record(actor_user_id, "", "seat.integration.token_updated", {}, now))
                 updated = SeatRuntimeSettings(override, revision + 1, enabled_at, token_hash)
                 settings_to_save[SEAT_RUNTIME_SETTING] = json.dumps({
                     "enabled": updated.enabled,
@@ -224,12 +230,12 @@ class AuthService:
                 })
             if replacement and self._seat_token_vault is not None:
                 try:
-                    self._seat_token_vault.save(replacement, now, settings=settings_to_save)
+                    self._seat_token_vault.save(replacement, now, settings=settings_to_save, audits=audits)
                 except Exception as exc:
                     logger.warning("SeAT token update could not be saved (%s)", type(exc).__name__)
                     raise AuthError("令牌保存失败，当前令牌保持原值", 503, "seat_token_save_failed") from None
             elif settings_to_save:
-                self.repository.set_settings(settings_to_save, now)
+                self.repository.set_settings(settings_to_save, now, audits=audits)
             if settings_to_save:
                 self._seat_runtime = updated
                 auth_changed = override != current.enabled

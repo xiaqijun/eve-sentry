@@ -8,6 +8,9 @@ import type {
   EsiGatewaySnapshot,
   EsiAuthStatus,
   EsiLoginSnapshot,
+  SeatActivity,
+  SeatErrorEntry,
+  SeatUsage,
   SeatIntegrationSettings,
 } from "./types";
 
@@ -77,6 +80,30 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
 export async function fetchSeatIntegration(): Promise<SeatIntegrationSettings> {
   const payload = await apiRequest<{ settings: SeatIntegrationSettings }>("/api/v1/admin/seat-integration");
   return payload.settings;
+}
+
+export async function fetchSeatActivity(): Promise<SeatActivity[]> {
+  const payload = await apiRequest<{ activity: SeatActivity[] }>("/api/v1/admin/seat-integration/activity");
+  if (!Array.isArray(payload.activity)) {
+    throw new ApiError("接入日志加载失败", 502, "invalid_seat_activity");
+  }
+  return payload.activity;
+}
+
+export async function fetchSeatUsage(): Promise<SeatUsage[]> {
+  const payload = await apiRequest<{ usage: SeatUsage[] }>("/api/v1/admin/seat-integration/usage");
+  if (!Array.isArray(payload.usage)) {
+    throw new ApiError("消费日志加载失败", 502, "invalid_seat_usage");
+  }
+  return payload.usage;
+}
+
+export async function fetchSeatErrors(): Promise<SeatErrorEntry[]> {
+  const payload = await apiRequest<{ errors: SeatErrorEntry[] }>("/api/v1/admin/seat-integration/errors");
+  if (!Array.isArray(payload.errors)) {
+    throw new ApiError("异常日志加载失败", 502, "invalid_seat_errors");
+  }
+  return payload.errors;
 }
 
 export async function fetchCurrentSeatServiceToken(): Promise<string> {

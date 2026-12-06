@@ -23,6 +23,121 @@ def browser_session(auth, username):
     }
 
 
+def test_seat_activity_is_admin_session_only_filtered_and_redacted(tmp_path):
+    store = AuthTestStore(tmp_path / "intel.json")
+    repository = AuthRepository(store._connect)
+    auth = AuthService(repository, None)
+    admin = auth.create_user("admin", "test-password", role="admin")
+    key = auth.create_api_key(admin["user_id"], "legacy", admin["user_id"])
+    auth.create_user("member", "test-password")
+    server = IntelHTTPServer(store, port=0, auth_service=auth)
+    server.start()
+    try:
+        url = server.url + ADMIN_PATH + "/activity"
+        session = browser_session(auth, "admin")
+        assert authenticated_request(url)[0] == 401
+        assert authenticated_request(url, headers=browser_session(auth, "member"))[0] == 403
+        assert authenticated_request(url, headers={"Authorization": "Bearer " + key["secret"]})[0] == 403
+        assert authenticated_request(url, headers=session)[2] == {"activity": []}
+        actions = ("seat_key.created", "seat_key.revoked", "seat.integration.token_copy")
+        stamp = "2026-01-01T00:00:00+00:00"
+        for index in range(45):
+            repository.add_audit({
+                "audit_id": f"event-{index:02}", "actor_user_id": "user-123", "target_user_id": "private",
+                "action": actions[index % 3] if index < 25 else "seat.integration.unknown",
+                "created_at": stamp, "details": {"caller_ip": "127.0.0.1", "key_prefix": "private"},
+            })
+        status, headers, body = authenticated_request(url, headers=session)
+        assert status == 200 and headers["Cache-Control"] == "no-store"
+        assert body == {"activity": [
+            {"id": f"event-{index:02}", "action": actions[index % 3], "created_at": stamp,
+             "actor_name": None, "account_name": None}
+            for index in range(24, 4, -1)
+        ]}
+    finally:
+        server.stop()
+        store.close()
+
+
+def test_seat_activity_distinguishes_account_ownership_from_operator(tmp_path):
+    store = AuthTestStore(tmp_path / "intel.json")
+    repository = AuthRepository(store._connect)
+    auth = AuthService(repository, None, seat_auth_mode="enforce")
+    admin = auth.create_user("operator", "test-password", display_name="private note", role="admin")
+    service_token = "startup-token" * 3
+    server = IntelHTTPServer(store, port=0, auth_service=auth, seat_integration_token=service_token)
+    server.start()
+    try:
+        actor = admin["user_id"]
+        named = _create_seat_http_key(auth, actor, account_id="seat-account-1")
+        _create_seat_http_key(auth, actor, account_id="seat-account-2")
+        auth.sync_seat_account_nicknames([{"account_id": named["account_id"], "nickname": "北辰"}])
+        revoke_url = server.url + "/api/v1/integrations/seat/keys/" + named["key_id"]
+        assert authenticated_request(revoke_url, "DELETE", headers={"Authorization": "Bearer " + service_token})[0] == 200
+        session = browser_session(auth, "operator")
+        assert authenticated_request(server.url + COPY_PATH, "POST", {}, session)[0] == 200
+        status, _, body = authenticated_request(server.url + ADMIN_PATH + "/activity", headers=session)
+        assert status == 200
+        activity = body["activity"]
+        assert len(activity) == 4
+        assert {(row["action"], row["actor_name"], row["account_name"]) for row in activity} == {
+            ("seat_key.created", None, "北辰"),
+            ("seat_key.revoked", None, "北辰"),
+            ("seat_key.created", None, "seat:seat-account-2"),
+            ("seat.integration.token_copy", "operator", None),
+        }
+    finally:
+        server.stop()
+        store.close()
+
+
+def test_seat_settings_log_only_committed_effective_changes(tmp_path):
+    store = AuthTestStore(tmp_path / "intel.json")
+    repository = AuthRepository(store._connect)
+    vault = SeatTokenVault(repository, tmp_path / "seat-token.key")
+    auth = AuthService(repository, None, seat_auth_mode="enforce", seat_token_vault=vault)
+    auth.create_user("admin", "test-password", role="admin")
+    startup = "active-startup-token" * 3
+    server = IntelHTTPServer(store, port=0, auth_service=auth, seat_integration_token=startup)
+    server.start()
+    try:
+        session = browser_session(auth, "admin")
+        url = server.url + ADMIN_PATH
+        def save(payload):
+            return authenticated_request(url, "POST", payload, session)[0]
+
+        # Persisting the existing mode/credential updates configuration, not effective access.
+        assert save({"revision": 0, "enabled": True, "service_token": startup}) == 200
+        assert repository.list_seat_activity() == []
+        assert save({"revision": 1, "enabled": False}) == 200
+        assert save({"revision": 1, "enabled": True}) == 409
+        assert save({"revision": 2, "enabled": False}) == 200
+        assert save({"revision": 2, "enabled": True, "generate_service_token": True}) == 200
+        auth.copy_seat_service_token(startup, "admin")
+        activity = repository.list_seat_activity()
+        assert sorted(row["action"] for row in activity) == [
+            "seat.integration.disabled", "seat.integration.enabled",
+            "seat.integration.token_copy", "seat.integration.token_updated",
+        ]
+        previous_token = vault.load()
+        with store._connect() as connection:
+            connection.execute("""
+                CREATE TRIGGER reject_activity BEFORE INSERT ON auth_audit_log
+                WHEN NEW.action = 'seat.integration.token_updated'
+                BEGIN SELECT RAISE(ABORT, 'audit write failed'); END
+            """)
+        assert save({"revision": 3, "enabled": False, "generate_service_token": True}) == 503
+        assert repository.list_seat_activity() == activity
+        restarted = AuthService(repository, None, seat_auth_mode="enforce", seat_token_vault=vault)
+        assert restarted.seat_integration_status(startup)["revision"] == 3
+        assert vault.load() == previous_token
+        restarted.authenticate_seat_service_token(previous_token, startup)
+        assert repository.list_seat_activity() == activity
+    finally:
+        server.stop()
+        store.close()
+
+
 def test_admin_switches_editions_and_restarts_with_saved_mode(tmp_path):
     store = AuthTestStore(tmp_path / "intel.json")
     repository = AuthRepository(store._connect)

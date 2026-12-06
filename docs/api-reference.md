@@ -382,9 +382,41 @@ POST 可提交 `{"generate_service_token":true,"revision":0}` 生成并保存新
 在 SeAT 下次成功鉴权时恢复可复制的令牌。恢复前返回 `409 seat_token_copy_pending`，
 未配置令牌返回 `409 seat_token_required`。
 
+`GET /api/v1/admin/seat-integration/activity` 仅接受管理员登录会话，返回
+`{"activity":[{"id":"…","action":"seat_key.created","created_at":"…","actor_name":null,"account_name":"Hajimi1"}]}`，响应禁止缓存。
+管理员操作的 `actor_name` 为本地登录名。SeAT 服务签发或撤销密钥时，`account_name`
+为对应账号的同步昵称，没有昵称时使用 `seat:<account_id>`。无法核对归属的历史记录返回 `null`。
+最多返回最近 20 条，按 UTC 时间及记录 ID 倒序排列。操作包括启用或关闭接入
+（`seat.integration.enabled`、`seat.integration.disabled`）、更新或复制服务令牌
+（`seat.integration.token_updated`、`seat.integration.token_copy`）以及 SeAT 签发或撤销客户端密钥
+（`seat_key.created`、`seat_key.revoked`）。设置变更与操作记录同时落库；该版本之前的设置变更没有补录。
+
 成功切换后保存的模式覆盖启动默认值。版本冲突返回 `409 seat_settings_conflict`，
 缺少启用所需的服务令牌时返回 `409 seat_token_required`。关闭后 SeAT 服务接口返回
 `503 seat_integration_disabled`，SeAT 客户端密钥无法重新鉴权，既有连接随授权检查退出。
+
+`GET /api/v1/admin/seat-integration/usage` 仅接受管理员登录会话，返回
+最近写入的 20 条有效预警使用区间，响应禁止缓存。
+
+```json
+{"usage":[{"id":"interval-01","account_name":"北辰","system_id":"30000111","system_name":null,"started_at":"2026-12-05T10:00:00Z","ended_at":"2026-12-05T10:00:17Z","duration_seconds":17}]}
+```
+
+每条记录对应一个已归属星系。`started_at` 和 `ended_at` 为实际使用时段，
+`duration_seconds` 为 Sentry 保存的有效秒数。记录按写入时间和 ID 倒序返回。
+账号优先显示 SeAT 昵称，缺省为 `seat:<账号 ID>`。服务端地图没有对应名称时，
+`system_name` 为 `null`。成功查询且无记录时返回 `{"usage":[]}`，存储不可用时返回 HTTP 503。
+
+`GET /api/v1/admin/seat-integration/errors` 仅接受管理员登录会话，返回最近 20 条 SeAT 请求异常。
+`created_at` 为服务端 UTC 时间；`operation` 和 `reason` 为预定义的中文描述。
+`account_name` 显示可核实的账号，未确认身份时为 `null`。响应禁止缓存。
+
+```json
+{"errors":[{"id":"…","created_at":"2026-12-06T08:30:00Z","operation":"保存接入设置","reason":"设置版本冲突，请刷新后重试","account_name":"admin"}]}
+```
+
+该记录从本版本启用时开始采集。数据库保留最近 100 条；同一服务实例上，同一操作的未认证失败每 60 秒最多记录一次。
+读取异常日志本身不会产生异常日志。响应不包含请求正文、凭据或异常堆栈。
 
 ### 独立版设备密钥
 

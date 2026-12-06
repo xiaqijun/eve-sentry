@@ -257,3 +257,29 @@ export type SeatIntegrationSettings = {
   editable: boolean;
   last_authenticated_at: string | null;
 };
+
+export type SeatActivity = {
+  id: string;
+  action: string;
+  created_at: string;
+  actor_name?: string | null;
+  account_name?: string | null;
+};
+
+export type SeatUsage = {
+  id: string;
+  account_name: string;
+  system_id: string;
+  system_name: string | null;
+  started_at: string;
+  ended_at: string;
+  duration_seconds: number;
+};
+
+export type SeatErrorEntry = {
+  id: string;
+  created_at: string;
+  operation: string;
+  reason: string;
+  account_name: string | null;
+};

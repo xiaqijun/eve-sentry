@@ -134,6 +134,27 @@ def sync_catalogue_scope(store, config) -> None:
             install_scope(store, config, all_systems=systems)
 
 
+def system_names_for_ids(store, config, system_ids: set[str]) -> dict[str, str]:
+    """Resolve historical IDs from the configured server map or full SDE."""
+    with store._lock:
+        names = {
+            str(system.system_id): system.name for system in store._systems.values()
+            if str(system.system_id) in system_ids
+            and system.name and system.name != f"System {system.system_id}"
+        }
+    missing = system_ids.difference(names)
+    if missing and getattr(config, "sde_path", ""):
+        try:
+            systems, _ = catalogue(config)
+        except (ValueError, OSError, RuntimeError):
+            return names
+        for row in systems:
+            system_id = str(row["system_id"])
+            if system_id in missing and row.get("name"):
+                names[system_id] = row["name"]
+    return names
+
+
 def static_topology(config) -> dict:
     """Expose navigation data only, independent of current intel and monitor scope."""
     data = config.to_dict() if config is not None else {}
