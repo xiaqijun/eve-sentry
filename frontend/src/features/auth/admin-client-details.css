@@ -8,6 +8,16 @@
 .client-type-badge { max-inline-size: 100%; vertical-align: middle; }
 .client-type-list { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
 
+@container records (min-width: 1024px) {
+  .record-workspace .client-record-table {
+    --client-name-width: 21%;
+    --client-types-width: 18%;
+    --client-owner-width: 18%;
+    --inventory-context-width: 13%;
+    --client-status-width: 14%;
+    --client-heartbeat-width: 16%;
+  }
+}
 @container records (max-width: 800px) {
   .record-workspace .client-record-table {
     --client-name-width: auto;

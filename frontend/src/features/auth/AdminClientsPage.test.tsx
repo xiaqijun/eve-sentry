@@ -116,12 +116,13 @@ describe("AdminClientsPage", () => {
     await renderPage();
 
     const table = container.querySelector("table")!;
-    expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["客户端", "类型", "用户", "状态", "最近心跳"]);
+    expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["客户端", "类型", "用户", "版本", "状态", "最近心跳"]);
     const rows = [...table.tBodies[0].rows];
     const owners = rows.map((row) => cellByHeader(row, "用户").textContent);
     expect(owners).toEqual(["admin", "user-2"]);
     const types = rows.map((row) => cellByHeader(row, "类型").textContent);
     expect(types).toEqual(["监控端", "预警端"]);
+    expect(rows.map((row) => cellByHeader(row, "版本").textContent)).toEqual(["1.0.20", "1.0.19"]);
     expect(table).toHaveTextContent("阿尔法监控端");
     expect(table).not.toHaveTextContent("舰队管理员");
     expect(table.querySelector("time")).toHaveAttribute("datetime", snapshot.clients.heartbeats[0].seen_at);
