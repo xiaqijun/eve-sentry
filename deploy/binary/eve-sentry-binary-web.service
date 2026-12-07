@@ -1,0 +1,26 @@
+[Unit]
+Description=EVE Sentry Web Console (binary)
+After=network-online.target eve-sentry-binary.service
+Wants=network-online.target
+Requires=eve-sentry-binary.service
+
+[Service]
+User=eve_sentry_web
+Group=eve_sentry_web
+StateDirectory=eve-sentry-binary-web
+StateDirectoryMode=0750
+Environment=XDG_DATA_HOME=/var/lib/eve-sentry-binary-web
+Environment=XDG_CONFIG_HOME=/var/lib/eve-sentry-binary-web
+EnvironmentFile=/etc/eve-sentry-binary/web.env
+ExecStart=/opt/eve-sentry-binary/caddy run --config /opt/eve-sentry-binary/Caddyfile --adapter caddyfile
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

@@ -1,5 +1,51 @@
 # 服务端部署
 
+## Docker Compose 快装
+
+先下载或克隆本仓库，再从仓库根目录执行。使用 systemd 的 Debian 或 Ubuntu 主机可以由脚本安装 Docker Engine、Compose 和 Buildx。脚本使用 Docker 官方 APT 软件源，并按需安装 curl 和 util-linux。[Docker 官方安装文档](https://docs.docker.com/engine/install/)
+
+安装系统软件包需 sudo 或 root 权限。已有 Docker 和 Compose 的 Linux 主机可直接运行。当前用户没有本机 Docker 套接字权限时，脚本会通过 sudo 调用本机 Docker，安装配置仍保存在当前用户目录。
+
+```bash
+# 公网部署：域名已解析到本机，TCP 80 和 443 已开放且未被占用
+bash scripts/install-server.sh --domain sentry.example.com
+
+# 本机试用：使用 http://127.0.0.1:8080
+bash scripts/install-server.sh
+```
+
+脚本启动 PostgreSQL、情报服务和 Caddy 管理台，初始化数据库及 EVE 星图，并检查反代后的 `/api/readyz`。首次安装会构建镜像和下载 SDE，需要访问镜像仓库、软件包源和 EVE 官方数据源。有域名时，Caddy 申请并续签 TLS 证书。
+
+管理员为 `admin`。运行 `bash scripts/install-server.sh --password` 查看初始密码。重复执行安装命令会使用现有配置和数据。初始密码在后台修改后，以修改后的密码为准。
+
+安装配置位于 `${XDG_CONFIG_HOME:-$HOME/.config}/eve-sentry/quickstart.env`，首次创建时权限为 `0600`。数据库、运行数据和证书存放在 Docker 命名卷中，迁移时一起备份。查看容器状态和日志。需要 sudo 访问 Docker 时，可以在命令前加上 sudo。
+
+```bash
+config="${XDG_CONFIG_HOME:-$HOME/.config}/eve-sentry/quickstart.env"
+docker compose --env-file "$config" -f deploy/docker/compose.yaml ps
+docker compose --env-file "$config" -f deploy/docker/compose.yaml logs --tail 50
+```
+
+更换访问域名时，在 `quickstart.env` 更新 `SENTRY_DOMAIN`，同时将 `SENTRY_WEB_BIND`、`SENTRY_HTTP_PORT`、`SENTRY_HTTPS_PORT` 分别设为 `0.0.0.0`、`80`、`443`，然后重新运行脚本。QQ、飞书、SeAT 和 ESI Gateway 可在管理台按需接入。QQ 所需的专用 Redis 与数据库配置见[上线顺序](#上线顺序)。
+
+## Linux 二进制快装
+
+适用于运行 systemd 的 Debian 12+ 或 Ubuntu 22.04+。从[服务器发行包](https://github.com/xiaqijun/eve-sentry/releases?q=server-v)下载 amd64 或 arm64 压缩包及其 `.sha256` 文件。目标机无需安装 Docker、Python 或 Node.js。安装脚本会按需从系统软件源安装 PostgreSQL、curl 和 CA 证书。
+
+```bash
+sha256sum -c eve-sentry-server-linux-amd64.tar.gz.sha256
+tar -xzf eve-sentry-server-linux-amd64.tar.gz
+sudo bash eve-sentry-server/install.sh --domain sentry.example.com
+```
+
+省略 `--domain` 时，管理台只监听 `http://127.0.0.1:8080`。公网部署需先配置 DNS，并确保 TCP 80 和 443 可用。安装支持重复运行同一发行包，已有管理员和数据库会继续使用。
+
+- 读取初始密码：`sudo bash /opt/eve-sentry-binary/install.sh --password`
+- 查看日志：`sudo journalctl -u eve-sentry-binary -u eve-sentry-binary-web -f`
+- 应用和管理台位于 `/opt/eve-sentry-binary`，配置位于 `/etc/eve-sentry-binary`，运行数据与证书分别位于 `/var/lib/eve-sentry-binary`、`/var/lib/eve-sentry-binary-web`。PostgreSQL 数据库为 `eve_sentry_binary`。
+
+[Server Quickstart 工作流](../.github/workflows/server-quickstart.yml)生成两种架构的二进制包，并在 Linux 上运行安装、重复安装和管理员登录检查。通过检查的 `server-vX.Y.Z` 标签会发布独立的服务器发行包。手动运行工作流可获取构建产物。
+
 ## 2026-10-09 当前生产基线
 
 截至 2026-10-09，受保护工作流已部署包含 `512ee7e` 的服务端并完成健康检查；本地后续的

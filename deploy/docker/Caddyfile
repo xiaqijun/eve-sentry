@@ -1,0 +1,17 @@
+{$SENTRY_SITE_ADDRESS} {
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+	}
+
+	@api path /api /api/*
+	handle @api {
+		reverse_proxy server:8765
+	}
+
+	handle {
+		root * /srv/eve-sentry
+		try_files {path} /index.html
+		file_server
+	}
+}
