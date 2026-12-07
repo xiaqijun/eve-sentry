@@ -1,216 +1,98 @@
 # EVE Sentry
 
-EVE Sentry 是一套面向 EVE Online 本地频道的敌对监控与预警系统，包含 Windows
-监控客户端、Python 情报服务、React 管理页面、QQ 机器人、ESI Gateway 和公开下载站。
-本仓库是所有组件、接口文档和发布工作流的唯一开发源；已废弃的独立组件仓库不再维护。
+**EVE Online 预警监控网**
 
-Windows 用户可直接[下载最新版客户端](https://evesentrydownload.kisectool.com/download/latest)，
-使用步骤见[客户端操作指南](client/docs/client.md)。开发、部署和接口接入可从
-[完整文档索引](docs/README.md)进入。
+Windows 客户端识别本地频道的敌对标记，服务端汇总各星系的敌情。Web 星图实时更新，预警可推送到 Windows 浮窗、QQ 和飞书。
 
-## 仓库结构
+[Windows 下载](https://github.com/xiaqijun/eve-sentry/releases/latest) · [服务端部署](#服务器端) · [文档](docs/README.md)
 
-已实现[全量人员档案与分级刷新](docs/personnel-cache-plan.md)：长期保留已确认身份，
-缓存优先返回，按活跃度批量刷新归属，按军团/联盟 ID 判断关系，不使用个人声望例外。
-管理员可分别设置档案与组织规则的 off/shadow/on；保存后在线生效。
-[星系当前状态](docs/system-current-state.md)由服务端选择一个主监控窗口计算，星图、预警和 QQ 消费同一结果；
-失联移除实时敌情，不冒充清空；采集会话、防闪动和监控范围同步需要客户端 1.0.77 或更高版本。
+## 界面预览
 
-| 目录 | 内容 | 主要入口 |
-| --- | --- | --- |
-| `app/`、`tests/` | 情报服务、认证、HTTP/SSE、PostgreSQL 和服务端测试 | `python -m app.server` |
-| `frontend/` | React Web 管理系统 | `npm run dev` |
-| `client/` | Windows 监控客户端、OCR、星图、打包资源和客户端测试 | `python main.py` |
-| `bot/` | QQ 机器人、SSE 消费和战报分析 | [机器人说明](bot/README.md) |
-| `esi-gateway/` | 公共 ESI 代理、缓存、限流和健康检查 | [Gateway 说明](esi-gateway/README.md) |
-| `download-site/`、`deploy/cloudflare-download/` | 下载页面、Cloudflare Worker 和发布校验 | [下载站说明](download-site/README.md) |
-| `docs/` | 架构、API、部署、运维和跨组件约定 | [文档索引](docs/README.md) |
+[![Web 星图展示 R-YWID 的敌对名单、监控节点和邻近星系](docs/images/web-starmap.png)](docs/images/web-starmap.png)
 
-根目录 `app/` 只包含服务端代码；Windows 客户端代码位于 `client/app/`，仓库中不再保留
-第二份客户端实现。
+*Web 星图使用演示数据，星门连线来自 EVE 官方 SDE。*
 
-## 系统架构
+<details>
+<summary>Windows 预警浮窗和 QQ 来敌通知</summary>
 
-```mermaid
-flowchart LR
-    subgraph edge["EVE 客户端侧"]
-        eve["选中的 EVE 窗口"]
-        logs["EVE Chatlogs"]
-        monitor["Windows 监控客户端<br/>截图 · 红框检测 · ONNX OCR"]
-        overlay["实时预警浮窗"]
-        eve --> monitor
-        logs --> monitor
-    end
+[![Windows 预警浮窗](docs/images/windows-alert-overlay.png)](docs/images/windows-alert-overlay.png)
 
-    subgraph service["情报服务"]
-        api["认证 API · OCR 上报 · 心跳"]
-        intel["角色解析 · 敌我分类<br/>实时态 · 历史告警"]
-        stream["SSE 事件流"]
-        database[("PostgreSQL")]
-        api --> intel
-        intel <--> database
-        intel --> stream
-    end
+[![QQ 来敌通知中的星系、人数和名单](docs/images/qq-hostile-notice-preview.png)](docs/images/qq-hostile-notice-preview.png)
 
-    subgraph consumers["展示与通知"]
-        web["React 管理系统<br/>星图态势 · 实时工作台"]
-        bot["QQ 机器人"]
-        clients["其他预警客户端"]
-    end
+QQ 通知为机器人消息的渲染示例。
 
-    esi["EVE ESI"] --> intel
-    sde["EVE SDE"] --> intel
-    monitor -->|"Seat 设备密钥（可选） · 快照"| api
-    stream --> overlay
-    stream --> web
-    stream --> bot
-    stream --> clients
-```
+</details>
 
-## 预警链路
-
-```mermaid
-sequenceDiagram
-    participant EVE as EVE 成员列表
-    participant Client as 监控客户端
-    participant Server as 情报服务
-    participant Notice as 浮窗 / Web / QQ
-
-    EVE->>Client: 当前成员列表画面
-    Client->>Client: 检测红色敌对图标并记录本帧会话/序号
-    Client->>Server: Presence 上报星系和红色敌对图标数量
-    Client->>Server: OCR 只上传完整文本名单（可带 query_id）
-    Server->>Server: 选择主来源，计算并原子保存当前状态与事件
-    Server-->>Notice: 来敌事件 + 当前敌对人数
-    loop 持续监控
-        Client->>Server: 刷新当前名单快照
-        Server->>Server: 计算进入、仍在和离开状态
-    end
-    Server-->>Notice: 敌对全部离开后发布星系安全事件
-```
-
-## 身份与访问
-
-```mermaid
-flowchart LR
-    member["普通用户"] --> password["平台账号密码"]
-    admin["管理员"] --> password
-    password --> session
-
-    session --> standalone["独立版：在设备密钥页创建"]
-    seat["SeAT 版：由 GloryNavy_Seat 签发"]
-    client["桌面客户端"] --> configured{"已填写设备密钥？"}
-    configured -->|"否"| anonymous["按服务端模式访问"]
-    configured -->|"是"| keycheck["验证密钥状态"]
-    seat --> configured
-    standalone --> configured
-    keycheck --> access["开启经过认证的客户端访问"]
-    anonymous -.-> policy["enforce 模式仍会拒绝未认证的受保护请求"]
-```
-
-## 当前能力
-
-- 监控客户端只采集用户选中的 EVE 窗口，识别成员列表中的红色敌对图标与角色名。
-- 客户端使用 ONNX Runtime + DirectML 运行 PP-OCRv6 检测和识别模型。
-- 当前星系从所选角色的 EVE 本地聊天日志读取，不需要周期查询 ESI 位置接口。
-- Presence 独立上传红色敌对图标数量，是实时人数的权威来源；OCR 快照只上传完整文本名单，
-  用于角色解析和敌我分类，不携带或改变 Presence。
-- 客户端可同时开启预警浮窗，通过 SSE 接收当前可见监控节点（online、degraded、offline）
-  和敌对人数变化。
-- Web 管理系统提供星图态势、实时处置工作台、设备密钥、用户管理和客户端管理。
-- 实时人员解析仅获取 ESI 身份、军团/联盟及敌我判定所需的声望，不再请求 zKillboard 战绩；星图不显示威胁等级和评分，仍保留按角色 ID 生成的 zKillboard 链接。
-- Web 管理系统使用 React 19、Tailwind CSS 4 和共享 Radix/Darwin UI 控件，支持系统、浅色和深色主题。
-  后续通用控件采用 [Web 管理台 UI 规范](docs/frontend-ui.md)定义的 shadcn/ui Radix + Mira。
-- 服务端支持 SeAT 版和独立版。SeAT 版使用 GloryNavy_Seat 签发的客户端密钥，独立版使用
-  Sentry 本地账号签发的设备密钥。两种版本使用相同的监控和预警客户端，配置见
-  [服务端版本](docs/server-deployment.md#服务端版本)。
-
-## 本地启动
-
-以下示例均从仓库根目录开始，并使用 Python 3.11+。
-
-### 服务端
-
-服务端需要可用的 PostgreSQL 数据库：
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python -m pip install -r requirements-server.txt
-.\.venv\Scripts\python -m app.server --host 127.0.0.1 --port 8765 --postgres-dsn postgresql://eve_sentry:password@127.0.0.1:5432/eve_sentry
-```
-
-### Web 管理系统
-
-```powershell
-cd frontend
-npm ci
-npm run dev
-```
+## 快速开始
 
 ### Windows 客户端
 
-```powershell
-cd client
-python -m venv .venv
-.\.venv\Scripts\python -m pip install -r requirements-onnx.txt
-$env:EVE_SENTRY_OCR_BACKEND = "onnx"
-$env:EVE_SENTRY_OCR_DEVICE = "dml"
-.\.venv\Scripts\python main.py
+军团已有服务器时，向管理员获取地址和设备密钥。[下载 Windows 便携包](https://github.com/xiaqijun/eve-sentry/releases/latest)并解压，运行 `EVE-Sentry-Monitor.exe`，填入地址和密钥。
+
+- **上报敌情**。把 EVE 切到窗口化或无边框模式，在「监控窗口」菜单勾选游戏窗口，框选本地频道成员列表。预览确认后点「开始监控」。在服务端监控范围内，节点会出现在星图上。
+- **接收预警**。点「开启预警」，选择角色和预警范围。浮窗显示该角色当前星系周围设定跳数内的敌情。
+
+[Windows 操作手册](client/docs/client.md)
+
+### 服务器端
+
+Docker 和二进制安装任选其一。安装脚本会启动情报服务、PostgreSQL 和 Web 管理台，并下载星图数据。本机试用可省略 `--domain`，打开 `http://127.0.0.1:8080`。公网部署时，把示例域名换成指向本机的域名，开放 TCP 80 和 443，脚本会配置 HTTPS。
+
+#### Docker 快装
+
+使用 systemd 的 Debian 或 Ubuntu 主机可以由脚本安装 Docker Engine 和 Compose。首次安装系统软件包需要 sudo 或 root 权限。已有 Docker 和 Compose 的 Linux 主机可直接运行。
+
+```bash
+git clone https://github.com/xiaqijun/eve-sentry.git
+cd eve-sentry
+bash scripts/install-server.sh --domain sentry.example.com
 ```
 
-机器人和 ESI Gateway 的本地运行方式分别见 [bot/README.md](bot/README.md) 和
-[esi-gateway/README.md](esi-gateway/README.md)。
+在仓库根目录运行 `bash scripts/install-server.sh --password` 查看初始密码。
 
-## 客户端下载与更新
+#### Linux 二进制快装
 
-Windows 用户直接下载并解压完整便携包即可使用。连接服务端、选择 EVE 窗口、框选识别
-区域以及开启监控和预警的步骤见[客户端操作指南](client/docs/client.md)。
+适用于使用 systemd 的 Debian 12+ 或 Ubuntu 22.04+。下载服务端压缩包及校验文件，在下载目录执行。ARM64 主机把文件名中的 `amd64` 换成 `arm64`。[服务器发行包](https://github.com/xiaqijun/eve-sentry/releases?q=server-v) · [CI 构建](https://github.com/xiaqijun/eve-sentry/actions/workflows/server-quickstart.yml)
 
-固定下载入口：[下载最新版 Windows 客户端](https://evesentrydownload.kisectool.com/download/latest)。
-该地址不包含版本号，会自动跳转到最新完整客户端包，并支持 HTTP Range 断点续传。
-
-`main` 分支由 GitHub Actions 自动测试并部署服务端；修改 `client/app/version.py` 的版本号会
-额外触发 Windows 客户端构建，并发布到 GitHub Release 与 Cloudflare 下载站。
-客户端从签名清单中的下载站主地址下载程序和模型，支持断点续传与 SHA-256 校验。
-GitCode 镜像当前已暂停，详情见 [GitCode 镜像状态](docs/gitcode-release-mirror.md)。
-
-ONNX 模型应位于：
-
-```text
-client/.runtime/onnx-models/PP-OCRv6_medium_det/model.onnx
-client/.runtime/onnx-models/PP-OCRv6_medium_rec/model.onnx
+```bash
+sha256sum -c eve-sentry-server-linux-amd64.tar.gz.sha256
+tar -xzf eve-sentry-server-linux-amd64.tar.gz
+sudo bash eve-sentry-server/install.sh --domain sentry.example.com
 ```
 
-## 测试
+运行 `sudo bash /opt/eve-sentry-binary/install.sh --password` 查看初始密码。
 
-```powershell
-.\.venv\Scripts\python -m pytest tests
-cd client
-.\.venv\Scripts\python -m pytest tests --ignore=tests/test_intel_client.py
-.\.venv\Scripts\python -m pytest -q tests/test_intel_client.py
-cd ..\frontend
-npm ci
-npm test
-npm run build
-```
+#### 首次登录
 
-## 文档
+安装脚本会检查 `/api/readyz` 并输出管理台地址。用 `admin` 和初始密码登录后，到「用户管理」新建用户并复制该用户的设备密钥。团队也可以接入已有的 SeAT，由 SeAT 签发密钥。[部署手册](docs/server-deployment.md) · [SeAT 接入](docs/seat-integration.md)
 
-- [客户端操作指南](client/docs/client.md)
-- [QQ 机器人说明](bot/docs/README.md)
-- [ESI Gateway 说明](esi-gateway/docs/README.md)
-- [系统架构](docs/architecture.md)
-- [服务端部署](docs/server-deployment.md)
-- [认证与 EVE 身份校验](docs/authentication.md)
-- [Web 管理系统](docs/web-console.md)
-- [Web 管理台 UI 规范](docs/frontend-ui.md)
-- [完整 API 参考](docs/api-reference.md)
-- [预警消息 API 接入指南](docs/alert-api.md)
-- [SSE 性能与重连约束](docs/sse-performance-guardrails.md)
-- [单体仓库开发与联动](docs/monorepo-development.md)
-- [下载站开发与部署](docs/download-site.md)
-- [GitCode 镜像状态](docs/gitcode-release-mirror.md)
+## 监控与预警
 
-完整文档索引见 [docs/README.md](docs/README.md)。
+- Windows 客户端可同时监控多个游戏窗口。在本机识别敌对标记后，先上报人数，再补充识别出的角色名单。
+- 服务端按星系汇总情报。同一星系由主节点上报的敌情为准，主节点下线时可由备用节点接替。团队可按星域或星系设置零安监控范围。[监控范围](docs/monitoring-regions.md)
+- 星图显示在线角色、监控状态和敌对名单。浮窗按所选角色周边的跳数提醒，QQ 和飞书可接收来敌、敌对事件和清空通知。QQ 群支持查询星系人员。[通知配置](docs/server-deployment.md#上线顺序)
 
-运行时数据库、配置、本地密钥状态和模型缓存均不应提交到仓库。
+军团也可以通过[频道日志客户端](docs/channel-client.md)接入已有的情报频道。
+
+## 仓库组件
+
+| 目录 | 用途 |
+| --- | --- |
+| [`client/`](client/README.md) | Windows 监控、预警浮窗和频道日志客户端 |
+| [`app/server/`](app/server/) | 选取监控节点、汇总各星系的情报并提供实时 API |
+| [`frontend/`](frontend/) | Web 星图和管理台，随服务端安装 |
+| [`bot/`](bot/README.md) | 随服务端运行的 QQ 机器人，可按需启用 |
+| [`esi-gateway/`](esi-gateway/README.md) | 可单独部署的公共 ESI 转发与缓存 |
+| [`download-site/`](download-site/README.md) | 客户端下载、更新入口和用户手册 |
+
+飞书和 SeAT 接入在 Web 管理台配置。QQ 需要机器人数据库和 Redis。[管理台指南](docs/web-console.md)
+
+## 开发与反馈
+
+[本地开发和测试](docs/monorepo-development.md) · [系统架构](docs/architecture.md) · [API 参考](docs/api-reference.md) · [提交问题](https://github.com/xiaqijun/eve-sentry/issues)
+
+反馈时请附上客户端或服务端版本、复现步骤和相关日志。
+
+## 许可证
+
+[GPL-3.0-only](LICENSE) · [第三方许可说明](THIRD_PARTY_NOTICES.md)

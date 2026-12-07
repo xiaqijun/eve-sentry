@@ -1,0 +1,135 @@
+name: Server Quickstart
+
+on:
+  pull_request:
+    paths:
+      - "app/**"
+      - "bot/src/**"
+      - "frontend/**"
+      - "scripts/install-server.sh"
+      - "scripts/run_server.py"
+      - "scripts/sync_sde.py"
+      - "deploy/docker/**"
+      - "deploy/binary/**"
+      - "requirements-server.txt"
+      - ".github/workflows/server-quickstart.yml"
+  push:
+    tags: ["server-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker-quickstart:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install and check Docker quickstart
+        run: |
+          bash scripts/install-server.sh
+          curl --fail --silent --show-error http://127.0.0.1:8080/ >/dev/null
+
+  binary-quickstart:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            arch: amd64
+          - runner: ubuntu-22.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-server.txt
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install build dependencies
+        run: python -m pip install -r requirements-server.txt pyinstaller==6.22.3
+      - name: Build web console
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Package server release
+        run: bash deploy/binary/build.sh out
+      - name: Install and verify the packaged server
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          cd out
+          archive="eve-sentry-server-linux-$ARCH.tar.gz"
+          sha256sum --check "$archive.sha256"
+          tar -xzf "$archive"
+          sudo bash eve-sentry-server/install.sh
+          first_password=$(sudo bash eve-sentry-server/install.sh --password)
+          echo "::add-mask::$first_password"
+          sudo bash eve-sentry-server/install.sh
+          test "$first_password" = "$(sudo bash eve-sentry-server/install.sh --password)"
+          curl --fail --silent --show-error http://127.0.0.1:8080/ >/dev/null
+          SENTRY_TEST_PASSWORD="$first_password" python - <<'PY'
+          import json
+          import os
+          from urllib.request import Request, urlopen
+
+          payload = json.dumps({
+              "username": "admin",
+              "password": os.environ["SENTRY_TEST_PASSWORD"],
+          }).encode()
+          request = Request(
+              "http://127.0.0.1:8080/api/v1/auth/login",
+              data=payload,
+              headers={"Content-Type": "application/json"},
+          )
+          with urlopen(request, timeout=10) as response:
+              assert response.status == 200 and json.load(response)["csrf_token"]
+          PY
+      - name: Show service logs on failure
+        if: failure()
+        run: sudo journalctl -u eve-sentry-binary -u eve-sentry-binary-web --no-pager -n 80
+      - uses: actions/upload-artifact@v6
+        with:
+          name: eve-sentry-server-linux-${{ matrix.arch }}
+          path: |
+            out/*.tar.gz
+            out/*.sha256
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/server-v')
+    needs: [docker-quickstart, binary-quickstart]
+    runs-on: ubuntu-24.04
+    environment: server-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: eve-sentry-server-linux-*
+          path: out
+          merge-multiple: true
+      - name: Publish server assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SERVER_TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$SERVER_TAG" =~ ^server-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor HEAD origin/main
+          gh release create "$SERVER_TAG" --verify-tag --latest=false \
+            --title "EVE Sentry Server ${SERVER_TAG#server-v}" \
+            --notes "Linux binary quickstart packages for amd64 and arm64. See the server deployment guide for installation." \
+            out/*.tar.gz out/*.sha256
