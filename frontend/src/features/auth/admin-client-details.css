@@ -1,8 +1,9 @@
 .record-workspace .client-record-table {
-  --client-name-width: var(--inventory-name-width);
-  --inventory-time-width: calc(var(--inventory-time-content-width) + var(--inventory-end-space));
+  --client-name-width: 22%;
+  --client-types-width: 20%;
   --client-owner-width: auto;
-  --client-types-width: max(10rem, 15cqi);
+  --client-status-width: max(90px, 12cqi);
+  --client-heartbeat-width: 18%;
 }
 .client-type-badge { max-inline-size: 100%; vertical-align: middle; }
 .client-type-list { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
@@ -12,10 +13,17 @@
     --client-name-width: auto;
     --client-owner-width: 30%;
     --client-types-width: 124px;
+    --client-status-width: 84px;
+    --client-heartbeat-width: 108px;
   }
 }
 @container records (max-width: 640px) {
-  .record-workspace .client-record-table { --client-owner-width: 27%; --client-types-width: 84px; }
+  .record-workspace .client-record-table {
+    --client-owner-width: 27%;
+    --client-types-width: 84px;
+    --client-status-width: 76px;
+    --client-heartbeat-width: 100px;
+  }
 }
 @container records (max-width: 480px) {
   .record-workspace .client-record-table { --client-owner-width: 29%; --client-types-width: 68px; }
@@ -116,24 +124,25 @@ body[data-theme] .client-detail-sheet {
   --client-detail-inset: 20px;
   z-index: 1020;
   padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--pane-line);
   background: var(--card);
   color: var(--foreground);
 }
 body[data-theme] .client-detail-sheet[data-side="right"] {
   position: absolute;
   z-index: 2;
-  inset: 0 0 0 auto;
+  inset: 6px 6px 6px auto;
+  block-size: auto;
   inline-size: clamp(20rem, 24vw, 24rem);
-  max-inline-size: 100%;
-  border: 0;
-  border-inline-start: 1px solid var(--border);
+  max-inline-size: calc(100% - 12px);
+  border-radius: var(--workspace-card-radius, 12px);
 }
 body[data-theme] .client-detail-sheet[data-side="bottom"] {
   inset: auto 0 0;
   block-size: 52dvh;
   padding-block-end: env(safe-area-inset-bottom);
-  border: 0;
-  border-block-start: 1px solid var(--border);
+  border-block-end: 0;
   border-radius: 16px 16px 0 0;
 }
 body[data-theme] .client-detail-overlay {

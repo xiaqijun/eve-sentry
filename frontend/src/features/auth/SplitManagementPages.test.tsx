@@ -137,7 +137,7 @@ describe("split management pages", () => {
     expect(container.querySelector(".collection-overview")).toContainElement(container.querySelector('[aria-label="用户管理摘要"]'));
     const table = container.querySelector("table")!;
     const headers = [...table.tHead!.rows[0].cells].map((header) => header.textContent);
-    expect(headers).toEqual(["用户", "状态", "密钥", "备注", "最近更新", "操作"]);
+    expect(headers).toEqual(["用户", "密钥", "备注", "状态", "最近更新", "操作"]);
     const rows = table.tBodies[0].rows;
     const adminButton = rows[0].querySelector<HTMLButtonElement>('[aria-label="编辑 admin"]')!;
     expect(adminButton).toHaveTextContent("admin");
