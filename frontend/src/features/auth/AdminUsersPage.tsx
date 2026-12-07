@@ -220,6 +220,8 @@ export function AdminUsersPage() {
       const note = userNote(user);
       return note ? <span className="user-record-note" title={note}>{note}</span> : "—";
     } },
+    { title: "权限", width: "var(--inventory-context-width)", render: (_: unknown, user: AdminUser) =>
+      ({ admin: "管理员", member: "普通用户", client: "客户端" })[user.role] ?? "—" },
     { title: "状态", dataIndex: "status", width: "var(--user-status-width)", render: (status: AdminUser["status"]) => <AccountStatusTag status={status} /> },
     { title: "最近更新", width: "var(--inventory-time-content-width)", render: (_: unknown, user: AdminUser) => <SnapshotTime value={user.updated_at} now={Date.now()} /> },
     { title: "操作", width: "var(--user-actions-width)", render: (_: unknown, user: AdminUser) => {
