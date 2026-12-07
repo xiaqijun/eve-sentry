@@ -240,7 +240,6 @@ function ClientRows({
             <div className="client-row-time"><SnapshotTime value={device.clients[0].seen_at} now={Date.now()} /></div>
           </div>;
         } },
-        { title: "状态", width: "var(--inventory-status-width)", render: (_, device) => <ClientStateTag health={managementDeviceHealth(device)} /> },
         { title: "类型", width: "var(--client-types-width)", render: (_, device) => <div className="client-type-list">
           {Array.from(new Set(device.clients.map((client) => client.client_type || "client"))).map((type) => (
             <ClientTypeBadge key={type} type={type} />
@@ -252,7 +251,8 @@ function ClientRows({
           const label = (owner && accountName(owner)) || ownerName(owner, client.user_id);
           return <span className="block truncate" title={label}>{label}</span>;
         } },
-        { title: "最近心跳", width: "var(--inventory-time-width)", render: (_, device) => <SnapshotTime value={device.clients[0].seen_at} now={Date.now()} /> },
+        { title: "状态", width: "var(--client-status-width)", render: (_, device) => <ClientStateTag health={managementDeviceHealth(device)} /> },
+        { title: "最近心跳", width: "var(--client-heartbeat-width)", render: (_, device) => <SnapshotTime value={device.clients[0].seen_at} now={Date.now()} /> },
       ]}
     />
   );

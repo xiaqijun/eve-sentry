@@ -116,7 +116,7 @@ describe("AdminClientsPage", () => {
     await renderPage();
 
     const table = container.querySelector("table")!;
-    expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["客户端", "状态", "类型", "用户", "最近心跳"]);
+    expect([...table.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["客户端", "类型", "用户", "状态", "最近心跳"]);
     const rows = [...table.tBodies[0].rows];
     const owners = rows.map((row) => cellByHeader(row, "用户").textContent);
     expect(owners).toEqual(["admin", "user-2"]);

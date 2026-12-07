@@ -213,7 +213,6 @@ export function AdminUsersPage() {
         <div className="user-row-key"><UserKeyPreview user={user} /></div>
       </div>;
     } },
-    { title: "状态", dataIndex: "status", width: "var(--inventory-status-width)", render: (status: AdminUser["status"]) => <AccountStatusTag status={status} /> },
     { title: "密钥", width: "var(--user-key-width)", render: (_: unknown, user: AdminUser) => (
       <UserKeyPreview user={user} empty="—" />
     ) },
@@ -221,7 +220,8 @@ export function AdminUsersPage() {
       const note = userNote(user);
       return note ? <span className="user-record-note" title={note}>{note}</span> : "—";
     } },
-    { title: "最近更新", width: "var(--inventory-time-width)", render: (_: unknown, user: AdminUser) => <SnapshotTime value={user.updated_at} now={Date.now()} /> },
+    { title: "状态", dataIndex: "status", width: "var(--user-status-width)", render: (status: AdminUser["status"]) => <AccountStatusTag status={status} /> },
+    { title: "最近更新", width: "var(--inventory-time-content-width)", render: (_: unknown, user: AdminUser) => <SnapshotTime value={user.updated_at} now={Date.now()} /> },
     { title: "操作", width: "var(--user-actions-width)", render: (_: unknown, user: AdminUser) => {
       if (isSeatAccount(user.user_id)) return "—";
       const editable = user.role === "admin" || user.role === "member";
