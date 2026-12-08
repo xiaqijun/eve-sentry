@@ -32,7 +32,14 @@ cd eve-sentry
 bash scripts/install-server.sh
 ```
 
-**Linux 二进制安装**。Debian 12+ 或 Ubuntu 22.04+ 可使用 amd64 或 arm64 包。将压缩包和 `.sha256` 校验文件放在同一目录。以下以 amd64 为例。 [二进制包下载](docs/server-deployment.md#linux-二进制安装)
+**Linux 二进制安装**。适用于 Debian 12+ 或 Ubuntu 22.04+。下载 `server-v1.0.0` 中同一架构的安装包和校验文件，放在同一目录。
+
+| 架构 | 安装包 | SHA-256 校验文件 |
+| --- | --- | --- |
+| amd64 | [下载 amd64 安装包](https://github.com/xiaqijun/eve-sentry/releases/download/server-v1.0.0/eve-sentry-server-linux-amd64.tar.gz) | [下载 amd64 校验文件](https://github.com/xiaqijun/eve-sentry/releases/download/server-v1.0.0/eve-sentry-server-linux-amd64.tar.gz.sha256) |
+| arm64 | [下载 arm64 安装包](https://github.com/xiaqijun/eve-sentry/releases/download/server-v1.0.0/eve-sentry-server-linux-arm64.tar.gz) | [下载 arm64 校验文件](https://github.com/xiaqijun/eve-sentry/releases/download/server-v1.0.0/eve-sentry-server-linux-arm64.tar.gz.sha256) |
+
+以下以 amd64 为例。
 
 ```bash
 sha256sum -c eve-sentry-server-linux-amd64.tar.gz.sha256 &&
