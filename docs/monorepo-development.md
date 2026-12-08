@@ -9,7 +9,7 @@ ESI Gateway 已按目录导入并保留历史。功能分支和 Pull Request 可
 | 目录 | 职责 |
 | --- | --- |
 | `app/`、`frontend/` | 服务端、Web Console、HTTP/SSE、认证和 PostgreSQL |
-| `client/` | Windows OCR/监控客户端、星图态势和客户端更新器 |
+| `client/` | Windows OCR/监控客户端、星图态势、客户端更新器和 `client/mobile/` 移动预警客户端 |
 | `bot/` | QQ 机器人命令、事件消费和 QQ 适配；生产运行时由 `app/server/qq_bot_runtime.py` 内嵌托管 |
 | `esi-gateway/` | 公共 ESI 代理、鉴权、缓存、限流和健康检查 |
 | `download-site/`、`deploy/cloudflare-download/` | 下载站静态页面、Cloudflare 下载 Worker 和发布校验 |
@@ -53,6 +53,7 @@ Web Console 使用 React 19、React Router 7、TanStack Query、TypeScript、Vit
   ```
 
   第二个进程临时组合客户端与服务端两个 `app` 包路径，不能并入第一个 pytest 进程。
+- 移动端：在 `client/mobile/` 使用 Node.js 22+ 执行 `npm ci` 和 `npm test`。联调测试依赖服务端 Python 环境。微信小程序构建配置见[移动端说明](../client/mobile/README.md)。
 - 机器人：在 `bot/` 运行 `uv sync --frozen --extra dev`，再运行 `uv run pytest -q`。生产预警
   由服务端内嵌运行时托管；只有手动战报分析的 worker 仍按需单独启动。
 - ESI Gateway：在 `esi-gateway/` 安装 `.[test,storage]` 后运行 `pytest` 和 `ruff`。

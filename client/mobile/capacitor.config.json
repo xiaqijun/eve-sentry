@@ -1,0 +1,13 @@
+{
+    "appId": "io.github.xiaqijun.evesentry.test",
+    "appName": "EVE Sentry",
+    "webDir": "dist/build/h5",
+    "loggingBehavior": "none",
+    "android": {
+        "webContentsDebuggingEnabled": false,
+        "adjustMarginsForEdgeToEdge": "force"
+    },
+    "server": {
+        "androidScheme": "https"
+    }
+}

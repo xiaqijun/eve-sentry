@@ -1,0 +1,15 @@
+{
+    "pages": [
+        {
+            "path": "pages/intel/index",
+            "style": {
+                "navigationBarTitleText": "EVE Sentry"
+            }
+        }
+    ],
+    "globalStyle": {
+        "navigationBarBackgroundColor": "#0e1820",
+        "navigationBarTextStyle": "white",
+        "backgroundColor": "#0e1820"
+    }
+}
