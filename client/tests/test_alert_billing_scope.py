@@ -58,16 +58,16 @@ def test_initial_heartbeat_has_explicit_empty_scope_and_unique_revision(worker, 
 
 def test_only_selected_centers_are_billed_and_hops_do_not_change_scope(worker):
     controller = controller_for(worker, [
-        {"key": "hajimi1", "system_name": "R-YWID", "system_id": None},
-        {"key": "hajimi6", "system_name": "S-KSWL", "system_id": 30003629},
+        {"key": "hademo1", "system_name": "R-YWID", "system_id": None},
+        {"key": "hademo6", "system_name": "S-KSWL", "system_id": 30003629},
         {"key": "same-center", "system_name": "r-ywid", "system_id": 30003631},
     ])
     api = HeartbeatAPI()
-    controller._refresh_local_map(selected_keys=["hajimi1", "same-center"], hops=5)
+    controller._refresh_local_map(selected_keys=["hademo1", "same-center"], hops=5)
     worker._post_heartbeat(api, "connected")
     assert scope(api)["systems"] == [{"name": "R-YWID"}]
     revision = scope(api)["revision"]
-    controller._refresh_local_map(selected_keys=["same-center", "hajimi1"], hops=1)
+    controller._refresh_local_map(selected_keys=["same-center", "hademo1"], hops=1)
     worker._post_heartbeat(api, "connected", force=True)
     assert scope(api)["revision"] == revision
     assert controller.requests[-1]["hops"] == 1
@@ -134,13 +134,13 @@ def test_scope_change_is_sent_on_next_sse_keepalive(worker):
 
 
 def test_character_moves_without_changing_selected_account(worker):
-    account = {"key": "hajimi1", "system_name": "R-YWID"}
+    account = {"key": "hademo1", "system_name": "R-YWID"}
     controller = controller_for(worker, [account])
     api = HeartbeatAPI()
-    controller._refresh_local_map(selected_keys=["hajimi1"], hops=3)
+    controller._refresh_local_map(selected_keys=["hademo1"], hops=3)
     worker._post_heartbeat(api, "connected")
     account["system_name"] = "S-KSWL"
-    controller._refresh_local_map(selected_keys=["hajimi1"], hops=3)
+    controller._refresh_local_map(selected_keys=["hademo1"], hops=3)
     worker._post_heartbeat(api, "connected")
     assert scope(api)["systems"] == [{"name": "S-KSWL"}]
     assert scope(api)["revision"] != scope(api, 0)["revision"]

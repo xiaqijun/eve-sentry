@@ -6,11 +6,19 @@
 - `deploy/cloudflare-download/`：Cloudflare Worker，负责 `/health`、`/latest.json`、
   `/download/latest` 和版本化下载，并代理 GitHub Release 附件。
 
-客户端 Release 的唯一来源是 `xiaqijun/eve-sentry`。客户端发布工作流生成程序包和 OCR
-模型包，在 `latest.json` 中记录各包 SHA-256，并对清单做 Ed25519 签名。Worker 通过固定域名
-`https://evesentrydownload.kisectool.com` 提供下载。这样代码、Release 和下载入口
-不会再分散在多个仓库。OCR 模型恢复也只允许读取本仓库已有的客户端 Release；若找不到
-可用的模型附件，发布会直接失败，不再回退到已经废弃的独立客户端仓库。
+下载站是可选组件。自建 Sentry 服务端可以直接使用[官方 Windows 客户端](https://github.com/xiaqijun/eve-sentry/releases/latest)。
+
+## 自建下载站
+
+在 [Worker 配置](../deploy/cloudflare-download/wrangler.jsonc)中设置站点和发行包来源。
+
+| 配置 | 示例或用途 |
+| --- | --- |
+| `name`、`routes` | 自己的 Worker 名称和 Cloudflare 域名，例如 `downloads.example.com` |
+| `PUBLIC_BASE_URL` | 公开根地址，例如 `https://downloads.example.com` |
+| `GITHUB_OWNER`、`GITHUB_REPO` | 提供客户端 Release 的 GitHub 仓库 |
+
+使用自己的客户端发行包时，先准备签名的 `latest.json`、程序包和模型包，并确保对应客户端信任签名公钥。[客户端发布流程](../client/docs/release-process.md)
 
 ## 本地验证
 
@@ -23,7 +31,7 @@ node --test deploy/cloudflare-download/src/index.test.js
 npx --yes wrangler@4.116.0 deploy --dry-run --config deploy/cloudflare-download/wrangler.jsonc
 ```
 
-## 自动发布
+## 本仓库自动发布
 
 推送 `main` 且变更命中 `download-site/**`、`deploy/cloudflare-download/**`、公开客户端或
 服务端文档，以及两份下载站 workflow 时：
@@ -40,7 +48,7 @@ npx --yes wrangler@4.116.0 deploy --dry-run --config deploy/cloudflare-download/
 - `CLOUDFLARE_ACCOUNT_ID`
 - `CLOUDFLARE_API_TOKEN`
 
-`production` Environment 只允许 `main` 分支，没有人工审批。若只需重跑部署，可在
+本仓库的 `production` Environment 只允许 `main` 分支。若只需重跑部署，可在
 `main` 上手动执行 `Download Site Deploy`；非 `main` 分支只能运行验证，不会进入部署 job。
 
 下载站与服务端使用不同的发布边界。服务端制品只打包 `deploy/ci` 与 `deploy/linux`；

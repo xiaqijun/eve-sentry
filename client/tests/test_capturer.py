@@ -178,8 +178,8 @@ class TestFindEveWindow:
         self, mock_psutil, mock_win32process, mock_win32gui
     ):
         windows = [
-            (1, "EVE - Hajimi6", (0, 0, 1920, 1009)),
-            (2, "EVE - Hajimi6", (100, 100, 292, 208)),
+            (1, "EVE - HaDemo6", (0, 0, 1920, 1009)),
+            (2, "EVE - HaDemo6", (100, 100, 292, 208)),
         ]
         em, gwt, _gwr, gcr, cts = self.make_windows(windows)
         mock_win32gui.EnumWindows = em

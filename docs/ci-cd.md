@@ -1,5 +1,7 @@
 # CI/CD 与单体仓库边界
 
+自建 Sentry 可直接使用[安装指南](server-deployment.md)。下文介绍维护本仓库及各组件发布的 GitHub Actions 流程。
+
 本仓库是服务端、客户端、QQ 机器人、ESI Gateway 和下载站的唯一开发源。`main` 是唯一
 生产部署和客户端发布分支；push、Pull Request 和手动运行都可以执行验证，但 PR 与非
 `main` 的手动运行不能进入部署或发布 job。有效工作流只位于根目录 `.github/workflows/`。
@@ -9,12 +11,13 @@
 | 工作流 | 触发目录 | 作用 |
 |---|---|---|
 | `deploy-server.yml` | `app/`、`frontend/`、`scripts/`、`deploy/ci/`、`deploy/linux/`、服务端依赖 | 服务端测试、前端构建、PostgreSQL 集成、不可变打包和生产部署；下载 Worker 不进入服务端包 |
+| `server-quickstart.yml` | 安装相关 PR、手动运行、`server-v*` 标签 | 验证 Docker 与 Linux 二进制（amd64、arm64）。正式发行使用 `server-release` 环境 |
 | `deploy-bot.yml` | `bot/` | 机器人 Ruff、单元测试和运行时配置校验；仅 `main` 非 PR 运行生产部署 |
 | `ci-client.yml` | `client/` | Windows 客户端单元测试，以及独立进程中的真实 client-server 集成测试 |
 | `ci-contracts.yml` | HTTP/SSE/事件相关服务端、客户端、机器人源码和协议文档 | 并行运行服务端协议、Windows client-server 与机器人契约测试；不部署 |
 | `release-client.yml` | 成功的本仓库 `main` Client CI，或 `main` 手动运行 | 构建、签名并发布客户端；已取消任意 `v*` tag 触发 |
 | `deploy-esi-gateway.yml` | `esi-gateway/` | Gateway 多 Python 版本验证、固定 Jita 上游 smoke、打包和生产部署 |
-| `configure-esi-transport.yml` | main 手动运行，production 保护 | 47 dual → 114 relay → 47 relay；原配置备份、失败恢复及受控反向切换 |
+| `configure-esi-transport.yml` | main 手动运行，production 保护 | Gateway dual → Sentry relay → Gateway relay；配置备份及回滚 |
 | `ci-download-site.yml` | `download-site/`、`deploy/cloudflare-download/` | 下载站构建、Worker 测试和 Wrangler dry-run |
 | `deploy-download-site.yml` | 下载站、Worker 和公开文档 | 独立重复构建/验证静态站点，再部署 Cloudflare Worker |
 
@@ -25,7 +28,7 @@
 
 ## 触发条件与门禁
 
-- 所有部署和客户端发布 job 都同时检查 `refs/heads/main`；PR 只验证，非 `main` 的
+- 生产部署和 Windows 客户端发布 job 都检查 `refs/heads/main`；PR 只验证，非 `main` 的
   `workflow_dispatch` 也不能绕过分支门禁。
 - 路径过滤避免无关组件重复构建，但服务端 API、事件协议和根目录文档变化时，至少运行
   `Contract Compatibility` 的服务端、客户端和机器人兼容性测试。
@@ -40,6 +43,10 @@
 跨组件接口发生变化时，应在同一变更中更新 `docs/monorepo-development.md` 和 API 文档，
 并完成对应契约测试。
 
+## 服务端二进制发行
+
+在 `main` 的提交上创建 `server-vX.Y.Z` 标签。`Server Quickstart` 验证 Docker 和两种 Linux 架构的安装，再在 `server-release` 环境发布压缩包和 SHA-256 校验文件。手动运行工作流可取得临时构建产物。[工作流](../.github/workflows/server-quickstart.yml)
+
 ## GitHub Actions Secrets / Variables
 
 服务端：
@@ -50,7 +57,9 @@
 
 ESI Gateway：
 
-- Secrets：`EVE_SENTRY_ESI_GATEWAY_SSH_KEY`、`EVE_SENTRY_ESI_GATEWAY_KNOWN_HOSTS`
+- `production` 环境 Secrets：`EVE_SENTRY_ESI_GATEWAY_SSH_KEY`、
+  `EVE_SENTRY_ESI_GATEWAY_KNOWN_HOSTS`、`EVE_SENTRY_ESI_GATEWAY_HEALTH_URL`
+- 启用或恢复临时 ESI 路由时，还需要 `production` 环境 Secret `EVE_SENTRY_ESI_RECOVERY_TOPOLOGY_JSON`。[配置字段](server-operations.md#受保护的-esi-转发切换)
 - Variables：`EVE_SENTRY_ESI_GATEWAY_DEPLOY_HOST`、`EVE_SENTRY_ESI_GATEWAY_DEPLOY_USER`、
   `EVE_SENTRY_ESI_GATEWAY_DEPLOY_PORT`
 

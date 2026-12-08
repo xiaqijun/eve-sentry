@@ -22,8 +22,8 @@ def _bootstrap() -> dict[str, object]:
             "monitoring": True,
             "targets": [
                 {
-                    "source_instance": "EVE - Hajimi6",
-                    "character_name": "Hajimi6",
+                    "source_instance": "EVE - HaDemo6",
+                    "character_name": "HaDemo6",
                     "system_name": "S-KSWL",
                     "monitoring": True,
                 }
@@ -50,7 +50,7 @@ def _bootstrap() -> dict[str, object]:
         "id": "ocr:alice",
         "active": True,
         "source": "eve-sentry-detector",
-        "source_instance": "EVE - Hajimi6",
+        "source_instance": "EVE - HaDemo6",
         "system_name": "S-KSWL",
         "name": "Alice",
         "first_seen_at": "2026-07-23T03:40:52+00:00",
@@ -87,7 +87,7 @@ def test_formats_online_nodes_and_only_alerted_hostiles() -> None:
     assert message.startswith("### ⚠️ 当前节点敌情｜2 人")
     assert "| S-KSWL | 2 | 1 |" in message
     assert "| Alice | S-KSWL | [G.N.V] Glory Navy | [FRT] Fraternity. | — |" in message
-    assert "Hajimi6" not in message
+    assert "HaDemo6" not in message
     assert "Scout" not in message
     assert "Friendly Pilot" not in message
 
@@ -123,8 +123,8 @@ def test_parse_sentry_query_supports_person_and_affiliation_filters() -> None:
     assert parse_sentry_query("查询人员") == {"mode": "filtered", "name": ""}
     assert parse_sentry_query("查询军团") == {"mode": "filtered", "corporation": ""}
     assert parse_sentry_query("查询联盟") == {"mode": "filtered", "alliance": ""}
-    assert parse_sentry_query("@哨兵/查询人员 Hajimi1") == {"mode": "filtered", "name": "Hajimi1"}
-    assert parse_sentry_query("<@!bot-user>/查询人员 Hajimi1") == {"mode": "filtered", "name": "Hajimi1"}
+    assert parse_sentry_query("@哨兵/查询人员 HaDemo1") == {"mode": "filtered", "name": "HaDemo1"}
+    assert parse_sentry_query("<@!bot-user>/查询人员 HaDemo1") == {"mode": "filtered", "name": "HaDemo1"}
     assert parse_sentry_query("@哨兵/查询军团 Blue Corp") == {
         "mode": "filtered",
         "corporation": "Blue Corp"

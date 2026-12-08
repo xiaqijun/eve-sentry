@@ -262,7 +262,7 @@ describe("buildPilotObservations", () => {
         {
           id: "active-1",
           source: "eve-sentry-detector",
-          source_instance: "EVE - Hajimi6",
+          source_instance: "EVE - HaDemo6",
           system_name: "S-KSWL",
           system_id: 30000001,
           target_type: "character",
@@ -325,11 +325,11 @@ describe("buildPilotObservations", () => {
         {
           id: "friendly-1",
           source: "eve-sentry-detector",
-          source_instance: "EVE - Hajimi6",
+          source_instance: "EVE - HaDemo6",
           system_name: "S-KSWL",
           system_id: 30000001,
           target_type: "character",
-          name: "Hajimi6",
+          name: "HaDemo6",
           active: true,
           seen_count: 1,
           last_seen_at: "2026-07-03T10:00:04+00:00",
@@ -343,7 +343,7 @@ describe("buildPilotObservations", () => {
         {
           id: "hostile-1",
           source: "eve-sentry-detector",
-          source_instance: "EVE - Hajimi6",
+          source_instance: "EVE - HaDemo6",
           system_name: "S-KSWL",
           system_id: 30000001,
           target_type: "character",
@@ -372,7 +372,7 @@ describe("buildPilotObservations", () => {
         {
           id: "active-1",
           source: "eve-sentry-detector",
-          source_instance: "EVE - Hajimi6",
+          source_instance: "EVE - HaDemo6",
           system_name: "S-KSWL",
           system_id: 30000001,
           target_type: "character",
@@ -385,7 +385,7 @@ describe("buildPilotObservations", () => {
         {
           id: "active-2",
           source: "eve-sentry-detector",
-          source_instance: "EVE - Hajimi6",
+          source_instance: "EVE - HaDemo6",
           system_name: "0-UVHJ",
           system_id: 30003615,
           target_type: "character",

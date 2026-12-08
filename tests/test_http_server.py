@@ -1328,7 +1328,7 @@ def test_v1_ocr_snapshot_endpoint_updates_active_intel(tmp_path):
         _post_hostile_presence(
             server.url,
             client_id="detector-client:test",
-            source_instance="EVE - Hajimi6",
+            source_instance="EVE - HaDemo6",
             system_name="S-KSWL",
             hostile_count=1,
             seen_at="2026-07-03T10:00:00+00:00",
@@ -1338,7 +1338,7 @@ def test_v1_ocr_snapshot_endpoint_updates_active_intel(tmp_path):
             method="POST",
             payload={
                 "client_id": "detector-client:test",
-                "source_instance": "EVE - Hajimi6",
+                "source_instance": "EVE - HaDemo6",
                 "system_name": "S-KSWL",
                 "seen_at": "2026-07-03T10:00:00+00:00",
                 "names": ["Alice"],
@@ -1713,7 +1713,7 @@ def test_remote_alert_count_uses_latest_detector_snapshot_total(tmp_path):
         _post_hostile_presence(
             server.url,
             client_id="detector-client:test",
-            source_instance="EVE - Hajimi6",
+            source_instance="EVE - HaDemo6",
             system_name="S-KSWL",
             hostile_count=hostile_icon_count,
             seen_at=seen_at,
@@ -1723,7 +1723,7 @@ def test_remote_alert_count_uses_latest_detector_snapshot_total(tmp_path):
             method="POST",
             payload={
                 "client_id": "detector-client:test",
-                "source_instance": "EVE - Hajimi6",
+                "source_instance": "EVE - HaDemo6",
                 "system_name": "S-KSWL",
                 "seen_at": seen_at,
                 "names": names,
@@ -1876,7 +1876,7 @@ def test_v1_alerts_do_not_fabricate_alerts_from_ocr_active_intel(tmp_path):
         _post_hostile_presence(
             server.url,
             client_id="detector-client:test",
-            source_instance="EVE - Hajimi6",
+            source_instance="EVE - HaDemo6",
             system_name="S-KSWL",
             hostile_count=1,
             seen_at="2026-07-08T08:00:00+00:00",
@@ -1886,7 +1886,7 @@ def test_v1_alerts_do_not_fabricate_alerts_from_ocr_active_intel(tmp_path):
             method="POST",
             payload={
                 "client_id": "detector-client:test",
-                "source_instance": "EVE - Hajimi6",
+                "source_instance": "EVE - HaDemo6",
                 "system_name": "S-KSWL",
                 "seen_at": "2026-07-08T08:00:00+00:00",
                 "names": ["Dictator 74"],
@@ -1907,7 +1907,7 @@ def test_v1_bootstrap_includes_active_intel(tmp_path):
     _record_ocr_snapshot(store,
         {
             "client_id": "detector-client:test",
-            "source_instance": "EVE - Hajimi6",
+            "source_instance": "EVE - HaDemo6",
             "system_name": "S-KSWL",
             "seen_at": "2026-07-03T10:00:00+00:00",
             "names": ["Alice"],
@@ -3344,7 +3344,7 @@ def test_v1_events_wake_immediately_and_emit_safe_only_after_last_hostile(tmp_pa
     def post_snapshot(names, seen_at, hostile_icon_count=0):
         payload = {
             "client_id": "detector-client:test",
-            "source_instance": "EVE - Hajimi6",
+            "source_instance": "EVE - HaDemo6",
             "system_name": "S-KSWL",
             "seen_at": seen_at,
             "names": names,
@@ -3352,7 +3352,7 @@ def test_v1_events_wake_immediately_and_emit_safe_only_after_last_hostile(tmp_pa
         _post_hostile_presence(
             server.url,
             client_id="detector-client:test",
-            source_instance="EVE - Hajimi6",
+            source_instance="EVE - HaDemo6",
             system_name="S-KSWL",
             hostile_count=hostile_icon_count,
             seen_at=seen_at,
@@ -3583,7 +3583,7 @@ def test_ocr_snapshot_wakes_embedded_consumers(tmp_path):
             method="POST",
             payload={
                 "client_id": "detector-client:ocr-wakeup",
-                "source_instance": "EVE - Hajimi6",
+                "source_instance": "EVE - HaDemo6",
                 "system_name": "S-KSWL",
                 "seen_at": "2026-10-04T00:00:00+00:00",
                 "names": ["Alice"],
@@ -4661,7 +4661,7 @@ def test_authenticated_business_posts_preserve_their_request_body(tmp_path):
             method="POST",
             payload={
                 "client_id": "detector-client:test",
-                "source_instance": "EVE - Hajimi6",
+                "source_instance": "EVE - HaDemo6",
                 "system_name": "S-KSWL",
                 "names": [],
             },

@@ -168,7 +168,7 @@ describe("buildTacticalGraph", () => {
         {
           id: "ocr-1",
           source: "eve-sentry-detector",
-          source_instance: "EVE - Hajimi6",
+          source_instance: "EVE - HaDemo6",
           system_name: "NCG-PW",
           name: "Observed Pilot",
           active: true,
@@ -484,9 +484,9 @@ describe("buildTacticalGraph", () => {
         {
           id: "ocr-friendly",
           source: "eve-sentry-detector",
-          source_instance: "EVE - Hajimi6",
+          source_instance: "EVE - HaDemo6",
           system_name: "NCG-PW",
-          name: "Hajimi6",
+          name: "HaDemo6",
           active: true,
           seen_count: 1,
           metadata: {

@@ -18,6 +18,7 @@ node_modules/
 coverage/
 .next/
 out/
+/download-site/public/docs/images/
 
 # uv
 .uv/
@@ -42,6 +43,7 @@ intel_config.json
 *.esi-gateway.json.*
 *.bot-plugins.key
 *.device-keys.key
+*.seat-token.key
 intel_reports.json
 intel.sqlite3
 channel_offsets.json

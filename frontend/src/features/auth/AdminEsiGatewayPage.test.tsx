@@ -28,7 +28,7 @@ const snapshot: EsiGatewaySnapshot = {
   gateway: {
     configured: true,
     reachable: true,
-    url: "http://10.233.53.17:8787",
+    url: "http://10.42.53.17:8787",
     checked_at: "2026-08-28T08:00:00Z",
     health: {
       service: "eve-sentry-esi-gateway",
@@ -84,10 +84,10 @@ describe("AdminEsiGatewayPage", () => {
       }
       if (path.endsWith("/test")) return { ok: true };
       return { settings: {
-        url: "http://10.233.53.17:8787",
+        url: "http://10.42.53.17:8787",
         token_configured: true,
         revision: "environment",
-        allowed_urls: ["http://10.233.53.17:8787"],
+        allowed_urls: ["http://10.42.53.17:8787"],
         editable: true,
       } };
     });
@@ -308,7 +308,7 @@ describe("AdminEsiGatewayPage", () => {
     await renderPage();
 
     expect(container).toHaveTextContent("网关在线");
-    expect(container).toHaveTextContent("http://10.233.53.17:8787");
+    expect(container).toHaveTextContent("http://10.42.53.17:8787");
     const runtime = await showDetails();
     expect(runtime).toHaveTextContent("eve-sentry-esi-gateway");
     expect(runtime).toHaveTextContent("67%");
@@ -390,7 +390,7 @@ describe("AdminEsiGatewayPage", () => {
     await act(async () => form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
     expect(apiRequestMock).toHaveBeenLastCalledWith("/api/v1/admin/esi-gateway/settings", {
       method: "POST",
-      body: JSON.stringify({ url: "http://10.233.53.17:8787", revision: "environment" }),
+      body: JSON.stringify({ url: "http://10.42.53.17:8787", revision: "environment" }),
     });
     expect(document.querySelector('.toast-success[role="status"]')).toHaveTextContent("网关设置已保存");
     expect(container.querySelector(".admin-shell")).not.toHaveTextContent("网关设置已保存");
@@ -399,7 +399,7 @@ describe("AdminEsiGatewayPage", () => {
   describe("inline gateway settings", () => {
     const settingsPath = "/api/v1/admin/esi-gateway/settings";
     const current = snapshot.gateway.url!;
-    const alternate = "http://10.233.53.18:8787";
+    const alternate = "http://10.42.53.18:8787";
 
     function configureSettings(editable = true) {
       const fallback = apiRequestMock.getMockImplementation()!;

@@ -2,8 +2,8 @@ import { BookOpen, ChevronRight, Download, ServerCog, Sparkles } from "lucide-re
 import type { ReactNode } from "react";
 
 const navigation = [
-  { href: "/docs/client", label: "客户端操作指南", icon: BookOpen },
-  { href: "/docs/server", label: "服务器部署", icon: ServerCog }
+  { href: "/docs/server", label: "服务器部署", icon: ServerCog },
+  { href: "/docs/client", label: "客户端操作指南", icon: BookOpen }
 ];
 
 export function DocsShell({ children, current }: { children: ReactNode; current?: "client" | "server" }) {

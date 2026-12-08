@@ -26,10 +26,10 @@ def test_ocr_candidate_names_ignore_member_count_numbers():
         ("3", 1.0),
         ("二8", 0.98),
         ("二 6", 0.97),
-        ("Hajimi6", 0.95),
+        ("HaDemo6", 0.95),
     ]
 
-    assert ocr_candidate_names(results) == ["Hajimi6"]
+    assert ocr_candidate_names(results) == ["HaDemo6"]
 
 
 def test_ocr_candidate_names_merges_zero_padded_numeric_suffix():

@@ -237,14 +237,14 @@ describe("SeAT integration page", () => {
     const created_at = "2026-12-04T12:16:44Z";
     api.fetchSeatActivity.mockResolvedValue([
       { id: "admin", action: "seat.integration.token_copy", created_at, actor_name: "值班员" },
-      { id: "account", action: "seat_key.created", created_at, account_name: "Hajimi1" },
+      { id: "account", action: "seat_key.created", created_at, account_name: "HaDemo1" },
       { id: "historical", action: "seat_key.revoked", created_at },
     ]);
     await render();
     const [admin, account, historical] = element.querySelectorAll(".seat-activity-list li");
     expect(admin).toHaveTextContent("操作人值班员");
     expect(account).toHaveTextContent("来源SeAT 服务");
-    expect(account).toHaveTextContent("关联账号Hajimi1");
+    expect(account).toHaveTextContent("关联账号HaDemo1");
     expect(historical).toHaveTextContent("关联账号未记录");
   });
 
@@ -263,9 +263,9 @@ describe("SeAT integration page", () => {
     const ended = "2026-12-05T22:15:15Z";
     api.fetchSeatIntegration.mockResolvedValue(standalone);
     api.fetchSeatUsage.mockResolvedValue([
-      { id: "session-a", account_name: "Hajimi6", system_id: "30000001", system_name: "S-KSWL",
+      { id: "session-a", account_name: "HaDemo6", system_id: "30000001", system_name: "S-KSWL",
         started_at: started, ended_at: ended, duration_seconds: 75 },
-      { id: "session-b", account_name: "Hajimi1", system_id: "30034992", system_name: null,
+      { id: "session-b", account_name: "HaDemo1", system_id: "30034992", system_name: null,
         started_at: "2026-12-04T00:00:00Z", ended_at: "2026-12-04T00:00:08Z", duration_seconds: 8 },
     ]);
     await render();
@@ -273,10 +273,10 @@ describe("SeAT integration page", () => {
     expect(api.fetchSeatUsage).not.toHaveBeenCalled();
     const usage = await selectLogTab("消费日志");
     expect(api.fetchSeatUsage).toHaveBeenCalledOnce();
-    expect(usage).toHaveTextContent("Hajimi6");
+    expect(usage).toHaveTextContent("HaDemo6");
     expect(usage).toHaveTextContent("S-KSWL");
     expect(usage).toHaveTextContent(/75\s*秒/);
-    expect(usage).toHaveTextContent("Hajimi1");
+    expect(usage).toHaveTextContent("HaDemo1");
     expect(usage).toHaveTextContent("30034992");
     expect(usage).toHaveTextContent(/8\s*秒/);
     for (const stamp of [started, ended]) {
