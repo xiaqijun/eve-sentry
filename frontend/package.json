@@ -7,7 +7,8 @@
     "dev": "vite --host 127.0.0.1 --port 5173",
     "build": "tsc --noEmit -p tsconfig.app.json && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
-    "test": "vitest run --environment jsdom --no-cache"
+    "test": "vitest run --environment jsdom --no-cache",
+    "test:browser": "playwright test"
   },
   "dependencies": {
     "@tanstack/react-query": "5.102.8",
@@ -23,6 +24,7 @@
     "tailwind-merge": "3.7.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.2",
     "@testing-library/jest-dom": "^6.6.3",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",

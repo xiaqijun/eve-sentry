@@ -47,17 +47,10 @@
   background: var(--pane-well);
   box-shadow: none;
 }
-.seat-integration-page .connection-mode {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-}
-.seat-mode-current { display: grid; gap: 2px; }
+.seat-integration-page .connection-mode { gap: 2px; }
 .seat-integration-page .connection-mode h2 { font-size: 20px; }
 .seat-auth-facts { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; gap: clamp(24px, 5cqi, 80px); margin: 0; }
-.seat-auth-facts dt, .seat-mode-current > span { color: var(--text-secondary); font-size: 12px; }
+.seat-auth-facts dt, .seat-integration-page .connection-mode > span { color: var(--text-secondary); font-size: 12px; }
 .seat-auth-facts dd { margin: 4px 0 0; font-size: 13px; font-variant-numeric: tabular-nums; }
 .seat-panel-heading {
   display: flex;
@@ -124,8 +117,12 @@ body[data-theme] .management-content .seat-integration-page .sentry-settings-she
 }
 .connection-token-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .seat-integration-page .connection-token-value { min-inline-size: 8ch; text-align: center; }
+.seat-mode-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.seat-mode-switch { inline-size: auto; }
+.seat-mode-message { flex-basis: 100%; }
 @media (any-pointer: coarse) {
-  .seat-integration-page .connection-mode > button { min-block-size: 44px; }
+  .seat-mode-controls button[data-slot="button"],
+  .seat-mode-switch [data-slot="field-label"] { min-block-size: 44px; align-items: center; }
 }
 
 .admin-esi-gateway-page .settings-browser {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Button, Card, ConfirmDialog, FieldControl, FieldLabel, Modal, Space, Switch, Tabs, TabsContent, TabsList, TabsTrigger, Tag, Typography } from "@/components/ui";
+import { Button, Card, ConfirmDialog, FieldControl, FieldLabel, Space, Switch, Tabs, TabsContent, TabsList, TabsTrigger, Tag, Typography } from "@/components/ui";
 import { Activity, Copy as IconCopy, History, KeyRound, Link2, RefreshCw, Settings2 } from "lucide-react";
 import { copyToClipboard } from "../../lib/clipboard";
 
@@ -119,9 +119,7 @@ export function AdminSeatIntegrationPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [copying, setCopying] = useState(false);
-  const [modeOpen, setModeOpen] = useState(false);
   const [confirmUpdate, setConfirmUpdate] = useState(false);
-  const modeTrigger = useRef<HTMLButtonElement>(null);
   const modeSwitchId = useId();
   const updateTrigger = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState("");
@@ -158,7 +156,6 @@ export function AdminSeatIntegrationPage() {
       const next = await updateSeatIntegration(enabled, settings.revision);
       setSettings(next);
       setEnabled(next.enabled);
-      setModeOpen(false);
       feedback.success(next.enabled ? "已切换至 SeAT 版" : "已切换至独立版");
       void loadActivity();
     } catch (reason) {
@@ -225,16 +222,9 @@ export function AdminSeatIntegrationPage() {
         <header className="connection-identity" aria-label="接入状态">
           <span className="connection-symbol" aria-hidden="true"><Link2 size={20} /></span>
           <div className="connection-mode">
-            <div className="seat-mode-current">
-              <span>运行模式</span>
-              <h2>{settings ? (settings.enabled ? "SeAT 版" : settings.local_issuance ? "独立版" : "启动配置")
-                : (loading ? "加载中…" : "—")}</h2>
-            </div>
-            {settings && !settings.editable ? <Tag>只读</Tag> : <Button ref={modeTrigger}
-              variant="outline" size="sm" aria-haspopup="dialog" disabled={busy || !settings}
-              onClick={() => { setEnabled(settings?.enabled ?? false); setModeOpen(true); }}>
-              切换模式
-            </Button>}
+            <span>运行模式</span>
+            <h2>{settings ? (settings.enabled ? "SeAT 版" : settings.local_issuance ? "独立版" : "启动配置")
+              : (loading ? "加载中…" : "—")}</h2>
           </div>
           <dl className="seat-auth-facts">
             <div><dt>服务鉴权</dt><dd><SeatAuthBadge settings={settings} /></dd></div>
@@ -272,6 +262,22 @@ export function AdminSeatIntegrationPage() {
                     onClick={() => settings?.token_configured ? setConfirmUpdate(true) : void saveToken()}>
                     更新令牌
                   </Button>
+                </div>
+              </Card>
+              <Card className="ui-management-card" title="接入模式"
+                extra={settings && !settings.editable ? <Tag>只读</Tag> : null}>
+                <div className="seat-mode-controls" aria-busy={loading || saving}>
+                  <FieldControl className="seat-mode-switch" orientation="horizontal"
+                    data-disabled={busy || !settings?.editable || undefined}>
+                    <FieldLabel htmlFor={modeSwitchId}>启用 SeAT</FieldLabel>
+                    <Switch id={modeSwitchId} checked={enabled} disabled={busy || !settings?.editable}
+                      onChange={setEnabled} />
+                  </FieldControl>
+                  <Button variant="default" disabled={busy || !canSave} loading={saving} onClick={() => void save()}>
+                    保存模式
+                  </Button>
+                  {enabled && settings && !settings.token_configured &&
+                    <Typography.Text className="seat-mode-message" type="warning">请先更新令牌</Typography.Text>}
                 </div>
               </Card>
             </div>
@@ -319,21 +325,6 @@ export function AdminSeatIntegrationPage() {
           </Tabs>
         </div>
       </div>
-      {modeOpen && settings?.editable && <Modal title="切换运行模式" size="compact" busy={saving}
-        returnFocusRef={modeTrigger} close={() => setModeOpen(false)}
-        footer={<>
-          <Button variant="outline" disabled={saving} onClick={() => setModeOpen(false)}>取消</Button>
-          <Button variant="default" disabled={busy || !canSave} loading={saving} onClick={() => void save()}>
-            保存模式
-          </Button>
-        </>}>
-        <FieldControl orientation="horizontal">
-          <FieldLabel htmlFor={modeSwitchId}>启用 SeAT</FieldLabel>
-          <Switch id={modeSwitchId} checked={enabled} disabled={busy} onChange={setEnabled} />
-        </FieldControl>
-        <p className="text-muted-foreground">切换后将重新校验在线客户端的密钥。</p>
-        {enabled && !settings.token_configured && <Typography.Text type="warning">请先更新令牌</Typography.Text>}
-      </Modal>}
       {confirmUpdate && <ConfirmDialog title="更新服务令牌？" confirmLabel="更新令牌"
         description="更新后，SeAT 需要填入新令牌才能继续接入。"
         returnFocusRef={updateTrigger} busy={saving} onClose={() => setConfirmUpdate(false)} onConfirm={() => void saveToken()} />}
