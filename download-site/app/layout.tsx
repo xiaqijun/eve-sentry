@@ -6,24 +6,17 @@ import "@fontsource/inter/700.css";
 import "@fontsource/orbitron/500.css";
 import "@fontsource/orbitron/600.css";
 import "@fontsource/orbitron/700.css";
+import { SITE_NAME, SITE_URL } from "./_lib/site";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://evesentrydownload.kisectool.com"),
-  title: "EVE Sentry · EVE Online 零安预警",
-  description:
-    "EVE Sentry 是可自建的 EVE Online 预警监控网。零安来敌可在 Web 星图、Windows 浮窗、QQ 和飞书查看。",
-  applicationName: "EVE Sentry",
-  openGraph: {
-    siteName: "EVE Sentry",
-    locale: "zh_CN",
-    type: "website",
-    images: [{ url: "/docs/images/web-starmap.png", width: 1370, height: 820, alt: "EVE Sentry Web 星图演示" }],
-  },
+  metadataBase: new URL(SITE_URL),
+  applicationName: SITE_NAME,
   robots: {
     index: true,
-    follow: true
-  }
+    follow: true,
+    "max-image-preview": "large",
+  },
 };
 
 export const viewport: Viewport = {

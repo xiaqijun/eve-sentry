@@ -11,10 +11,10 @@ import {
   Waypoints,
 } from "lucide-react";
 import { ProductPreview } from "./_components/product-preview";
+import { DOWNLOAD_URL, LICENSE_URL, REPOSITORY_URL, pageMetadata, siteStructuredData } from "./_lib/site";
 import "./home.css";
 
-const DOWNLOAD_URL = "https://evesentrydownload.kisectool.com/download/latest";
-const REPOSITORY_URL = "https://github.com/xiaqijun/eve-sentry";
+export const metadata = pageMetadata("home");
 
 const alertFlow = [
   {
@@ -37,6 +37,10 @@ const alertFlow = [
 export default function Home() {
   return (
     <div className="public-home">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(siteStructuredData).replace(/</g, "\\u003c") }}
+      />
       <a href="#main-content" className="home-skip">跳到正文</a>
       <header className="home-header">
         <div className="home-wrap home-header-inner">
@@ -136,12 +140,12 @@ export default function Home() {
         <div className="home-wrap home-footer-inner">
           <div>
             <a href="/" className="home-brand home-footer-brand">EVE Sentry</a>
-            <p>EVE Online 玩家制作的第三方预警工具。</p>
+            <p>EVE Online 第三方开源预警监控网，支持自建服务端。</p>
           </div>
           <nav aria-label="页脚导航">
             <a href={REPOSITORY_URL}><GitFork size={16} aria-hidden="true" /> 源码</a>
             <a href={REPOSITORY_URL + "/issues"}>反馈问题</a>
-            <a href={REPOSITORY_URL + "/blob/main/LICENSE"}>GPL-3.0-only</a>
+            <a href={LICENSE_URL}>GPL-3.0-only</a>
           </nav>
         </div>
       </footer>
