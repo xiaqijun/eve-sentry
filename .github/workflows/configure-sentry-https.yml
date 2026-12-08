@@ -1,0 +1,60 @@
+name: Configure Sentry HTTPS
+
+on:
+  workflow_dispatch:
+    inputs:
+      hostname:
+        description: Public hostname already resolving to the Sentry production ingress
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eve-sentry-main
+  cancel-in-progress: false
+
+jobs:
+  configure:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    env:
+      SENTRY_HOSTNAME: ${{ inputs.hostname }}
+      DEPLOY_HOST: ${{ vars.EVE_SENTRY_DEPLOY_HOST }}
+      DEPLOY_USER: ${{ vars.EVE_SENTRY_DEPLOY_USER }}
+      DEPLOY_PORT: ${{ vars.EVE_SENTRY_DEPLOY_PORT }}
+      DEPLOY_KEY: ${{ secrets.EVE_SENTRY_DEPLOY_SSH_KEY }}
+      KNOWN_HOSTS: ${{ secrets.EVE_SENTRY_DEPLOY_KNOWN_HOSTS }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Apply the dedicated HTTPS site
+        run: |
+          set -euo pipefail
+          [[ "$SENTRY_HOSTNAME" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ && "$SENTRY_HOSTNAME" == *.* ]]
+          [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9.-]+$ && "$DEPLOY_USER" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*$ ]]
+          [[ "$DEPLOY_PORT" =~ ^[0-9]{1,5}$ ]] && (( 10#$DEPLOY_PORT >= 1 && 10#$DEPLOY_PORT <= 65535 ))
+          test -n "$DEPLOY_KEY" && test -n "$KNOWN_HOSTS"
+          bash -n .github/scripts/configure-sentry-https.sh
+          key_dir="$(mktemp -d)"
+          trap 'rm -rf "$key_dir"' EXIT
+          umask 077
+          printf '%s\n' "$DEPLOY_KEY" > "$key_dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$key_dir/known_hosts"
+          options=(-i "$key_dir/key" -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$key_dir/known_hosts"
+            -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3)
+          target="$DEPLOY_USER@$DEPLOY_HOST"
+          ssh "${options[@]}" -p "$DEPLOY_PORT" "$target" "bash -s -- '$SENTRY_HOSTNAME'" \
+            < .github/scripts/configure-sentry-https.sh
+      - name: Verify the public ingress
+        run: |
+          set -euo pipefail
+          base="https://$SENTRY_HOSTNAME"
+          curl -fsS --retry 3 --retry-all-errors --connect-timeout 8 --max-time 15 "$base/api/readyz" \
+            | python3 -c 'import json, sys; sys.exit(0 if json.load(sys.stdin).get("ok") is True else 1)'
+          status="$(curl -sS --connect-timeout 8 --max-time 15 -o /dev/null -w '%{http_code}' \
+            "$base/api/v1/events?bootstrap=1&heartbeat=0&timeout=0")"
+          [[ "$status" == 401 || "$status" == 403 ]]
+          printf 'Public certificate and readiness verified. Event authentication returned HTTP %s.\n' "$status"
