@@ -33,8 +33,9 @@ printf '%s\n' "old asset" > "$TEST_FRONTEND/assets/old.js"
 printf '%s\n' "old service" > "$service_file"
 printf '%s\n' "$previous_revision" > "$revision_file"
 
-printf '%s\n' "new backend" > "$payload/backend/app/server/__main__.py"
-printf '%s\n' "new frontend" > "$payload/frontend/index.html"
+# Make the release sizes differ so rsync's size/mtime shortcut cannot skip the write.
+printf '%s\n' "new backend revision" > "$payload/backend/app/server/__main__.py"
+printf '%s\n' "new frontend revision" > "$payload/frontend/index.html"
 printf '%s\n' "new asset" > "$payload/frontend/assets/new.js"
 printf '%s\n' "new service" > "$payload/backend/deploy/linux/eve-sentry.service"
 touch "$payload/backend/scripts/run_server.py" "$payload/backend/bot/src/eve_risk/bot.py" \
@@ -76,7 +77,7 @@ cat "$scratch/deploy.log"
 test "$status" -eq 1
 grep -Fq 'Readiness check failed after deployment.' "$scratch/deploy.log"
 test "$(sort -u "$TEST_READINESS_LOG")" = "$readiness_url"
-diff -u <(printf 'new backend | new frontend\nold backend | old frontend\n') "$TEST_RESTART_LOG"
+diff -u <(printf 'new backend revision | new frontend revision\nold backend | old frontend\n') "$TEST_RESTART_LOG"
 test "$(cat "$TEST_BACKEND/app/server/__main__.py")" = "old backend"
 test "$(cat "$TEST_FRONTEND/index.html")" = "old frontend"
 test "$(cat "$TEST_FRONTEND/assets/old.js")" = "old asset"
