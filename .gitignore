@@ -15,6 +15,7 @@ dist/
 build/
 *.egg
 node_modules/
+/frontend/test-results/
 coverage/
 .next/
 out/

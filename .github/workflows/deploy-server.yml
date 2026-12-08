@@ -71,6 +71,35 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  frontend-browser:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/download-artifact@v7
+        with:
+          name: frontend-dist
+          path: frontend/dist
+      - name: Test frontend browser layouts
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run test:browser
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: frontend-browser-traces
+          path: frontend/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
   quality:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -89,6 +118,13 @@ jobs:
         run: python -m compileall -q app scripts
       - name: Validate deployment script syntax
         run: bash -n deploy/ci/deploy_release.sh
+      - name: Test deployment readiness rollback
+        run: |
+          set -euo pipefail
+          docker build --tag eve-sentry-deploy-regression tests/ci/deployment
+          docker run --rm --network none \
+            --mount "type=bind,source=${GITHUB_WORKSPACE},target=/repo,readonly" \
+            eve-sentry-deploy-regression bash /repo/tests/ci/deployment/test_release_rollback.sh
 
   postgres-integration:
     runs-on: ubuntu-latest
@@ -169,7 +205,7 @@ jobs:
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [validate, postgres-integration, quality, package]
+    needs: [validate, frontend-browser, postgres-integration, quality, package]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production
