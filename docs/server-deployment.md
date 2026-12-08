@@ -28,9 +28,12 @@ bash scripts/install-server.sh
 
 ## Linux 二进制安装
 
-安装脚本 `install.sh` 随二进制包分发。下载对应架构的 `.tar.gz` 和 `.sha256` 文件，放在同一目录。 [服务端 Releases](https://github.com/xiaqijun/eve-sentry/releases?q=server-v)
+安装脚本 `install.sh` 随二进制包分发。下载 `server-v1.0.0` 中同一架构的安装包和校验文件，放在同一目录。
 
-如果 Releases 暂无服务端包，登录 GitHub 并打开成功的构建记录，在 **Artifacts** 下载 `eve-sentry-server-linux-amd64` 或 `eve-sentry-server-linux-arm64`。解压下载的 ZIP 后可得到安装所需的两个文件。 [Server Quickstart 构建](https://github.com/xiaqijun/eve-sentry/actions/workflows/server-quickstart.yml)
+| 架构 | 安装包 | SHA-256 校验文件 |
+| --- | --- | --- |
+| amd64 | [下载 amd64 安装包](https://github.com/xiaqijun/eve-sentry/releases/download/server-v1.0.0/eve-sentry-server-linux-amd64.tar.gz) | [下载 amd64 校验文件](https://github.com/xiaqijun/eve-sentry/releases/download/server-v1.0.0/eve-sentry-server-linux-amd64.tar.gz.sha256) |
+| arm64 | [下载 arm64 安装包](https://github.com/xiaqijun/eve-sentry/releases/download/server-v1.0.0/eve-sentry-server-linux-arm64.tar.gz) | [下载 arm64 校验文件](https://github.com/xiaqijun/eve-sentry/releases/download/server-v1.0.0/eve-sentry-server-linux-arm64.tar.gz.sha256) |
 
 以下以 amd64 为例。ARM64 主机将文件名中的 `amd64` 换成 `arm64`。
 
