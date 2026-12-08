@@ -1,4 +1,4 @@
-import { BookOpen, ChevronRight, Download, ServerCog, Sparkles } from "lucide-react";
+import { BookOpen, ChevronRight, Download, Radar, ServerCog } from "lucide-react";
 import type { ReactNode } from "react";
 
 const navigation = [
@@ -10,17 +10,17 @@ export function DocsShell({ children, current }: { children: ReactNode; current?
   return (
     <main className="relative min-h-screen overflow-hidden">
       <div className="star-field pointer-events-none fixed inset-0 opacity-55" />
-      <header className="relative border-b border-white/10 bg-[#050816]/80 backdrop-blur-xl">
+      <header className="relative border-b border-white/10 bg-[#0c1015]">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 sm:px-8">
-          <a href="/" className="flex items-center gap-3 text-white transition hover:text-[#A9D3FF]">
-            <span className="flex size-10 items-center justify-center rounded-2xl border border-[#2388FF]/35 bg-[#2388FF]/10 text-[#8DC7FF]">
-              <Sparkles className="size-5" />
+          <a href="/" className="flex min-h-11 items-center gap-2.5 text-white transition hover:text-[#F1C878]" aria-label="EVE Sentry 首页">
+            <span className="flex size-[38px] items-center justify-center rounded-[10px] border border-[#57462D] bg-[#251E14] text-[#F1C878]">
+              <Radar size={21} aria-hidden="true" />
             </span>
-            <span className="font-orbitron text-sm font-semibold tracking-[0.28em]">SENTRYORBIT</span>
+            <span className="text-xl font-bold tracking-[-0.05em]">EVE Sentry</span>
           </a>
           <a
             href="/download/latest"
-            className="primary-glow inline-flex items-center gap-2 rounded-full bg-[#2388FF] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#4AA0FF] focus:outline-none focus:ring-2 focus:ring-[#8BC4FF]"
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#F1C878] px-4 text-sm font-semibold text-[#1C160E] transition hover:bg-[#FFDB94] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F1C878]"
           >
             <Download className="size-4" />
             <span className="hidden sm:inline">下载客户端</span>

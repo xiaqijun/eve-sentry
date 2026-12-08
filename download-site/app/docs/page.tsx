@@ -3,8 +3,8 @@ import { BookOpen, ChevronRight, ServerCog } from "lucide-react";
 import { DocsShell } from "./_components/docs-shell";
 
 export const metadata: Metadata = {
-  title: "文档中心 | SentryOrbit",
-  description: "SentryOrbit 自建服务器部署与 Windows 客户端操作指南。"
+  title: "使用手册 · EVE Sentry",
+  description: "EVE Sentry 自建服务器部署与 Windows 客户端操作指南。"
 };
 
 const documents = [

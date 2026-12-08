@@ -10,6 +10,8 @@ on:
       - "docs/server-deployment.md"
       - "docs/images/windows-connection.png"
       - "docs/images/windows-alert-overlay.png"
+      - "docs/images/web-starmap.png"
+      - "docs/images/qq-hostile-notice-preview.png"
       - ".github/workflows/ci-download-site.yml"
       - ".github/workflows/deploy-download-site.yml"
   pull_request:
@@ -21,6 +23,8 @@ on:
       - "docs/server-deployment.md"
       - "docs/images/windows-connection.png"
       - "docs/images/windows-alert-overlay.png"
+      - "docs/images/web-starmap.png"
+      - "docs/images/qq-hostile-notice-preview.png"
       - ".github/workflows/ci-download-site.yml"
       - ".github/workflows/deploy-download-site.yml"
   workflow_dispatch:
@@ -58,6 +62,8 @@ jobs:
           test -s download-site/out/docs/server.html
           test -s download-site/out/docs/images/windows-connection.png
           test -s download-site/out/docs/images/windows-alert-overlay.png
+          test -s download-site/out/docs/images/web-starmap.png
+          test -s download-site/out/docs/images/qq-hostile-notice-preview.png
       - name: Test download Worker
         run: node --test deploy/cloudflare-download/src/index.test.js
       - name: Validate client Release source

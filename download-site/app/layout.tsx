@@ -9,12 +9,17 @@ import "@fontsource/orbitron/700.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "SentryOrbit | EVE Online Warning Client Download",
+  metadataBase: new URL("https://evesentrydownload.kisectool.com"),
+  title: "EVE Sentry · EVE Online 零安预警",
   description:
-    "SentryOrbit is a third-party EVE Online warning tool download page for the Windows client, release metadata, and checksum details.",
-  applicationName: "SentryOrbit",
-  keywords: ["SentryOrbit", "EVE Online", "warning tool", "Windows client", "download"],
-  authors: [{ name: "SentryOrbit" }],
+    "EVE Sentry 是可自建的 EVE Online 预警监控网。零安来敌可在 Web 星图、Windows 浮窗、QQ 和飞书查看。",
+  applicationName: "EVE Sentry",
+  openGraph: {
+    siteName: "EVE Sentry",
+    locale: "zh_CN",
+    type: "website",
+    images: [{ url: "/docs/images/web-starmap.png", width: 1370, height: 820, alt: "EVE Sentry Web 星图演示" }],
+  },
   robots: {
     index: true,
     follow: true
@@ -22,7 +27,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#050816",
+  themeColor: "#0c1015",
   colorScheme: "dark"
 };
 

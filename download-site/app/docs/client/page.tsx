@@ -4,8 +4,8 @@ import { MarkdownDocument } from "../_components/markdown-document";
 import { readRepositoryDocument } from "../_lib/read-document";
 
 export const metadata: Metadata = {
-  title: "客户端操作指南 | SentryOrbit",
-  description: "SentryOrbit Windows 客户端下载安装、界面操作、更新与常见问题。"
+  title: "客户端操作指南 · EVE Sentry",
+  description: "EVE Sentry Windows 客户端下载、连接、监控和预警。"
 };
 
 export default function ClientDocsPage() {
