@@ -1,0 +1,88 @@
+name: Inspect Sentry HTTPS ingress
+
+on:
+  workflow_dispatch:
+    inputs:
+      hostname:
+        description: Existing Sentry hostname to inspect
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production
+    env:
+      HOSTNAME_TO_CHECK: ${{ inputs.hostname }}
+      DEPLOY_HOST: ${{ vars.EVE_SENTRY_DEPLOY_HOST }}
+      DEPLOY_USER: ${{ vars.EVE_SENTRY_DEPLOY_USER }}
+      DEPLOY_PORT: ${{ vars.EVE_SENTRY_DEPLOY_PORT }}
+      DEPLOY_KEY: ${{ secrets.EVE_SENTRY_DEPLOY_SSH_KEY }}
+      KNOWN_HOSTS: ${{ secrets.EVE_SENTRY_DEPLOY_KNOWN_HOSTS }}
+    steps:
+      - name: Inspect ingress without changing the server
+        run: |
+          set -euo pipefail
+          [[ "$HOSTNAME_TO_CHECK" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ && "$HOSTNAME_TO_CHECK" == *.* ]]
+          [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9.-]+$ && "$DEPLOY_USER" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*$ ]]
+          [[ "$DEPLOY_PORT" =~ ^[0-9]{1,5}$ ]] && (( 10#$DEPLOY_PORT >= 1 && 10#$DEPLOY_PORT <= 65535 ))
+          test -n "$DEPLOY_KEY" && test -n "$KNOWN_HOSTS"
+          key_dir="$(mktemp -d)"
+          trap 'rm -rf "$key_dir"' EXIT
+          umask 077
+          printf '%s\n' "$DEPLOY_KEY" > "$key_dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$key_dir/known_hosts"
+          ssh -i "$key_dir/key" -p "$DEPLOY_PORT" -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$key_dir/known_hosts" -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o ConnectTimeout=10 "$DEPLOY_USER@$DEPLOY_HOST" "bash -s -- '$HOSTNAME_TO_CHECK'" <<'REMOTE'
+          set -euo pipefail
+          hostname_to_check="$1"
+          echo "Deployment user is root: $([[ $(id -u) == 0 ]] && echo yes || echo no)"
+          if curl -fsS --max-time 8 http://127.0.0.1:8765/api/readyz >/dev/null; then
+              echo "Local Sentry upstream is ready"
+          fi
+          for tool in openssl certbot nginx openresty 1pctl; do
+              if command -v "$tool" >/dev/null; then
+                  printf '%s is installed\n' "$tool"
+              fi
+          done
+          for acme in /root/.acme.sh/acme.sh /usr/local/bin/acme.sh; do
+              if [[ -x "$acme" ]]; then
+                  echo "acme.sh is installed"
+                  break
+              fi
+          done
+          if [[ -s "/etc/letsencrypt/live/$hostname_to_check/fullchain.pem" ]]; then
+              echo "Existing Let's Encrypt certificate found for this hostname"
+          fi
+          if command -v docker >/dev/null; then
+              mapfile -t ingress < <(docker ps --format '{{.ID}} {{.Image}}' | awk 'tolower($2) ~ /openresty|nginx/ {print $1}')
+              printf 'Running proxy containers: %s\n' "${#ingress[@]}"
+              for container in "${ingress[@]}"; do
+                  if config="$(docker exec "$container" nginx -T 2>/dev/null)"; then
+                      printf '%s\n' "$config" | awk -v host="$hostname_to_check" '
+                          /^# configuration file / {source=$4; sub(/:$/, "", source)}
+                          $1 == "server_name" {
+                              for (i=2; i<=NF; i++) {
+                                  name=$i
+                                  gsub(/;/, "", name)
+                                  if (name == host) {
+                                      count++
+                                      if (source ~ /^\/[A-Za-z0-9_./-]+$/) print "Matching virtual host in " source
+                                  }
+                              }
+                          }
+                          END {print "Exact server name matches:", count+0}
+                      '
+                      docker inspect --format '{{range .Mounts}}{{println .Destination}}{{end}}' "$container" \
+                          | awk '/^\/[A-Za-z0-9_./-]+$/ && /\/nginx|\/openresty|^\/www/ {print "Proxy mount:", $0}'
+                      docker inspect --format 'Proxy network mode: {{if eq .HostConfig.NetworkMode "host"}}host{{else}}isolated{{end}}' "$container"
+                  fi
+              done
+          fi
+          REMOTE
