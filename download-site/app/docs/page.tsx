@@ -1,11 +1,8 @@
-import type { Metadata } from "next";
 import { BookOpen, ChevronRight, ServerCog } from "lucide-react";
+import { pageMetadata } from "../_lib/site";
 import { DocsShell } from "./_components/docs-shell";
 
-export const metadata: Metadata = {
-  title: "使用手册 · EVE Sentry",
-  description: "EVE Sentry 自建服务器部署与 Windows 客户端操作指南。"
-};
+export const metadata = pageMetadata("docs");
 
 const documents = [
   {
@@ -52,6 +49,23 @@ export default function DocsIndexPage() {
           );
         })}
       </div>
+      <section className="mt-10 border-t border-white/10 pt-6" aria-labelledby="setup-questions">
+        <h2 id="setup-questions" className="text-xl font-semibold text-white">安装前常见问题</h2>
+        <dl className="mt-4 grid gap-5 md:grid-cols-2">
+          <div>
+            <dt className="font-semibold text-white">自建 EVE Sentry 需要 SeAT 吗？</dt>
+            <dd className="mt-2 text-sm leading-7 text-[#B5C4DE]">
+              不需要。服务端默认使用独立模式，在管理台创建用户并复制设备密钥即可连接 Windows 客户端。SeAT 可按需接入。
+            </dd>
+          </div>
+          <div>
+            <dt className="font-semibold text-white">Windows 客户端会提醒哪些星系？</dt>
+            <dd className="mt-2 text-sm leading-7 text-[#B5C4DE]">
+              预警范围以所选角色所在星系为中心，按星门跳数计算。设为 0 跳时，只提醒角色所在星系的敌情。
+            </dd>
+          </div>
+        </dl>
+      </section>
     </DocsShell>
   );
 }

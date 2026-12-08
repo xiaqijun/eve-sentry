@@ -1,12 +1,9 @@
-import type { Metadata } from "next";
+import { pageMetadata } from "../../_lib/site";
 import { DocsShell } from "../_components/docs-shell";
 import { MarkdownDocument } from "../_components/markdown-document";
 import { readRepositoryDocument } from "../_lib/read-document";
 
-export const metadata: Metadata = {
-  title: "服务器部署 · EVE Sentry",
-  description: "EVE Sentry 服务端的 Docker 和 Linux 二进制安装、首次登录及设备密钥配置。"
-};
+export const metadata = pageMetadata("server");
 
 export default function ServerDocsPage() {
   return (

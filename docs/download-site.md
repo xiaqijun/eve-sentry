@@ -18,6 +18,8 @@
 | `PUBLIC_BASE_URL` | 公开根地址，例如 `https://downloads.example.com` |
 | `GITHUB_OWNER`、`GITHUB_REPO` | 提供客户端 Release 的 GitHub 仓库 |
 
+使用自有域名时，在构建静态站点前将 `DOWNLOAD_SITE_URL` 设为同一个公开根地址。规范网址、站点地图和首页下载链接都会使用这个地址。
+
 使用自己的客户端发行包时，先准备签名的 `latest.json`、程序包和模型包，并确保对应客户端信任签名公钥。[客户端发布流程](../client/docs/release-process.md)
 
 ## 本地验证
