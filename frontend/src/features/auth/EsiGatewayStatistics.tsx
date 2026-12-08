@@ -20,8 +20,9 @@ function metricValue({ value, unit }: GatewayMetric): string {
   return unit === "ms" ? `${formatted} ms` : formatted;
 }
 
-export function EsiGatewayStatistics({ snapshot, stale, retainedHealth }: {
+export function EsiGatewayStatistics({ snapshot, cacheTotals, stale, retainedHealth }: {
   snapshot: EsiGatewaySnapshot;
+  cacheTotals: NonNullable<EsiGatewaySnapshot["resolver_cache"]>["totals"];
   stale: boolean;
   retainedHealth: boolean;
 }) {
@@ -39,11 +40,12 @@ export function EsiGatewayStatistics({ snapshot, stale, retainedHealth }: {
       { label: "流传输异常", icon: TriangleAlert, value: health?.relay?.stream_errors, isErrorCount: true },
     ];
   } else if (local) {
+    const archive = cache?.archive?.mode === "on" ? cache.archive : undefined;
     metrics = [
-      { label: "缓存查询", icon: Search, value: cache?.totals?.lookups },
-      { label: "缓存命中率", icon: Gauge, value: cache?.totals?.hit_rate, unit: "percent" },
-      { label: "有效条目", icon: Database, value: cache?.entries?.active },
-      { label: "过期条目", icon: History, value: cache?.entries?.stale },
+      { label: "缓存查询", icon: Search, value: cacheTotals?.lookups },
+      { label: "缓存命中率", icon: Gauge, value: cacheTotals?.lookups === 0 ? undefined : cacheTotals?.hit_rate, unit: "percent" },
+      { label: archive ? "人员档案" : "有效条目", icon: Database, value: archive ? archive.profiles : cache?.entries?.active },
+      { label: archive ? "内存热点" : "过期条目", icon: History, value: archive ? archive.hot_profiles : cache?.entries?.stale },
     ];
   } else {
     metrics = [

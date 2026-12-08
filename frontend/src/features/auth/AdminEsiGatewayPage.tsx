@@ -55,6 +55,10 @@ function measuredRate(value: unknown): string {
   return rate === "—" ? rate : `${Math.round(rate * 100)}%`;
 }
 
+function cacheUsage(lookups: number, hits: number) {
+  return { lookups, hits, misses: lookups - hits, hit_rate: lookups ? hits / lookups : undefined };
+}
+
 function formatUptime(value: unknown): string {
   const seconds = Math.max(0, Math.floor(numberValue(value)));
   if (seconds < 60) return `${seconds} 秒`;
@@ -168,7 +172,23 @@ export function AdminEsiGatewayPage() {
   const unknownArchiveMetric = archive ? "未知" : "—";
   const missingRefreshCount = archive ? 0 : "—";
   const nameNamespaceCache = snapshot.resolver_cache?.namespaces?.name;
-  const resolverCacheRows = useMemo(() => Object.entries(snapshot.resolver_cache?.namespaces || {})
+  const archiveNamespaces = useMemo(() => {
+    if (archive?.mode !== "on") return null;
+    const nameHotHits = archive.hot_hits ?? 0;
+    const profileHotHits = archive.hot_profile_hits ?? 0;
+    // Each lookup visits memory first. An archive hit is the result of a memory miss.
+    return {
+      name: cacheUsage(nameHotHits + (archive.hot_misses ?? 0), nameHotHits + (archive.archive_hits ?? 0)),
+      character: cacheUsage(profileHotHits + (archive.hot_profile_misses ?? 0), profileHotHits + (archive.archive_profile_hits ?? 0)),
+    };
+  }, [archive]);
+  const businessTotals = archiveNamespaces
+    ? cacheUsage(archiveNamespaces.name.lookups + archiveNamespaces.character.lookups,
+        archiveNamespaces.name.hits + archiveNamespaces.character.hits)
+    : snapshot.resolver_cache?.totals;
+  const businessNamespaces: NonNullable<EsiGatewaySnapshot["resolver_cache"]>["namespaces"] =
+    archiveNamespaces ?? snapshot.resolver_cache?.namespaces;
+  const resolverCacheRows = useMemo(() => Object.entries(businessNamespaces || {})
     .map(([namespace, values]) => ({
       key: namespace,
       namespace: CACHE_NAMESPACE_LABELS[namespace] || namespace,
@@ -176,12 +196,12 @@ export function AdminEsiGatewayPage() {
       hits: measured(values.hits),
       misses: measured(values.misses),
       staleHits: measured(values.stale_hits),
-      hitRate: measuredRate(values.hit_rate),
-      hitFraction: values.hit_rate,
+      hitRate: measuredRate(values.lookups === 0 ? undefined : values.hit_rate),
+      hitFraction: values.lookups === 0 ? undefined : values.hit_rate,
       activeEntries: measured(values.active_entries),
       staleEntries: measured(values.stale_entries),
     }))
-    .sort((a, b) => numberValue(b.lookups) - numberValue(a.lookups)), [snapshot.resolver_cache?.namespaces]);
+    .sort((a, b) => numberValue(b.lookups) - numberValue(a.lookups)), [businessNamespaces]);
   const hasEndpointCounts = !!Object.keys(snapshot.client_metrics.endpoints || {}).length;
   const legacyDurations = relayMode ? undefined : snapshot.client_metrics.durations_ms;
   const latencyRows = useMemo(() => Object.entries(
@@ -209,18 +229,12 @@ export function AdminEsiGatewayPage() {
     .map(([endpoint, value]) => ({ endpoint, count: value.errors ?? 0 }))
     .filter(row => row.count > 0)
     .sort((a, b) => b.count - a.count || a.endpoint.localeCompare(b.endpoint));
-  const nameLookups = measured(
-    personnelCache?.lookups ?? nameNamespaceCache?.lookups ?? resolverTotals.lookups,
-  );
-  const nameHits = measured(
-    personnelCache?.hits ?? nameNamespaceCache?.hits ?? resolverTotals.hits,
-  );
-  const nameMisses = measured(
-    personnelCache?.misses ?? nameNamespaceCache?.misses ?? resolverTotals.misses,
-  );
-  const nameHitRate = measuredRate(
-    personnelCache?.hit_rate ?? nameNamespaceCache?.hit_rate ?? resolverTotals.hit_rate,
-  );
+  const nameCache = archiveNamespaces?.name ?? {
+    lookups: personnelCache?.lookups ?? nameNamespaceCache?.lookups ?? resolverTotals.lookups,
+    hits: personnelCache?.hits ?? nameNamespaceCache?.hits ?? resolverTotals.hits,
+    misses: personnelCache?.misses ?? nameNamespaceCache?.misses ?? resolverTotals.misses,
+    hit_rate: personnelCache?.hit_rate ?? nameNamespaceCache?.hit_rate ?? resolverTotals.hit_rate,
+  };
   const resolverEntries = snapshot.resolver_cache?.entries || {};
 
   return (
@@ -254,11 +268,11 @@ export function AdminEsiGatewayPage() {
         <EsiGatewaySettingsPanel onSaved={() => void load()} />
       </section>
       <div className="esi-statbar">
-        <EsiGatewayStatistics snapshot={snapshot} stale={staleSnapshot} retainedHealth={savedMetrics} />
+        <EsiGatewayStatistics snapshot={snapshot} cacheTotals={businessTotals} stale={staleSnapshot} retainedHealth={savedMetrics} />
       </div>
       {!detailsOpen && (
         <EsiGatewayBreakdowns endpoints={latencyRows} caches={resolverCacheRows}
-          totals={snapshot.resolver_cache?.totals} transport={snapshot.transport_metrics}
+          totals={businessTotals} transport={snapshot.transport_metrics}
           transportMode={snapshot.gateway.transport_mode}
           samplesOnly={!hasEndpointCounts}
           stale={staleSnapshot} retainedEndpoints={Boolean(snapshot.retainedClientMetrics)} loading={!hasSnapshot && loading} />
@@ -308,10 +322,10 @@ export function AdminEsiGatewayPage() {
           </TabsContent>
           <TabsContent forceMount value="gateway-traffic" hidden={activeSection !== "gateway-traffic"} id="gateway-traffic" className="gateway-section">
             <ManagementSummary ariaLabel="ESI 网关摘要" items={[
-              { label: "名单查询", value: nameLookups },
-              { label: "名单缓存命中", value: nameHits },
-              { label: "名单缓存未命中", value: nameMisses },
-              { label: "名单命中率", value: nameHitRate },
+              { label: archiveNamespaces ? "名称查询" : "名单查询", value: measured(nameCache.lookups) },
+              { label: archiveNamespaces ? "名称缓存命中" : "名单缓存命中", value: measured(nameCache.hits) },
+              { label: archiveNamespaces ? "名称缓存未命中" : "名单缓存未命中", value: measured(nameCache.misses) },
+              { label: archiveNamespaces ? "名称命中率" : "名单命中率", value: measuredRate(nameCache.lookups === 0 ? undefined : nameCache.hit_rate) },
               { label: relayMode ? "Relay 已建立连接" : "Gateway 上游请求",
                 value: relayMode ? health.relay?.connected ?? "暂无" : directMode ? "不适用" : measured(health.upstream_requests ?? health.requests) },
             ]} />
@@ -321,16 +335,23 @@ export function AdminEsiGatewayPage() {
                 visible={[{ title: "查询次数", dataIndex: "lookups" }, { title: "命中率", dataIndex: "hitRate" }]}
                 secondary={[
                   { title: "命中", dataIndex: "hits" }, { title: "未命中", dataIndex: "misses" },
-                  { title: "使用过期值", dataIndex: "staleHits" }, { title: "有效条目", dataIndex: "activeEntries" },
-                  { title: "过期条目", dataIndex: "staleEntries" },
+                  ...(archiveNamespaces ? [] : [
+                    { title: "使用过期值", dataIndex: "staleHits" }, { title: "有效条目", dataIndex: "activeEntries" },
+                    { title: "过期条目", dataIndex: "staleEntries" },
+                  ] as const),
                 ]}
               />
               <details className="gateway-fold">
-                <summary>名单缓存统计</summary>
+                <summary>{archiveNamespaces ? "档案命中统计" : "名单缓存统计"}</summary>
                 <Descriptions
                   border
                   column={3}
-                  data={[
+                  data={archiveNamespaces ? [
+                    { label: "名称内存命中", value: archive?.hot_hits ?? 0 },
+                    { label: "名称档案命中", value: archive?.archive_hits ?? 0 },
+                    { label: "资料内存命中", value: archive?.hot_profile_hits ?? 0 },
+                    { label: "资料档案命中", value: archive?.archive_profile_hits ?? 0 },
+                  ] : [
                     { label: "名单新鲜命中", value: numberValue(personnelCache?.fresh_hits) },
                     { label: "名单过期命中", value: numberValue(personnelCache?.stale_hits) },
                     { label: "名单负缓存命中", value: numberValue(personnelCache?.negative_hits) },

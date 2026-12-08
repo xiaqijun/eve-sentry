@@ -41,6 +41,7 @@ function Panel({ title, stale, children, icon }: { title: string; stale: boolean
 export function EsiGatewayBreakdowns({ endpoints, caches, totals, transport, transportMode, samplesOnly,
   stale, retainedEndpoints, loading }: Props) {
   const transportOnly = transportMode === "direct" && endpoints.length === 0;
+  const businessHitRate = totals?.lookups === 0 ? undefined : totals?.hit_rate;
   const maxCount = endpoints.reduce((max, row) => typeof row.count === "number" ? Math.max(max, row.count) : max, 0);
   const slowest = endpoints.reduce<EndpointRow | undefined>((current, row) =>
     typeof row.p95 === "number" && (!current || row.p95 > Number(current.p95)) ? row : current, undefined);
@@ -78,9 +79,9 @@ export function EsiGatewayBreakdowns({ endpoints, caches, totals, transport, tra
     <Panel title="业务缓存" icon={<Database aria-hidden="true" />} stale={stale}>
       {(totals || caches.length > 0) && <div className="esi-featured">
         <span>业务缓存命中率</span><strong>
-          {display(totals?.hit_rate == null ? undefined : 100 * totals.hit_rate, "%")}
-          {totals?.hit_rate != null && totals.hit_rate >= 0 && totals.hit_rate <= 1 &&
-            <i className="esi-hit-ring" aria-hidden="true" style={{ "--esi-hit-angle": totals.hit_rate + "turn" } as CSSProperties} />}
+          {display(businessHitRate == null ? undefined : 100 * businessHitRate, "%")}
+          {businessHitRate != null && businessHitRate >= 0 && businessHitRate <= 1 &&
+            <i className="esi-hit-ring" aria-hidden="true" style={{ "--esi-hit-angle": businessHitRate + "turn" } as CSSProperties} />}
         </strong>
         <small>命中　{display(totals?.hits)}<span>未命中　{display(totals?.misses)}</span></small>
       </div>}
