@@ -376,7 +376,7 @@ body[data-theme] .sentry-settings-sheet > .ui-management-card + .ui-management-c
 .management-facts > div { display: inline-flex; align-items: baseline; gap: 6px; }
 .management-facts dd, .client-availability strong { margin: 0; color: var(--foreground); font-weight: 650; font-variant-numeric: tabular-nums; }
 .client-availability [data-alert="true"] strong { color: inherit; }
-.console-fold > .management-facts, .console-fold > .sentry-mode-row { padding: 14px 16px; }
+.console-fold > .management-facts { padding: 14px 16px; }
 .account-key-card .management-facts { margin-bottom: 12px; }
 .seat-connection-state { align-items: center; gap: 6px 10px; }
 .dashboard-live-card .workspace-disclosure { border-top: 1px solid var(--border); }
@@ -403,8 +403,6 @@ body[data-theme] .sentry-settings-sheet > .ui-management-card + .ui-management-c
 .sentry-password-fields { padding-top: 8px; }
 .ui-modal:has(.sentry-account-form) .ui-modal-footer > :first-child:not(:last-child) { margin-inline-end: auto; }
 .sentry-workspace :is(.sentry-user-filters, .admin-client-toolbar) { background: var(--background); }
-.sentry-mode-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
-.sentry-mode-row > .ui-typography-secondary { margin-inline-start: auto; }
 .sentry-user-filters, .account-key-form {
   display: grid;
   align-items: center;
@@ -426,7 +424,6 @@ body[data-theme] .sentry-settings-sheet > .ui-management-card + .ui-management-c
 @container console (max-width: 739px) {
   .admin-client-toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .admin-client-toolbar > .search-field, .admin-client-toolbar > .ui-typography { grid-column: 1 / -1; }
-  .sentry-mode-row > .ui-typography-secondary { width: 100%; }
   body[data-theme] .management-content .sentry-settings-sheet > .ui-management-card { grid-template-columns: minmax(0,1fr); gap: 12px; }
   .gateway-section-nav { position: static; }
   .gateway-section { scroll-margin-top: 68px; }
