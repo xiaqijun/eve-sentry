@@ -1,0 +1,31 @@
+{
+    "name": "EVE Sentry",
+    "appid": "",
+    "versionName": "0.1.0",
+    "versionCode": "1",
+    "vueVersion": "3",
+    "app-plus": {
+        "usingComponents": true,
+        "compilerVersion": 3,
+        "distribute": {
+            "android": {
+                "permissions": [
+                    "<uses-permission android:name=\"android.permission.INTERNET\"/>"
+                ]
+            },
+            "ios": {}
+        }
+    },
+    "mp-weixin": {
+        "usingComponents": true,
+        "setting": {
+            "urlCheck": true
+        }
+    },
+    "h5": {
+        "title": "EVE Sentry"
+    },
+    "uniStatistics": {
+        "enable": false
+    }
+}

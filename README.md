@@ -64,6 +64,7 @@ sudo bash eve-sentry-server/install.sh
 | 组件 | 用途 |
 | --- | --- |
 | [Windows 客户端](client/README.md) | 多窗口监控、星图预警浮窗、频道日志上传 |
+| [移动预警客户端](client/mobile/README.md) | 手机端查看当前敌情、关注星系和接收前台提醒 |
 | [情报服务端](app/server/) | 按星系汇总敌情，主节点离线时由备用节点接替 |
 | [Web 管理台](docs/web-console.md) | 实时星图、敌对名单、监控范围和账号管理 |
 | [通知](bot/README.md) | QQ 和飞书接收来敌、敌对事件和清空通知 |

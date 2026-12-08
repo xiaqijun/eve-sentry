@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">EVE Sentry</string>
+    <string name="title_activity_main">EVE Sentry</string>
+    <string name="package_name">io.github.xiaqijun.evesentry.test</string>
+    <string name="custom_url_scheme">io.github.xiaqijun.evesentry.test</string>
+</resources>

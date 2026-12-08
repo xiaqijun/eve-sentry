@@ -12,7 +12,7 @@
 ## 网页配置
 
 1. **Sentry**。「SeAT 接入」复制现有服务令牌并启用接入。首次接入时点「更新令牌」生成。
-2. **SeAT**。在 `/sentry` 打开「Sentry 接入设置」，填入 Sentry HTTPS 地址和同一枚令牌，点「测试并保存」。
+2. **SeAT**。在 `/sentry` 打开「Sentry 接入设置」，填入自己的 Sentry HTTPS 地址（如 `https://sentry.example.com`）和同一枚令牌，点「测试并保存」。
 3. **确认结果**。在 Sentry 查看鉴权日志，再到 SeAT 签发客户端密钥并填入 Windows 客户端。
 
 服务令牌用于两端鉴权，轮换时在两端同步更新。客户端填写该模式签发的设备密钥。[鉴权约定](authentication.md#seat-业务认证) · [接口参考](api-reference.md#web-管理员切换-seat-接入)
