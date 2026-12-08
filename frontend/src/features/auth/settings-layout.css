@@ -47,10 +47,17 @@
   background: var(--pane-well);
   box-shadow: none;
 }
-.seat-integration-page .connection-mode { gap: 2px; }
+.seat-integration-page .connection-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.seat-mode-current { display: grid; gap: 2px; }
 .seat-integration-page .connection-mode h2 { font-size: 20px; }
 .seat-auth-facts { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; gap: clamp(24px, 5cqi, 80px); margin: 0; }
-.seat-auth-facts dt, .seat-integration-page .connection-mode > span { color: var(--text-secondary); font-size: 12px; }
+.seat-auth-facts dt, .seat-mode-current > span { color: var(--text-secondary); font-size: 12px; }
 .seat-auth-facts dd { margin: 4px 0 0; font-size: 13px; font-variant-numeric: tabular-nums; }
 .seat-panel-heading {
   display: flex;
@@ -117,14 +124,9 @@ body[data-theme] .management-content .seat-integration-page .sentry-settings-she
 }
 .connection-token-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .seat-integration-page .connection-token-value { min-inline-size: 8ch; text-align: center; }
-.seat-integration-page .connection-preferences > .console-fold {
-  border: 0;
-  border-block-start: 1px solid var(--pane-line);
-  border-radius: 0;
-  background: transparent;
+@media (any-pointer: coarse) {
+  .seat-integration-page .connection-mode > button { min-block-size: 44px; }
 }
-.seat-integration-page .console-fold > summary { min-height: var(--settings-heading); padding-inline: var(--settings-inset); }
-.seat-integration-page .console-fold > .sentry-mode-row { min-block-size: 4rem; padding: 16px var(--settings-inset); }
 
 .admin-esi-gateway-page .settings-browser {
   width: min(100%, 112rem);

@@ -61,9 +61,17 @@ describe("SeAT integration page", () => {
 
   async function render() {
     await act(async () => root.render(<ToastProvider><AdminSeatIntegrationPage /></ToastProvider>));
-    const toggle = element.querySelector<HTMLButtonElement>('[aria-label="启用 SeAT"]')!;
-    const save = Array.from(element.querySelectorAll("button")).find((button) => button.textContent === "保存模式")!;
-    return { toggle, save };
+  }
+
+  async function openMode() {
+    const trigger = element.querySelector<HTMLButtonElement>('.connection-mode [aria-haspopup="dialog"]')!;
+    await act(async () => trigger.click());
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog).toHaveAccessibleName("切换运行模式");
+    const toggle = dialog.querySelector<HTMLButtonElement>('[role="switch"]')!;
+    const save = Array.from(dialog.querySelectorAll("button")).find((button) => button.textContent === "保存模式")!;
+    const cancel = Array.from(dialog.querySelectorAll("button")).find((button) => button.textContent === "取消")!;
+    return { dialog, toggle, save, cancel };
   }
 
   async function selectLogTab(label: string) {
@@ -80,33 +88,45 @@ describe("SeAT integration page", () => {
   it("shows the Sentry address and saves the selected mode with the loaded revision", async () => {
     api.fetchSeatIntegration.mockResolvedValue(standalone);
     api.updateSeatIntegration.mockResolvedValue({ ...standalone, enabled: true, local_issuance: false, revision: 3 });
-    const { toggle, save } = await render();
+    await render();
     expect(element).toHaveTextContent("" + window.location.origin);
+    expect(element.querySelector(".connection-mode button")).toHaveTextContent("切换模式");
+    expect(document.querySelector('[role="dialog"]')).not.toBeInTheDocument();
+    const draft = await openMode();
+    await act(async () => draft.toggle.click());
+    await act(async () => draft.cancel.click());
+    expect(api.updateSeatIntegration).not.toHaveBeenCalled();
+
+    const { toggle, save } = await openMode();
+    expect(toggle).toHaveAccessibleName("启用 SeAT");
+    expect(toggle).toHaveAttribute("aria-checked", "false");
     expect(save).toBeDisabled();
     await act(async () => toggle.click());
     expect(save).toBeEnabled();
     expect(api.updateSeatIntegration).not.toHaveBeenCalled();
     await act(async () => save.click());
     expect(api.updateSeatIntegration).toHaveBeenCalledWith(true, 2);
+    expect(document.querySelector('[role="dialog"]')).not.toBeInTheDocument();
+    expect(element.querySelector(".connection-mode h2")).toHaveTextContent("SeAT 版");
     expect(api.fetchSeatActivity).toHaveBeenCalledTimes(2);
     expect(document.body.querySelector('.toast-success[role="status"]')).toHaveTextContent("已切换至 SeAT 版");
   });
 
-  it("retains the mode panel and token placeholder while loading unconfigured settings", async () => {
+  it("keeps the mode action visible while loading settings", async () => {
     let finish!: (value: typeof standalone) => void;
     api.fetchSeatIntegration.mockReturnValue(new Promise<typeof standalone>((resolve) => { finish = resolve; }));
     await render();
-    const panel = element.querySelector("details");
+    const trigger = element.querySelector(".connection-mode button");
     const token = element.querySelector(".connection-token-value");
-    expect(panel).toHaveTextContent("配置运行模式");
-    expect(panel?.querySelector('[aria-busy="true"]')).toBeInTheDocument();
+    expect(trigger).toHaveTextContent("切换模式");
+    expect(trigger).toBeDisabled();
     expect(token).toHaveTextContent("—");
     await act(async () => finish({ ...standalone, token_configured: false, token_copy_available: false }));
-    expect(element.querySelector("details")).toBe(panel);
+    expect(element.querySelector(".connection-mode button")).toBe(trigger);
+    expect(trigger).toBeEnabled();
     expect(element.querySelector(".connection-token-value")).toBe(token);
     expect(token).toHaveTextContent("—");
     expect(element.querySelector('[aria-label="已隐藏的服务令牌"]')).not.toBeInTheDocument();
-    expect(panel?.querySelector('[aria-label="启用 SeAT"]')).toBeInTheDocument();
   });
 
   it("copies the current token without generating a replacement", async () => {
@@ -185,9 +205,10 @@ describe("SeAT integration page", () => {
 
   it("shows the missing token and prevents enabling before setup", async () => {
     api.fetchSeatIntegration.mockResolvedValue({ ...standalone, token_configured: false, token_copy_available: false });
-    const { toggle, save } = await render();
+    await render();
+    const { dialog, toggle, save } = await openMode();
     await act(async () => toggle.click());
-    expect(element).toHaveTextContent("请先更新令牌");
+    expect(dialog).toHaveTextContent("请先更新令牌");
     expect(save).toBeDisabled();
   });
 
