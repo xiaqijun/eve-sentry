@@ -43,6 +43,42 @@ describe("map region settings", () => {
     await click("保存并应用");
     expect(api.apiRequest).toHaveBeenLastCalledWith("/api/v1/admin/map-settings", { method: "PUT", body: JSON.stringify({ enabled: true, version: "v1", region_ids: [10], system_ids: [3], excluded_system_ids: [2] }) });
   });
+  it("shows official Chinese region names and searches both names without changing the saved IDs", async () => {
+    api.apiRequest.mockResolvedValue({ settings: {
+      ...settings,
+      region_ids: [10000045],
+      regions: [
+        { id: 10000045, name: "Tenal" },
+        { id: 10000035, name: "Deklein" },
+        { id: 99999999, name: "New Region" },
+      ],
+    } });
+    await render(); await click("监控范围");
+    const trigger = document.querySelector<HTMLButtonElement>('button[aria-label="监控星域"]')!;
+    expect(trigger).toHaveTextContent("特纳");
+    await act(async () => trigger.click());
+    expect(document.body).toHaveTextContent("New Region");
+
+    const search = document.querySelector<HTMLInputElement>('input[role="searchbox"][aria-label="搜索监控星域"]')!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    for (const term of ["德克", "deKLEIN"]) {
+      await act(async () => {
+        setValue.call(search, term);
+        search.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      const options = [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+      expect(options).toHaveLength(1);
+      expect(options[0].closest("label")).toHaveTextContent("德克廉");
+      expect(options[0].closest("label")).toHaveTextContent("Deklein");
+    }
+
+    await act(async () => document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    expect(trigger).toHaveTextContent("特纳");
+    expect(trigger).toHaveTextContent("德克廉");
+    await click("保存并应用");
+    const [, request] = api.apiRequest.mock.lastCall!;
+    expect(JSON.parse(request.body).region_ids).toEqual([10000045, 10000035]);
+  });
   it("does not close the dialog when save fails", async () => {
     await render(); await click("监控范围");
     api.apiRequest.mockRejectedValueOnce(new Error("配置已被修改")); await click("保存并应用");

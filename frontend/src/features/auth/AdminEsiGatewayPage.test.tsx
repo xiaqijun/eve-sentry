@@ -166,6 +166,50 @@ describe("AdminEsiGatewayPage", () => {
     expect(detailsButton()).toHaveAttribute("aria-expanded", "false");
   });
 
+  it("shows foreground archive usage without double counting memory misses that hit PostgreSQL", async () => {
+    fetchEsiGatewayMock.mockResolvedValue({
+      ...snapshot,
+      gateway: { ...snapshot.gateway, transport_mode: "relay" },
+      resolver_cache: {
+        totals: { lookups: 0, hits: 0, misses: 0, hit_rate: 0 },
+        personnel: { lookups: 0, hits: 0, misses: 0, hit_rate: 0 },
+        archive: {
+          mode: "on",
+          hot_hits: 30, hot_misses: 20, archive_hits: 15,
+          hot_profile_hits: 10, hot_profile_misses: 10, archive_profile_hits: 1,
+        },
+      },
+    });
+    await renderPage();
+    const panel = container.querySelector('[aria-label="业务缓存"]')!;
+    expect(panel.querySelector(".esi-featured strong")).toHaveTextContent("80%");
+    expect(panel.querySelector(".esi-featured small")).toHaveTextContent(/命中\s*56\s*未命中\s*14/);
+    const rows = Array.from(panel.querySelectorAll("tbody tr"), row =>
+      Array.from(row.querySelectorAll("th,td"), cell => cell.textContent?.trim()));
+    expect(rows).toEqual([["人员名称", "50", "90%"], ["角色资料", "20", "55%"]]);
+    const traffic = await showDetails("gateway-traffic");
+    expect(traffic).toHaveTextContent(/名称查询\s*50/);
+    expect(traffic).toHaveTextContent(/名称命中率\s*90%/);
+  });
+
+  it("distinguishes archive cold start from real lookups with zero hits", async () => {
+    const empty = { ...snapshot, resolver_cache: {
+      totals: { lookups: 300, hits: 300, misses: 0, hit_rate: 1 },
+      archive: { mode: "on" as const, profiles: 2464 },
+    } };
+    fetchEsiGatewayMock.mockResolvedValueOnce(empty).mockResolvedValueOnce({
+      ...empty, resolver_cache: { ...empty.resolver_cache, archive: { ...empty.resolver_cache.archive, hot_misses: 2 } },
+    });
+    await renderPage();
+    const panel = container.querySelector('[aria-label="业务缓存"]')!;
+    expect(panel.querySelector(".esi-featured strong")).toHaveTextContent("—");
+    expect(panel.querySelector(".esi-hit-ring")).toBeNull();
+    const refresh = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "刷新观测")!;
+    await act(async () => refresh.click());
+    expect(panel.querySelector(".esi-featured strong")).toHaveTextContent("0%");
+    expect(panel.querySelector(".esi-featured small")).toHaveTextContent(/命中\s*0\s*未命中\s*2/);
+  });
+
   it("keeps measured zeros and unavailable gateway values distinct", async () => {
     fetchEsiGatewayMock.mockResolvedValue({ ...snapshot, gateway: { ...snapshot.gateway, health: {
       requests: 0, upstream_requests: 25, cache_hit_rate: 0,
@@ -255,7 +299,7 @@ describe("AdminEsiGatewayPage", () => {
     expectKpis({ "缓存查询": "20", "缓存命中率": "75%", "有效条目": "28", "过期条目": "2" });
     const refresh = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "刷新观测")!;
     await act(async () => refresh.click());
-    expectKpis({ "缓存查询": "0", "缓存命中率": "0%", "有效条目": "0", "过期条目": "—" });
+    expectKpis({ "缓存查询": "0", "缓存命中率": "—", "有效条目": "0", "过期条目": "—" });
   });
 
   it("marks retained relay KPIs after an unsuccessful health probe", async () => {

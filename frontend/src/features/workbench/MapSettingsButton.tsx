@@ -23,6 +23,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert } from "lucide-react";
 import { useOperationFeedback } from "../../components/operationFeedback";
 import { apiRequest, fetchMe } from "../auth/api";
+import { REGION_NAMES_ZH } from "./regionNamesZh";
 
 interface MapSettings {
   enabled: boolean;
@@ -73,8 +74,15 @@ export function MapSettingsButton() {
       feedback.operationError(reason, "保存失败，原配置未改变");
     } finally { setSaving(false); }
   };
+  const regionOptions = useMemo(() => draft?.regions.map(({ id, name }) => {
+    const localized = REGION_NAMES_ZH[id];
+    return { value: id, label: localized && localized !== name ? localized + " · " + name : name };
+  }) ?? [], [draft?.regions]);
+  const systemOptions = useMemo(() => draft?.systems.map((system) => ({
+    value: system.id,
+    label: system.name,
+  })) ?? [], [draft?.systems]);
   if (account.data?.role !== "admin") return null;
-  const systemOptions = draft?.systems.map((s) => ({ value: s.id, label: s.name })) || [];
   return <Dialog open={visible} onOpenChange={open => {
     if (saving) return;
     setVisible(open);
@@ -104,7 +112,7 @@ export function MapSettingsButton() {
           <Field data-disabled={saving || undefined}>
             <FieldLabel htmlFor={`${fieldId}-regions`}>监控星域</FieldLabel>
             <MultiSelect id={`${fieldId}-regions`} label="监控星域" disabled={saving}
-              value={draft.region_ids} options={draft.regions.map((r) => ({ value: r.id, label: r.name }))}
+              value={draft.region_ids} options={regionOptions}
               onValueChange={(region_ids) => setDraft({ ...draft, region_ids })} placeholder="搜索并选择星域" />
           </Field>
           <Field data-disabled={saving || undefined}>

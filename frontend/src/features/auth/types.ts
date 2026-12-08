@@ -155,6 +155,10 @@ export interface EsiGatewaySnapshot {
       degraded?: boolean;
       hot_hits?: number;
       hot_misses?: number;
+      archive_hits?: number;
+      hot_profile_hits?: number;
+      hot_profile_misses?: number;
+      archive_profile_hits?: number;
       refresh_success?: number;
       refresh_errors?: number;
       late_results?: number;
