@@ -512,7 +512,7 @@ def test_server_cli_remote_esi_requires_gateway_credentials():
             "--esi-backend",
             "remote",
             "--esi-gateway-url",
-            "http://10.233.53.17:8787",
+            "http://10.42.53.17:8787",
             "--esi-gateway-token",
             "x" * 32,
         ]

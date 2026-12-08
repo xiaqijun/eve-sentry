@@ -226,7 +226,7 @@ def test_local_callback_server_captures_callback_url():
 
 def test_local_callback_server_binds_public_redirect_to_all_interfaces():
     server = LocalCallbackServer.from_redirect_uri(
-        "http://114.132.167.239:8766/callback"
+        "http://198.51.100.40:8766/callback"
     )
 
     assert server.host == "0.0.0.0"

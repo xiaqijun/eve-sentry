@@ -179,7 +179,7 @@ jobs:
           KNOWN_HOSTS: ${{ secrets.EVE_SENTRY_ESI_GATEWAY_KNOWN_HOSTS }}
           CONFIGURED_GATEWAY_ROOT: ${{ vars.EVE_SENTRY_ESI_GATEWAY_ROOT }}
           CONFIGURED_SERVICE_NAME: ${{ vars.EVE_SENTRY_ESI_GATEWAY_SERVICE_NAME }}
-          CONFIGURED_HEALTH_URL: ${{ vars.EVE_SENTRY_ESI_GATEWAY_HEALTH_URL }}
+          CONFIGURED_HEALTH_URL: ${{ secrets.EVE_SENTRY_ESI_GATEWAY_HEALTH_URL }}
           CONFIGURED_KEEP_RELEASES: ${{ vars.EVE_SENTRY_ESI_GATEWAY_KEEP_RELEASES }}
         run: |
           set -euo pipefail
@@ -192,7 +192,7 @@ jobs:
 
           gateway_root="${CONFIGURED_GATEWAY_ROOT:-/opt/eve-sentry-esi-gateway}"
           service_name="${CONFIGURED_SERVICE_NAME:-eve-sentry-esi-gateway}"
-          health_url="${CONFIGURED_HEALTH_URL:-http://10.233.53.17:8787/health}"
+          health_url="$CONFIGURED_HEALTH_URL"
           keep_releases="${CONFIGURED_KEEP_RELEASES:-5}"
           [[ "$gateway_root" =~ ^/[A-Za-z0-9._/-]+$ && "$gateway_root" != "/" && "$gateway_root" != *".."* ]] || { echo "::error::EVE_SENTRY_ESI_GATEWAY_ROOT is invalid"; exit 1; }
           [[ "$service_name" =~ ^[A-Za-z0-9_.@-]+$ ]] || { echo "::error::EVE_SENTRY_ESI_GATEWAY_SERVICE_NAME is invalid"; exit 1; }

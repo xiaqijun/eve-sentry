@@ -87,7 +87,7 @@ def test_region_preferences_reuses_same_title_when_hwnd_changes(tmp_path):
     "h_ratio": 0.1
   },
   "member_list_regions": {
-    "hwnd:135158:eve - hajimi6": {
+    "hwnd:135158:eve - hademo6": {
       "x_ratio": 0.17135416666666667,
       "y_ratio": 0.19028741328047571,
       "w_ratio": 0.09322916666666667,
@@ -101,7 +101,7 @@ def test_region_preferences_reuses_same_title_when_hwnd_changes(tmp_path):
     prefs = RegionPreferences(str(prefs_path))
     window = {
         "hwnd": 2296266,
-        "title": "EVE - Hajimi6",
+        "title": "EVE - HaDemo6",
         "x": 7,
         "y": 31,
         "w": 1920,

@@ -11,10 +11,10 @@ from scripts.benchmark_personnel_refresh import FakeEsi, distribution, validate_
 
 
 @pytest.mark.parametrize("dsn", [
-    "host=114.132.167.239 port=55440 user=codex_test",
+    "host=198.51.100.40 port=55440 user=codex_test",
     "host=127.0.0.1 port=5432 user=codex_test",
     "host=127.0.0.1 port=55440 user=postgres",
-    "host=127.0.0.1 hostaddr=47.243.104.165 port=55440 user=codex_test",
+    "host=127.0.0.1 hostaddr=203.0.113.40 port=55440 user=codex_test",
     "host=127.0.0.1 port=55440 user=codex_test service=production",
     "host=127.0.0.1 port=0 user=codex_test",
     "",

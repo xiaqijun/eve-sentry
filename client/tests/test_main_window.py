@@ -403,9 +403,9 @@ def test_alert_toggle_starts_and_stops_embedded_controller(monkeypatch):
     window = MainWindow.__new__(MainWindow)
     window._intel_url = "http://intel.example"
     window._alert_controller = None
-    window._workers = {"eve-hajimi6": object()}
+    window._workers = {"eve-hademo6": object()}
     window._worker_contexts = {
-        "eve-hajimi6": {"system_name": "S-KSWL"},
+        "eve-hademo6": {"system_name": "S-KSWL"},
     }
     window._alert_btn = FakeButton()
     window._log_message = lambda message: calls.append(("log", message))
@@ -925,7 +925,7 @@ def test_publish_ocr_snapshot_posts_names_without_coordinate_evidence():
 
     class FakeCombo:
         def currentText(self):
-            return "EVE - Hajimi6"
+            return "EVE - HaDemo6"
 
     window = MainWindow.__new__(MainWindow)
     window._intel_client = FakeClient()
@@ -939,7 +939,7 @@ def test_publish_ocr_snapshot_posts_names_without_coordinate_evidence():
 
     assert window._intel_client.payload == {
         "client_id": "detector-client:test",
-        "source_instance": "EVE - Hajimi6",
+        "source_instance": "EVE - HaDemo6",
         "system_name": "S-KSWL",
         "system_id": 30000142,
         "names": ["Alice"],
@@ -988,7 +988,7 @@ def test_hostile_icon_detection_notifies_immediately():
     window._updates = []
     window._log_message = window._messages.append
     window._update_window_status = lambda *args: window._updates.append(args)
-    context = {"window_title": "EVE - Hajimi6", "system_name": "S-KSWL"}
+    context = {"window_title": "EVE - HaDemo6", "system_name": "S-KSWL"}
 
     MainWindow._on_hostile_icon_detected(window, 2, context)
 
@@ -997,7 +997,7 @@ def test_hostile_icon_detection_notifies_immediately():
         (context, "敌对告警", "S-KSWL 检测到 2 个敌对图标")
     ]
     assert window._messages == [
-        "EVE - Hajimi6: S-KSWL 检测到 2 个敌对图标，仅更新本地状态"
+        "EVE - HaDemo6: S-KSWL 检测到 2 个敌对图标，仅更新本地状态"
     ]
 
     MainWindow._on_hostile_icon_detected(window, 0, context)
@@ -1009,7 +1009,7 @@ def test_hostile_icon_detection_notifies_immediately():
         "S-KSWL 敌对图标 2 → 0（已清空）",
     )
     assert window._messages[-1] == (
-        "EVE - Hajimi6: S-KSWL 敌对图标 2 → 0（已清空），仅更新本地状态"
+        "EVE - HaDemo6: S-KSWL 敌对图标 2 → 0（已清空），仅更新本地状态"
     )
 
 
@@ -1031,16 +1031,16 @@ def test_hostile_icon_detection_logs_when_alerts_are_disabled():
     MainWindow._on_hostile_icon_detected(
         window,
         2,
-        {"window_title": "EVE - Hajimi6", "system_name": "S-KSWL"},
+        {"window_title": "EVE - HaDemo6", "system_name": "S-KSWL"},
     )
 
     assert window._tray.messages == []
     assert window._messages == [
-        "EVE - Hajimi6: S-KSWL 检测到 2 个敌对图标，仅更新本地状态"
+        "EVE - HaDemo6: S-KSWL 检测到 2 个敌对图标，仅更新本地状态"
     ]
     assert window._updates == [
         (
-            {"window_title": "EVE - Hajimi6", "system_name": "S-KSWL", "_hostile_icon_count": 2},
+            {"window_title": "EVE - HaDemo6", "system_name": "S-KSWL", "_hostile_icon_count": 2},
             "敌对告警",
             "S-KSWL 检测到 2 个敌对图标",
         )
@@ -1115,7 +1115,7 @@ def test_worker_status_logs_ocr_queue_without_claiming_server_confirmation():
     window._log_message = window._messages.append
     window._updates = []
     window._update_window_status = lambda *args: window._updates.append(args)
-    context = {"window_title": "EVE - Hajimi6"}
+    context = {"window_title": "EVE - HaDemo6"}
 
     MainWindow._on_worker_status_update(
         window,
@@ -1124,7 +1124,7 @@ def test_worker_status_logs_ocr_queue_without_claiming_server_confirmation():
     )
 
     assert window._messages == [
-        "EVE - Hajimi6: OCR 识别完成: 2 个敌对姓名，已进入上报队列"
+        "EVE - HaDemo6: OCR 识别完成: 2 个敌对姓名，已进入上报队列"
     ]
     assert window._updates == [
         (
@@ -1144,7 +1144,7 @@ def test_upload_confirmation_logs_visual_count_and_ocr_names():
         (args, kwargs)
     )
     window._refresh_status_cards = lambda: None
-    context = {"window_title": "EVE - Hajimi6"}
+    context = {"window_title": "EVE - HaDemo6"}
 
     MainWindow._handle_presence_publish_success(
         window,
@@ -1156,8 +1156,8 @@ def test_upload_confirmation_logs_visual_count_and_ocr_names():
     )
 
     assert window._messages == [
-        "EVE - Hajimi6: 服务器已确认实时敌对数量（2）",
-        "EVE - Hajimi6: 服务器已确认 OCR 敌对名单（2 人）",
+        "EVE - HaDemo6: 服务器已确认实时敌对数量（2）",
+        "EVE - HaDemo6: 服务器已确认 OCR 敌对名单（2 人）",
     ]
 
 
@@ -1311,7 +1311,7 @@ def test_publish_ocr_snapshot_uses_each_window_system_context():
 
     class FakeCombo:
         def currentText(self):
-            return "EVE - Hajimi6"
+            return "EVE - HaDemo6"
 
     window = MainWindow.__new__(MainWindow)
     window._intel_client = FakeClient()
@@ -1320,14 +1320,14 @@ def test_publish_ocr_snapshot_uses_each_window_system_context():
     window._refresh_intel_location = lambda force=False, context=None: True
     contexts = [
         {
-            "client_id": "detector-client:test:hajimi6",
-            "source_instance": "EVE - Hajimi6",
+            "client_id": "detector-client:test:hademo6",
+            "source_instance": "EVE - HaDemo6",
             "system_name": "S-KSWL",
             "system_id": None,
         },
         {
-            "client_id": "detector-client:test:hajimi5",
-            "source_instance": "EVE - Hajimi5",
+            "client_id": "detector-client:test:hademo5",
+            "source_instance": "EVE - HaDemo5",
             "system_name": "HB-FSO",
             "system_id": None,
         },
@@ -1360,7 +1360,7 @@ def test_publish_ocr_snapshot_dispatches_network_work_off_the_ui_thread():
 
     class FakeCombo:
         def currentText(self):
-            return "EVE - Hajimi6"
+            return "EVE - HaDemo6"
 
     window = MainWindow.__new__(MainWindow)
     window._intel_client = FakeClient()
@@ -1497,13 +1497,13 @@ def test_window_system_change_refreshes_local_alert_systems(monkeypatch):
 def test_async_local_system_result_logs_once_for_duplicate_contexts():
     worker_context = {
         "key": "pilot-a",
-        "character_name": "Hajimi6",
-        "window_title": "EVE - Hajimi6",
+        "character_name": "HaDemo6",
+        "window_title": "EVE - HaDemo6",
         "system_name": "Unknown",
     }
     detected_context = dict(worker_context)
     window = MainWindow.__new__(MainWindow)
-    window._local_system_pending = {"hajimi6"}
+    window._local_system_pending = {"hademo6"}
     window._local_system_cache = {}
     window._location_refresh_ttl = 5.0
     window._worker_contexts = {"pilot-a": worker_context}
@@ -1522,8 +1522,8 @@ def test_async_local_system_result_logs_once_for_duplicate_contexts():
         window,
         SimpleNamespace(system_name="S-KSWL"),
         {
-            "cache_key": "hajimi6",
-            "character_name": "Hajimi6",
+            "cache_key": "hademo6",
+            "character_name": "HaDemo6",
             # This is the stale snapshot captured when the task was queued.
             "context": dict(worker_context),
         },
@@ -1532,7 +1532,7 @@ def test_async_local_system_result_logs_once_for_duplicate_contexts():
     assert worker_context["system_name"] == "S-KSWL"
     assert detected_context["system_name"] == "S-KSWL"
     assert window._log_messages == [
-        "EVE - Hajimi6: Current system from local chatlog: S-KSWL"
+        "EVE - HaDemo6: Current system from local chatlog: S-KSWL"
     ]
 
 
@@ -1907,7 +1907,7 @@ def test_settings_panel_does_not_supply_a_default_server_url(tmp_path, monkeypat
 
     assert panel.get_server_url() == ""
     assert "127.0.0.1" not in panel._server_url_edit.placeholderText()
-    assert "114.132.167.239" not in panel._server_url_edit.placeholderText()
+    assert "198.51.100.40" not in panel._server_url_edit.placeholderText()
 
 
 def test_settings_panel_environment_overrides_saved_server_url(
@@ -4488,9 +4488,9 @@ def test_stop_monitor_keeps_connection_timer_and_publishes_idle_status():
     window._uploads_enabled = True
     window._heartbeat_timer = FakeTimer()
     window._network_tasks = FakeNetworkTasks()
-    window._workers = {"eve-hajimi6": object()}
+    window._workers = {"eve-hademo6": object()}
     window._worker_contexts = {
-        "eve-hajimi6": {
+        "eve-hademo6": {
             "system_name": "S-KSWL",
             "_hostile_icon_count": 1,
         },
@@ -4928,7 +4928,7 @@ def test_select_region_passes_window_title_to_selector(monkeypatch):
             assert hwnd == 99
             return {
                 "hwnd": 99,
-                "title": "EVE - Hajimi6",
+                "title": "EVE - HaDemo6",
                 "x": 100,
                 "y": 200,
                 "w": 800,
@@ -4945,7 +4945,7 @@ def test_select_region_passes_window_title_to_selector(monkeypatch):
     window._settings = type("Settings", (), {"get_keyword": lambda self: "EVE -"})()
     window._current_window_info = lambda: {
         "hwnd": 99,
-        "title": "EVE - Hajimi6",
+        "title": "EVE - HaDemo6",
         "x": 90,
         "y": 190,
         "w": 700,
@@ -4959,7 +4959,7 @@ def test_select_region_passes_window_title_to_selector(monkeypatch):
 
     MainWindow._select_region(window)
 
-    assert created == {"args": (100, 200, 800, 600), "title": "EVE - Hajimi6"}
+    assert created == {"args": (100, 200, 800, 600), "title": "EVE - HaDemo6"}
     assert window._selector.shown is True
 
 
@@ -5083,13 +5083,13 @@ def test_region_selected_updates_running_worker_region():
 
     window_info = {
         "hwnd": 99,
-        "title": "EVE - Hajimi6",
+        "title": "EVE - HaDemo6",
         "x": 100,
         "y": 200,
         "w": 800,
         "h": 600,
     }
-    key = "hwnd:99:eve - hajimi6"
+    key = "hwnd:99:eve - hademo6"
     worker = FakeWorker()
     context = {"key": key, "region": {"x": 1, "y": 2, "w": 3, "h": 4}}
     updates = []

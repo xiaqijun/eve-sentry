@@ -4,16 +4,16 @@
 
 ## 使用方式
 
-开发环境从单体仓库的客户端目录执行：
+从 [Windows Releases](https://github.com/xiaqijun/eve-sentry/releases/latest) 下载并解压 `EVE-Sentry-Channel-<版本>.zip`，运行 `EVE-Sentry-Channel.exe`。
+
+从源码运行时，在仓库根目录执行以下命令。
 
 ```powershell
 cd client
 .\scripts\start_channel_client.ps1
 ```
 
-首次启动需要填写服务端地址。设备密钥可留空；需要远程上报时填写由
-`GloryNavy_Seat` 签发的 `eve_...` 客户端密钥。客户端会把密钥单独保存在 Windows
-用户凭据保护文件中，不会写入普通配置 JSON。
+填写服务端地址。启用鉴权时需要设备密钥。独立版从 Sentry「用户管理」复制，SeAT 版从兼容平台获取有监控权限的密钥。密钥由 Windows DPAPI 单独保存。
 
 1. 确认 EVE `Chatlogs` 目录。
 2. 点击“刷新”，从发现的频道中多选预警频道。

@@ -105,7 +105,7 @@ Presence 先上传，OCR 再引用同一会话/画面；旧会话、过时帧返
 画面指纹不变时允许较早 OCR 帧，较新 Presence 不会仅因序号增加使同画面解析失效。
 `query_id` 查询仍有效，但其结果独立保存、不移动主监控或进入自动敌情。
 
-名单缺失接管（服务端补丁，发布状态见[台账](release-1.0.74.md)）：主来源连续检测到敌对，但当前画面没有非空常规 OCR
+名单缺失接管（服务端补丁，发布状态见[台账](archive/release-1.0.74.md)）：主来源连续检测到敌对，但当前画面没有非空常规 OCR
 名单，持续至少 15 秒且累计至少 3 个独立采集帧时，允许完整名单备用来源接管。
 时间以服务端接收为准，重复 sequence 不累计；归零、重新开始采集会话或收到当前画面的
 非空名单会重置等待。仅缺少 ESI 解析结果不等同于缺少 OCR，不以 ESI 延迟触发本规则。
@@ -189,7 +189,7 @@ JSON 存储兼容模式返回 legacy；本轮单主持久化和失败恢复以 P
 完整分类差异。组织模式切换使用现有配置事务和解析器代数隔离，不新增 SSE 事件种类。
 档案 `due_by_priority` 全量统计最多约每 30 秒更新，调度资格使用独立索引查询，不等待统计更新。
 
-Gateway 新传输模式另见[部署说明](server-deployment.md#esi-固定目标转发待生产灰度)。CONNECT 仅允许
+Gateway 新传输模式另见[部署说明](server-operations.md#受保护的-esi-转发切换)。CONNECT 仅允许
 精确 `esi.evetech.net:443`，沿用来源白名单和 Gateway Bearer；不接受任意目标、请求体或 Transfer-Encoding。
 成功后仅双向转发 TLS 字节，不使用 JSON envelope，ESI 的响应状态/缓存/Retry-After 头保持端到端原样。
 目标错误 400、鉴权失败 401/403、隧道容量满 503 + Retry-After: 5、目标连接失败 502。
@@ -233,7 +233,7 @@ SeAT 密钥管理使用独立的服务端 Bearer Token，不接受网页登录�
 创建/吊销分别写入 `auth_audit_log`；审计只记录调用方 IP、请求 ID、密钥 ID、权限/原因和
 时间。相同 `operation_id` 配不同请求返回 `409`、`operation_conflict`。监控贡献事实已支持主节点
 区间记录和 Seat 只读对账；服务端不计算果壳币金额，监控奖励发放仍由 Seat 灰度开关控制。
-预警扣费和跨项目自动结算仍默认关闭，完整契约见[Seat 接入计划](seat-integration-plan.md)。
+预警扣费和跨项目自动结算仍默认关闭，完整契约见[SeAT 接入与结算](seat-integration.md)。
 
 ### SeAT 预警时间上报协议（认证心跳在线时长，默认关闭）
 
@@ -390,7 +390,7 @@ POST 可提交 `{"generate_service_token":true,"revision":0}` 生成并保存新
 未配置令牌返回 `409 seat_token_required`。
 
 `GET /api/v1/admin/seat-integration/activity` 仅接受管理员登录会话，返回
-`{"activity":[{"id":"…","action":"seat_key.created","created_at":"…","actor_name":null,"account_name":"Hajimi1"}]}`，响应禁止缓存。
+`{"activity":[{"id":"…","action":"seat_key.created","created_at":"…","actor_name":null,"account_name":"演示飞行员"}]}`，响应禁止缓存。
 管理员操作的 `actor_name` 为本地登录名。SeAT 服务签发或撤销密钥时，`account_name`
 为对应账号的同步昵称，没有昵称时使用 `seat:<account_id>`。无法核对归属的历史记录返回 `null`。
 最多返回最近 20 条，按 UTC 时间及记录 ID 倒序排列。操作包括启用或关闭接入

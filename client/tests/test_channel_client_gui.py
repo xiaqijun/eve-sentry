@@ -26,7 +26,7 @@ def test_discover_channel_names_deduplicates_rotated_logs_and_orders_by_activity
 def test_channel_client_config_round_trip_does_not_store_credentials(tmp_path):
     config_path = tmp_path / "channel_client_settings.json"
     config = ChannelClientConfig(
-        server_url="114.132.167.239:8765",
+        server_url="198.51.100.40:8765",
         log_dir=str(tmp_path / "Chatlogs"),
         selected_channels=[" Alliance Intel ", "Alliance Intel"],
         scan_interval_seconds=99,
@@ -38,7 +38,7 @@ def test_channel_client_config_round_trip_does_not_store_credentials(tmp_path):
     loaded = load_channel_client_config(config_path)
 
     assert "api_key" not in raw
-    assert loaded.server_url == "http://114.132.167.239:8765"
+    assert loaded.server_url == "http://198.51.100.40:8765"
     assert loaded.selected_channels == ["Alliance Intel"]
     assert loaded.scan_interval_seconds == 10
     assert loaded.ignore_existing_files is False

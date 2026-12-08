@@ -656,13 +656,13 @@ def test_snapshot_map_excludes_friendly_ocr_active_intel_from_hostile_counts(tmp
     store._active_intel["friendly"] = ActiveIntelItem(
         active_id="friendly",
         source="eve-sentry-detector",
-        source_instance="EVE - Hajimi6",
+        source_instance="EVE - HaDemo6",
         system_name="S-KSWL",
         system_id=30003629,
         character_id=2124219939,
         target_type="character",
-        name="Hajimi6",
-        raw_text="Hajimi6",
+        name="HaDemo6",
+        raw_text="HaDemo6",
         metadata={
             "client_id": "detector-client:test",
             "contact_standing": 10.0,
@@ -821,7 +821,7 @@ def test_record_ocr_snapshot_creates_and_refreshes_active_intel(tmp_path):
     first = _record_ocr_snapshot(store,
         {
             "client_id": "detector-client:test",
-            "source_instance": "EVE - Hajimi6",
+            "source_instance": "EVE - HaDemo6",
             "system_name": "S-KSWL",
             "seen_at": "2026-07-03T10:00:00+00:00",
             "names": ["Alice", "Bob"],
@@ -830,7 +830,7 @@ def test_record_ocr_snapshot_creates_and_refreshes_active_intel(tmp_path):
     second = _record_ocr_snapshot(store,
         {
             "client_id": "detector-client:test",
-            "source_instance": "EVE - Hajimi6",
+            "source_instance": "EVE - HaDemo6",
             "system_name": "S-KSWL",
             "seen_at": "2026-07-03T10:00:02+00:00",
             "names": ["Alice", "Bob"],
@@ -851,7 +851,7 @@ def test_record_ocr_snapshot_keeps_ended_wave_when_name_reenters(tmp_path):
     store = IntelStore(tmp_path / "intel.json", systems={}, links=[])
     payload = {
         "client_id": "detector-client:test",
-        "source_instance": "EVE - Hajimi6",
+        "source_instance": "EVE - HaDemo6",
         "system_name": "S-KSWL",
         "names": ["Alice"],
     }
@@ -881,7 +881,7 @@ def test_record_ocr_snapshot_uses_complete_roster_not_coordinate_evidence(tmp_pa
     _record_ocr_snapshot(store,
         {
             "client_id": "detector-client:test",
-            "source_instance": "EVE - Hajimi6",
+            "source_instance": "EVE - HaDemo6",
             "system_name": "S-KSWL",
             "hostile_icon_count": 1,
             "names": ["Friendly Pilot", "Enemy Pilot"],
@@ -906,13 +906,13 @@ def test_record_ocr_snapshot_does_not_add_coordinate_only_names(tmp_path):
     _record_ocr_snapshot(store,
         {
             "client_id": "detector-client:test",
-            "source_instance": "EVE - Hajimi6",
+            "source_instance": "EVE - HaDemo6",
             "system_name": "S-KSWL",
             "hostile_icon_count": 1,
-            "names": ["784 fvtr", "Hajimi6", "Jone Rayl", "Misriah 2442"],
+            "names": ["784 fvtr", "HaDemo6", "Jone Rayl", "Misriah 2442"],
             "ocr_candidates": [
                 {"text": "784 fvtr", "left": 20, "top": 31, "right": 74, "bottom": 46},
-                {"text": "Hajimi6", "left": 19, "top": 61, "right": 72, "bottom": 79},
+                {"text": "HaDemo6", "left": 19, "top": 61, "right": 72, "bottom": 79},
                 {"text": "= Jone Rayl", "left": 8, "top": 90, "right": 85, "bottom": 105},
                 {"text": "Misriah 2442", "left": 9, "top": 105, "right": 107, "bottom": 119},
             ],
@@ -925,7 +925,7 @@ def test_record_ocr_snapshot_does_not_add_coordinate_only_names(tmp_path):
     active = store.list_active_intel(source="eve-sentry-detector")
     assert {item["name"] for item in active} == {
         "784 fvtr",
-        "Hajimi6",
+        "HaDemo6",
         "Jone Rayl",
         "Misriah 2442",
     }
@@ -1251,7 +1251,7 @@ def test_record_ocr_snapshot_does_not_treat_presence_fields_as_ocr_evidence(tmp_
     result = _record_ocr_snapshot(store,
         {
             "client_id": "detector-client:test",
-            "source_instance": "EVE - Hajimi6",
+            "source_instance": "EVE - HaDemo6",
             "system_name": "S-KSWL",
             "seen_at": "2026-07-03T10:00:00+00:00",
             "names": ["Alice"],
@@ -1527,7 +1527,7 @@ def test_ocr_payload_presence_field_does_not_promote_sighting_to_alert(tmp_path)
     )
     base_payload = {
         "client_id": "detector-client:test",
-        "source_instance": "EVE - Hajimi6",
+        "source_instance": "EVE - HaDemo6",
         "system_name": "S-KSWL",
         "names": ["Alice"],
     }
@@ -1588,7 +1588,7 @@ def test_record_ocr_snapshot_stores_esi_identity_metadata(tmp_path):
     _record_ocr_snapshot(store,
         {
             "client_id": "detector-client:test",
-            "source_instance": "EVE - Hajimi6",
+            "source_instance": "EVE - HaDemo6",
             "system_name": "S-KSWL",
             "seen_at": "2026-07-03T10:00:00+00:00",
             "names": ["Alice"],
@@ -2098,7 +2098,7 @@ def test_record_ocr_snapshot_skips_identity_refresh_for_active_duplicates(tmp_pa
     )
     payload = {
         "client_id": "detector-client:test",
-        "source_instance": "EVE - Hajimi6",
+        "source_instance": "EVE - HaDemo6",
         "system_name": "S-KSWL",
         "names": ["Alice"],
     }
@@ -2152,7 +2152,7 @@ def test_record_ocr_snapshot_filters_friendly_corporation_from_active_intel(tmp_
     result = _record_ocr_snapshot(store,
         {
             "client_id": "detector-client:test",
-            "source_instance": "EVE - Hajimi6",
+            "source_instance": "EVE - HaDemo6",
             "system_name": "S-KSWL",
             "seen_at": "2026-07-03T10:00:00+00:00",
             "names": ["Alice"],
@@ -2181,7 +2181,7 @@ def test_record_ocr_snapshot_hides_whitelisted_names_from_default_lists(tmp_path
     result = _record_ocr_snapshot(store,
         {
             "client_id": "detector-client:test",
-            "source_instance": "EVE - Hajimi6",
+            "source_instance": "EVE - HaDemo6",
             "system_name": "S-KSWL",
             "seen_at": "2026-07-03T10:00:00+00:00",
             "names": ["Alice"],
@@ -2589,7 +2589,7 @@ def test_record_ocr_snapshot_filters_positive_esi_corporation_standing(tmp_path)
     result = _record_ocr_snapshot(store,
         {
             "client_id": "detector-client:test",
-            "source_instance": "EVE - Hajimi6",
+            "source_instance": "EVE - HaDemo6",
             "system_name": "S-KSWL",
             "seen_at": "2026-07-03T10:00:00+00:00",
             "names": ["Alice"],
@@ -2888,7 +2888,7 @@ def test_record_ocr_snapshot_does_not_rewind_last_seen_at(tmp_path):
     store = IntelStore(tmp_path / "intel.json", systems={}, links=[])
     payload = {
         "client_id": "detector-client:test",
-        "source_instance": "EVE - Hajimi6",
+        "source_instance": "EVE - HaDemo6",
         "system_name": "S-KSWL",
         "names": ["Alice"],
     }
@@ -2929,7 +2929,7 @@ def test_record_ocr_snapshot_deduplicates_names_case_insensitively(tmp_path):
     result = _record_ocr_snapshot(store,
         {
             "client_id": "detector-client:test",
-            "source_instance": "EVE - Hajimi6",
+            "source_instance": "EVE - HaDemo6",
             "system_name": "S-KSWL",
             "seen_at": "2026-07-03T10:00:00+00:00",
             "names": ["Alice", "alice"],
@@ -2949,7 +2949,7 @@ def test_record_ocr_snapshot_filters_numeric_member_count_noise(tmp_path):
     result = _record_ocr_snapshot(store,
         {
             "client_id": "detector-client:test",
-            "source_instance": "EVE - Hajimi6",
+            "source_instance": "EVE - HaDemo6",
             "system_name": "S-KSWL",
             "seen_at": "2026-07-03T10:00:00+00:00",
             "names": ["二8", "二 6", "Alice"],
@@ -2966,7 +2966,7 @@ def test_record_ocr_snapshot_filters_distance_and_location_marker_noise(tmp_path
     result = _record_ocr_snapshot(store,
         {
             "client_id": "detector-client:test",
-            "source_instance": "EVE - Hajimi6",
+            "source_instance": "EVE - HaDemo6",
             "system_name": "S-KSWL",
             "seen_at": "2026-07-03T10:00:00+00:00",
             "names": ["527 m", "95 km", "0.8 AU", "R-YWID*", "Alice"],
@@ -2981,7 +2981,7 @@ def test_record_ocr_snapshot_case_change_does_not_mark_name_missing(tmp_path):
     store = IntelStore(tmp_path / "intel.json", systems={}, links=[])
     payload = {
         "client_id": "detector-client:test",
-        "source_instance": "EVE - Hajimi6",
+        "source_instance": "EVE - HaDemo6",
         "system_name": "S-KSWL",
     }
 
@@ -3011,7 +3011,7 @@ def test_record_ocr_snapshot_expires_missing_names_after_grace_period(tmp_path):
     store = IntelStore(tmp_path / "intel.json", systems={}, links=[])
     payload = {
         "client_id": "detector-client:test",
-        "source_instance": "EVE - Hajimi6",
+        "source_instance": "EVE - HaDemo6",
         "system_name": "S-KSWL",
         "names": ["Alice"],
     }
@@ -3042,7 +3042,7 @@ def test_record_ocr_snapshot_resets_missing_confirmation_when_name_returns(tmp_p
     store = IntelStore(tmp_path / "intel.json", systems={}, links=[])
     payload = {
         "client_id": "detector-client:test",
-        "source_instance": "EVE - Hajimi6",
+        "source_instance": "EVE - HaDemo6",
         "system_name": "S-KSWL",
     }
     _record_ocr_snapshot(store,
@@ -3084,7 +3084,7 @@ def test_confirmed_ocr_departure_resets_alert_cooldown_for_reentry(tmp_path):
     )
     payload = {
         "client_id": "detector-client:test",
-        "source_instance": "EVE - Hajimi6",
+        "source_instance": "EVE - HaDemo6",
         "system_name": "S-KSWL",
     }
 

@@ -1,4 +1,4 @@
-# EVE Online 敌对舰队分析 QQ 机器人
+# EVE Sentry QQ 机器人
 
 新版主动预警消费服务端[统一星系状态](../docs/system-current-state.md)：未知采集只推进游标、不重复来敌或假清空；
 名单更新采用最新人数，不保留波次最大值，人数单独变化不重复发送相同人员表。按需 OCR 查询不参与自动主节点选择。
@@ -205,8 +205,7 @@ PostgreSQL；多个到期规则合并使用一次全节点 OCR，只在目标从
 本地角色名。机器人由进程内事件桥消费 `monitoring_node` 快照和 `alert.entered`、
 `alert.updated`、`alert.cleared` 持久事件；桥以 `state:<sequence>` 作为游标，事件标记
 会合并，实际状态从服务端当前快照读取。即使机器人线程短暂阻塞或服务重启，也会先同步
-权威 Bootstrap，再从持久化游标补齐失活窗口内的状态变化。查询、OCR 等交互功能仍可使用
-同机 loopback API；这不影响主动预警不经过网络层。
+权威 Bootstrap，再从持久化游标补齐失活窗口内的状态变化。查询和 OCR 同样通过内嵌机器人的进程内接口处理。
 
 机器人会轮询 CCP 官方 ESI 服务器状态。在线和故障检查默认每 5 秒执行一次，连续 6 次检查不可用后才确认停服，服务器恢复时
 向所有已开启主动预警的群并发推送一次开服通知，包括在线人数、服务器版本和启动时间。
@@ -216,60 +215,26 @@ Redis 中。可通过 `EVE_SERVER_STATUS_ENABLED=false` 关闭，轮询间隔和
 
 ## 部署
 
-1. 在 QQ 开放平台创建机器人，启用群聊消息能力，取得 `AppID` 与 `AppSecret`。
-2. 复制 `.env.example` 为 `.env`，填写 QQ 凭据和包含真实维护者联系方式的 `ZKILL_USER_AGENT`。
-3. 设置 `EVE_RISK_POSTGRES_PASSWORD` 与 `EVE_RISK_REDIS_PASSWORD` 环境变量。
-   如需排除己方成员，可填写逗号分隔的 `FRIENDLY_CHARACTER_IDS`、`FRIENDLY_CORPORATION_IDS` 和 `FRIENDLY_ALLIANCE_IDS`。公共战报不包含游戏内联系人声望，因此需要显式配置这些 ID。
-   如需主动预警，还应配置：
+1. 在 QQ 开放平台创建支持群聊的机器人，取得 AppID 和 Secret。
+2. 准备机器人 PostgreSQL 数据库和 Redis，并完成下方数据库初始化。地址须能从 Sentry 服务端访问，Docker 部署填写容器可访问的地址。
+3. 在 Sentry「设置 → BOT 接入 → QQ 机器人」填写凭据和连接地址，启用并保存。
+4. 将机器人加入群聊，在群内发送 `@机器人 开启预警`。用 `@机器人 预警状态` 查看订阅，在 BOT 接入页查看运行状态和发送统计。
 
-   ```dotenv
-   EVE_SENTRY_EVENTS_URL=http://127.0.0.1:8765/api/v1/events
-   # 主动预警由服务端进程内事件桥驱动，不需要 EVE_SENTRY_API_KEY；该地址仅供查询兼容接口
-   EVE_SENTRY_PUBLIC_URL=http://YOUR_EVE_SENTRY_HOST
-   EVE_SENTRY_ALERT_MIN_LEVEL=
-   EVE_SENTRY_PERSONNEL_PUSH_INTERVAL_SECONDS=1
-   QQ_QUERY_KEYBOARD_ID=
-   EVE_SENTRY_QUERY_SOFT_TIMEOUT_SECONDS=15
-   EVE_SENTRY_QUERY_LOCK_SECONDS=45
-   EVE_SENTRY_WATCH_DEFAULT_INTERVAL_SECONDS=60
-   EVE_SENTRY_WATCH_MIN_INTERVAL_SECONDS=30
-   EVE_SENTRY_WATCH_POLL_SECONDS=5
-   EVE_SENTRY_WATCH_SNAPSHOT_REUSE_SECONDS=30
-   ```
+### 初始化机器人数据库
 
-   内嵌运行时的主动预警不调用事件 HTTP 入口；查询、OCR 等兼容请求仅接受预警服务
-   同机 loopback 请求。公网请求仍需 Seat 预警权限；如机器人与预警服务不在同一台机器上，
-   必须改用受保护的 Seat 预警密钥。
-   `EVE_SENTRY_ALERT_MIN_LEVEL` 留空表示推送所有等级，
-   也可设置为 `low`、`medium`、`high` 或 `critical`。
-   `EVE_SENTRY_PERSONNEL_PUSH_INTERVAL_SECONDS` 控制同一星系名单更新的最小推送间隔；
-   间隔内的变化会合并并在到期后推送最新完整名单，设为 `0` 可关闭合并。
-   `QQ_QUERY_KEYBOARD_ID` 仅保留配置兼容，精简查询菜单不再读取它，统一使用三项固定查询与本群预设的自定义键盘。
-   如果机器人没有自定义键盘权限，仍会降级为无按钮消息，此时不能一键执行，需排查 QQ 权限。
-   查询软超时默认 15 秒；上线监测默认每 60 秒检查，最低允许 30 秒，
-   完整扫描结果默认复用 30 秒。
-4. 在已有 PostgreSQL/Redis 容器，并安装了 Python 3.12、`python3-venv` 和 pip 的 Linux 主机上部署：
+首次使用新数据库时，准备 Python 3.12 和 uv。将机器人 PostgreSQL 连接串写入本地 `bot/.env` 的 `DATABASE_URL`，再从仓库根目录执行以下命令。
 
-   ```bash
-   sudo --preserve-env=EVE_RISK_POSTGRES_PASSWORD,EVE_RISK_REDIS_PASSWORD \
-     bash scripts/deploy.sh /opt/eve-risk-analysis
-   ```
+```bash
+cd bot
+uv sync --frozen
+uv run --frozen alembic upgrade head
+```
 
-   部署脚本会创建隔离虚拟环境、执行 Alembic 迁移和 SDE 同步，并注册
-   预警机器人由 `eve-sentry.service` 内嵌托管；仅在启用手动战报分析时再注册
-   `eve-risk-analysis-worker` worker systemd 服务。非 root 用户可使用 `systemctl --user`，
-   并需要预先启用 user service linger。
+预警、状态查询和按需 OCR 由 Sentry 的内嵌机器人通过进程内接口处理。单独运行的客户端按适用的接口权限鉴权。[认证说明](../docs/authentication.md#seat-客户端权限与结算)
 
-5. 检查状态：
+### 手动战报分析
 
-   ```bash
-   curl http://127.0.0.1:8080/health/live
-   curl http://127.0.0.1:8080/health/ready
-   ```
-
-部署严格使用仓库中的 `uv.lock`。脚本会在 bot 与 worker 启动前执行 Alembic 迁移和 SDE 同步，SDE 索引保存在部署根目录的 `data/sde.sqlite3`。QQ 群被动回复有效期为 5 分钟，因此不要将抓取截止时间配置到 240 秒以上。
-
-向默认分支 `main` 推送后，GitHub Actions 会自动执行测试、打包、SSH 部署和生产健康检查。生产 `.env` 不进入部署包。所需 Secrets、Variables、失败回滚和手动触发方式见 [机器人 CI/CD](docs/ci-cd.md)。
+启用手动 `@机器人 分析` 时，在 `bot/.env` 填入与内嵌机器人相同的 QQ 凭据、数据库和 Redis 地址，再配置含真实维护者联系方式的 `ZKILL_USER_AGENT`。完成数据库初始化后，从 `bot/` 运行 `uv run --frozen arq eve_risk.worker.WorkerSettings`。
 
 ## 本地开发
 

@@ -488,7 +488,7 @@ def test_intel_api_client_posts_ocr_snapshot(tmp_path):
         api = IntelApiClient(server.url, timeout=1)
         api.post_hostile_presence(
             client_id="detector-client:test",
-            source_instance="EVE - Hajimi6",
+            source_instance="EVE - HaDemo6",
             system_name="S-KSWL",
             hostile_icon_count=1,
             seen_at="2026-07-03T10:00:00+00:00",
@@ -496,7 +496,7 @@ def test_intel_api_client_posts_ocr_snapshot(tmp_path):
 
         result = api.post_ocr_snapshot(
             client_id="detector-client:test",
-            source_instance="EVE - Hajimi6",
+            source_instance="EVE - HaDemo6",
             system_name="S-KSWL",
             names=["Alice"],
             seen_at="2026-07-03T10:00:00+00:00",
@@ -528,7 +528,7 @@ def test_intel_api_client_retries_transient_ocr_snapshot_failure():
 
     result = api.post_ocr_snapshot(
         client_id="detector-client:test",
-        source_instance="EVE - Hajimi6",
+        source_instance="EVE - HaDemo6",
         system_name="S-KSWL",
         names=["Alice"],
     )
@@ -552,7 +552,7 @@ def test_intel_api_client_posts_hostile_icon_count():
 
     api.post_ocr_snapshot(
         client_id="detector-client:test",
-        source_instance="EVE - Hajimi6",
+        source_instance="EVE - HaDemo6",
         system_name="S-KSWL",
         names=["Alice"],
         hostile_icon_count=1,
@@ -575,7 +575,7 @@ def test_intel_api_client_posts_full_frame_ocr_evidence():
     api = RecordingClient()
     api.post_ocr_snapshot(
         client_id="detector-client:test",
-        source_instance="EVE - Hajimi6",
+        source_instance="EVE - HaDemo6",
         system_name="S-KSWL",
         names=["Friendly Pilot", "Enemy Pilot"],
         hostile_icon_count=1,
@@ -604,7 +604,7 @@ def test_intel_api_client_posts_zero_hostile_presence_to_clear_state():
 
     result = api.post_hostile_presence(
         client_id="detector-client:test",
-        source_instance="EVE - Hajimi6",
+        source_instance="EVE - HaDemo6",
         system_name="S-KSWL",
         system_id=30000001,
         hostile_icon_count=0,
@@ -619,7 +619,7 @@ def test_intel_api_client_posts_zero_hostile_presence_to_clear_state():
         "/api/v1/hostile-presence",
         {
             "client_id": "detector-client:test",
-            "source_instance": "EVE - Hajimi6",
+            "source_instance": "EVE - HaDemo6",
             "system_name": "S-KSWL",
             "hostile_icon_count": 0,
             "system_id": 30000001,
@@ -647,7 +647,7 @@ def test_intel_api_client_does_not_retry_non_transport_ocr_snapshot_failure():
     with pytest.raises(IntelApiError, match="client_id is required"):
         api.post_ocr_snapshot(
             client_id="",
-            source_instance="EVE - Hajimi6",
+            source_instance="EVE - HaDemo6",
             system_name="S-KSWL",
             names=[],
         )

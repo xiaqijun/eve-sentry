@@ -16,7 +16,7 @@ TARGETS = {
                "EVE_SENTRY_ESI_TRANSPORT", "http://127.0.0.1:8765/api/readyz",
                Path("/var/lock/eve-sentry-deploy.lock")),
     "gateway": (Path("/etc/eve-sentry-esi/gateway.env"), "eve-sentry-esi-gateway",
-                "EVE_SENTRY_ESI_GATEWAY_TRANSPORT_MODE", "http://10.233.53.17:8787/health",
+                "EVE_SENTRY_ESI_GATEWAY_TRANSPORT_MODE", os.getenv("EVE_SENTRY_ESI_GATEWAY_HEALTH_URL", ""),
                 Path("/opt/eve-sentry-esi-gateway/.deploy.lock")),
 }
 
@@ -104,6 +104,8 @@ def switch(component, mode, *, apply=False):
     if component not in allowed or mode not in allowed[component]:
         raise ValueError("invalid transport target")
     path, service, key, url, lock_path = TARGETS[component]
+    if not url:
+        raise ValueError("gateway health URL is not configured")
     with lock_path.open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         original, stat = path.read_bytes(), path.stat()

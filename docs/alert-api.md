@@ -11,7 +11,7 @@ Bootstrap 可带 `monitoring_scope`；区域外客户端保留诊断连接但不
 人数和名单采用最新状态，不保留历史最大人数，不从原始 `/active-intel` 重新合并监控窗口。
 新增字段与兼容策略见[API 参考](api-reference.md#单主采集与当前状态扩展)。
 
-名单缺失接管补丁（发布状态见[服务端补丁台账](release-1.0.74.md)）仍使用现有 `alert.updated`/Bootstrap：主来源长期只报图标、
+名单缺失接管补丁（发布状态见[服务端补丁台账](archive/release-1.0.74.md)）仍使用现有 `alert.updated`/Bootstrap：主来源长期只报图标、
 备用来源有新鲜完整 OCR 名单时，按服务端保护条件整体切换主来源，不合并节点名单。
 接管不制造一次“清空再来敌”；消费者按同一星系最新权威状态更新人员信息。
 
@@ -120,7 +120,7 @@ OCR/ESI 丰富、active 更新和相应状态事件以同一事务发布。
 
 PostgreSQL 流在派生的报告或 Presence 告警之后可能发送只有 `id: state:W`、没有 `event`/
 `data` 的 SSE 控制块。它只更新原生 EventSource 的自动重连 ID，不派发业务事件；手写 SSE
-解析器必须接受并忽略无 `data` 块。
+解析器需记录新游标以便重连，并跳过该控制块的业务处理。
 
 ```text
 id: state:124
@@ -352,17 +352,19 @@ data: {"id":"state:125","event_key":"alert.cleared:s-kswl:...","event_type":"ale
 
 ### Python 示例
 
-以下示例只依赖 Python 标准库，保存最后事件 ID，并在服务端正常关闭连接后重连：
+示例只依赖 Python 标准库。正常关闭后立即重连，读取超时或网络异常时按 1 至 30 秒退避重连，并带上最后处理成功的事件 ID。
 
 ```python
 import json
 import time
+from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 SERVER = "https://YOUR_SERVER"
 API_KEY = "eve_xxx"
 last_event_id = ""
+retry_delay = 1
 
 
 def state_sequence(value):
@@ -397,14 +399,15 @@ while True:
                         payload = json.loads("\n".join(data_lines))
                         if event_name in {"bootstrap", "monitoring_node", "alert", "safe"}:
                             print(event_name, payload)
-                        current_seq = state_sequence(last_event_id)
-                        event_seq = state_sequence(event_id)
-                        if event_id and (
-                            current_seq is None
-                            or (event_seq is not None and event_seq >= current_seq)
-                        ):
-                            last_event_id = event_id
+                    current_seq = state_sequence(last_event_id)
+                    event_seq = state_sequence(event_id)
+                    if event_id and (
+                        current_seq is None
+                        or (event_seq is not None and event_seq >= current_seq)
+                    ):
+                        last_event_id = event_id
                     event_name, event_id, data_lines = "message", "", []
+                    retry_delay = 1
                 elif line.startswith("event:"):
                     event_name = line[6:].strip()
                 elif line.startswith("id:"):
@@ -414,14 +417,18 @@ while True:
     except HTTPError as exc:
         if exc.code in {401, 403}:
             raise RuntimeError("预警 API 认证失败，请检查或轮换服务密钥") from exc
-        time.sleep(3)
-    except URLError:
-        time.sleep(3)
+    except (URLError, OSError, HTTPException):
+        pass
+    else:
+        retry_delay = 1
+        continue
+
+    time.sleep(retry_delay)
+    retry_delay = min(retry_delay * 2, 30)
 ```
 
-生产程序应把 `last_event_id` 持久化到本地，并对短时网络错误使用有上限的指数退避。没有
-任何游标且请求 `bootstrap=1` 表示只取当前状态；只有显式发送 `Last-Event-ID: state:0`
-才要求从保留日志起点完整重放。
+生产程序应把 `last_event_id` 持久化到本地。省略游标并请求 `bootstrap=1` 时只取当前状态。
+显式发送 `Last-Event-ID: state:0` 可从保留日志起点完整重放。
 
 ## 当前敌对星系轮询
 

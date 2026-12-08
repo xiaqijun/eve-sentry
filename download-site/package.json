@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "next dev --hostname 127.0.0.1 --port 4174",
-    "build": "next build",
-    "start": "next dev --hostname 127.0.0.1 --port 4174"
+    "dev": "node scripts/stage-handbook-images.mjs && next dev --hostname 127.0.0.1 --port 4174",
+    "build": "node scripts/stage-handbook-images.mjs && next build",
+    "start": "node scripts/stage-handbook-images.mjs && next dev --hostname 127.0.0.1 --port 4174"
   },
   "dependencies": {
     "@fontsource/inter": "^5.2.8",

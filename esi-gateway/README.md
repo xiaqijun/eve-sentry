@@ -1,9 +1,9 @@
 # EVE Sentry ESI Gateway
 
 Transport modes are `legacy`, `dual`, and `relay`. Relay-only forwards authenticated,
-allow-listed TLS tunnels to `esi.evetech.net:443`; 114 owns business caches and queues,
+allow-listed TLS tunnels to `esi.evetech.net:443`; Sentry owns business caches and queues,
 verifies the official certificate, and retains ESI tokens. JSON cache routes are disabled;
-existing storage is preserved. Use the protected [rollout workflow](../docs/server-deployment.md#受保护的-esi-转发切换).
+existing storage is preserved. Use the protected [rollout workflow](../docs/server-operations.md#受保护的-esi-转发切换).
 The cache/envelope behavior below applies to legacy/dual mode, not relay-only.
 
 The server's [personnel archive](../docs/personnel-cache-plan.md) is opt-in.
@@ -135,11 +135,10 @@ Configure these GitHub production environment values:
 - Variables: `EVE_SENTRY_ESI_GATEWAY_DEPLOY_HOST`,
   `EVE_SENTRY_ESI_GATEWAY_DEPLOY_USER`, and
   `EVE_SENTRY_ESI_GATEWAY_DEPLOY_PORT`.
-- Secrets: `EVE_SENTRY_ESI_GATEWAY_SSH_KEY` and
-  `EVE_SENTRY_ESI_GATEWAY_KNOWN_HOSTS`.
+- Production environment secrets include `EVE_SENTRY_ESI_GATEWAY_SSH_KEY`,
+  `EVE_SENTRY_ESI_GATEWAY_KNOWN_HOSTS` and `EVE_SENTRY_ESI_GATEWAY_HEALTH_URL`.
 - Optional variables: `EVE_SENTRY_ESI_GATEWAY_ROOT`,
-  `EVE_SENTRY_ESI_GATEWAY_SERVICE_NAME`,
-  `EVE_SENTRY_ESI_GATEWAY_HEALTH_URL`, and
+  `EVE_SENTRY_ESI_GATEWAY_SERVICE_NAME`, and
   `EVE_SENTRY_ESI_GATEWAY_KEEP_RELEASES`.
 
 The target host must already contain the service user, the environment file at

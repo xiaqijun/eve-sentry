@@ -66,11 +66,11 @@ SeAT 密钥管理使用独立的服务端 Bearer Token。`--edition seat` 自动
 
 ## Web 管理台的 SeAT 开关
 
-启用强制认证的实例支持本地管理员从「系统管理 → SeAT 接入」切换模式。
+启用强制认证的实例支持本地管理员从「设置 → SeAT 接入」切换模式。
 开启后使用 SeAT 设备密钥，关闭后从 Sentry 签发并使用本地设备密钥。
 切换会重新校验活跃的设备 SSE 连接，保留两边的密钥记录及其吊销状态。重新启用
 SeAT 时，监控贡献和预警用量从本次启用后的新观测开始，不跨停用区间计量。
-两端管理员可在网页配置令牌，已有环境变量作为启动默认值。详见[部署步骤](server-deployment.md#从-web-管理台接入-seat)。
+两端管理员可在网页配置令牌，已有环境变量作为启动默认值。详见[接入步骤](seat-integration.md#网页配置)。
 
 ## 独立版客户端认证
 
@@ -98,11 +98,9 @@ principal；其他 `/auth/*`、`/me/*`、`/admin/*` 统一返回 `403 seat_permi
 启用鉴权时，所有 HTTP 请求均按原有身份和接口权限校验，本机和反向代理连接也适用。
 单独运行的机器人使用配置的 Bearer 密钥，并受对应密钥的接口权限约束。
 
-收费预警 ACK 使用同一 `alert` 权限，但只绑定服务端已经记录的
-`delivery_id + charge_event_id + revision + connection_id`。客户端必须在本地去重并完成 UI
-投递后再发送 ACK；普通人工告警确认、bootstrap、重放、清空和旧客户端请求不会形成收费凭据。
-`--allow-alert-consumption` 默认关闭，生产开启前需与 Seat exchange 的有限额度预留和退款
-契约完成联调。
+收费默认关闭。SeAT 通过 `client-usage` 读取服务端根据相邻认证心跳生成的有效在线区间，
+按客户端选择的中心星系和生效价格结算。收费暂停期间的用量恢复后不补扣。
+[计量与结算](seat-integration.md#计量和结算) · [服务间接口](api-reference.md#seat-预警时间上报协议认证心跳在线时长默认关闭)
 
 主节点监控奖励不由客户端自行申报。服务端按 `source_join_order` 为每个星系选择唯一主节点，
 仅把该节点连续 Presence 的服务端确认区间写入 `seat_monitor_contributions`；Seat 通过集成令牌
