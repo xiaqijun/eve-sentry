@@ -4,13 +4,14 @@ set -euo pipefail
 base_url="${DOWNLOAD_SITE_URL:-https://evesentrydownload.kisectool.com}"
 base_url="${base_url%/}"
 
-for path in / /docs/client /docs/server; do
+for path in /docs /docs/client /docs/server \
+  /docs/images/web-starmap.png /docs/images/qq-hostile-notice-preview.png; do
   curl -fsS --retry 10 --retry-delay 2 --retry-all-errors \
     "${base_url}${path}" >/dev/null
 done
 
-curl -fsS --retry 10 --retry-delay 2 --retry-all-errors \
-  "${base_url}/" | grep -q "SENTRYORBIT"
+homepage="$(curl -fsS --retry 10 --retry-delay 2 --retry-all-errors "${base_url}/")"
+grep -Fq '多节点联网' <<<"$homepage"
 
 curl -fsS --retry 10 --retry-delay 2 --retry-all-errors \
   "${base_url}/health" >health.json

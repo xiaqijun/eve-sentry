@@ -4,8 +4,8 @@ import { MarkdownDocument } from "../_components/markdown-document";
 import { readRepositoryDocument } from "../_lib/read-document";
 
 export const metadata: Metadata = {
-  title: "服务器部署 | SentryOrbit",
-  description: "SentryOrbit 服务端、PostgreSQL、systemd、前端代理与自动部署说明。"
+  title: "服务器部署 · EVE Sentry",
+  description: "EVE Sentry 服务端的 Docker 和 Linux 二进制安装、首次登录及设备密钥配置。"
 };
 
 export default function ServerDocsPage() {
