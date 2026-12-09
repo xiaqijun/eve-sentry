@@ -3,7 +3,20 @@
   --settings-heading: var(--workspace-heading-height, 44px);
   --settings-row: var(--workspace-row-height, 46px);
 }
-.sentry-main:has(.seat-integration-page, .bot-integrations-page, .admin-esi-gateway-page) { --window-content-width: 100%; }
+.sentry-main:has(.seat-integration-page, .bot-integrations-page, .admin-esi-gateway-page) {
+  --window-content-width: 100%;
+  --pane-well: color-mix(in srgb, var(--surface-muted) 45%, var(--pane-surface));
+}
+body[data-theme] .sentry-main:has(.seat-integration-page, .bot-integrations-page, .admin-esi-gateway-page) .sentry-topbar .ui-btn-outline:not(:focus-visible) {
+  box-shadow: none;
+}
+.management-content > :is(.seat-integration-page, .admin-esi-gateway-page) [data-slot="tabs-list"][data-variant="default"] {
+  background: var(--pane-well);
+}
+.management-content > :is(.seat-integration-page, .admin-esi-gateway-page) [data-slot="tabs-list"][data-variant="default"] [data-state="active"]:not(:focus-visible) {
+  border-color: var(--pane-line);
+  background: var(--pane-surface);
+}
 .sentry-main > .management-content:has(> :is(.seat-integration-page, .bot-integrations-page, .admin-esi-gateway-page)),
 .management-content > :is(.seat-integration-page, .bot-integrations-page, .admin-esi-gateway-page) {
   display: flex;
