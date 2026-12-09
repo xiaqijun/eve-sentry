@@ -309,7 +309,7 @@ SeAT 密钥管理使用独立的服务端 Bearer Token，不接受网页登录�
 | --- | --- | --- |
 | `GET` | `/api/v1/auth/me` | 当前用户。浏览器会话包含 `user.status` 和 `user.csrf_token` |
 | `POST` | `/api/v1/auth/logout` | 退出登录 |
-| `POST` | `/api/v1/auth/password` | 修改管理员密码 |
+| `POST` | `/api/v1/auth/password` | 管理员修改自己的登录密码，新密码至少 10 个字符 |
 | `GET` | `/api/v1/me/keys` | 列出本人密钥。独立版登录会话的 `local_issuance` 为 `true` |
 | `POST` | `/api/v1/me/keys` | 独立版签发或更新本人设备密钥 |
 | `DELETE` | `/api/v1/me/keys/{id}` | 吊销本地设备密钥或历史管理密钥。Seat key 返回 `410 seat_key_management_required` |

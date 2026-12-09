@@ -8,7 +8,7 @@ import { AccountDeviceKeys } from "../auth/AccountDeviceKeys";
 import { changePassword } from "../auth/api";
 import { useAuth } from "../auth/AuthContext";
 
-const MIN_PASSWORD_LENGTH = 12;
+const MIN_PASSWORD_LENGTH = 10;
 
 export function AccountMenu() {
   const feedback = useOperationFeedback();
@@ -16,6 +16,8 @@ export function AccountMenu() {
   const navigate = useNavigate();
   const location = useLocation();
   const trigger = useRef<HTMLButtonElement>(null);
+  const newPasswordId = useId();
+  const newPasswordHintId = `${newPasswordId}-hint`;
   const confirmationId = useId();
   const confirmationErrorId = `${confirmationId}-error`;
   const [open, setOpen] = useState(false);
@@ -25,8 +27,10 @@ export function AccountMenu() {
   const [busy, setBusy] = useState(false);
   const [keysBusy, setKeysBusy] = useState(false);
   const dialogBusy = busy || keysBusy;
+  const newPasswordLength = Array.from(newPassword).length;
+  const passwordTooShort = newPasswordLength > 0 && newPasswordLength < MIN_PASSWORD_LENGTH;
   const passwordMismatch = confirmedPassword.length > 0 && confirmedPassword !== newPassword;
-  const canUpdatePassword = currentPassword.length > 0 && newPassword.length >= MIN_PASSWORD_LENGTH
+  const canUpdatePassword = currentPassword.length > 0 && newPasswordLength >= MIN_PASSWORD_LENGTH
     && confirmedPassword === newPassword;
   const requested = location.state?.openAccountSettings === true;
 
@@ -114,9 +118,23 @@ export function AccountMenu() {
               <Field label="当前密码">
                 <Input.Password autoComplete="current-password" required value={currentPassword} onChange={setCurrentPassword} />
               </Field>
-              <Field label="新密码">
-                <Input.Password autoComplete="new-password" minLength={MIN_PASSWORD_LENGTH} required value={newPassword} onChange={setNewPassword} />
-              </Field>
+              <FieldControl className="ui-form-item" data-invalid={passwordTooShort || undefined}>
+                <FieldLabel className="ui-form-label-item" htmlFor={newPasswordId}>新密码</FieldLabel>
+                <Input.Password
+                  id={newPasswordId}
+                  autoComplete="new-password"
+                  minLength={MIN_PASSWORD_LENGTH}
+                  required
+                  value={newPassword}
+                  onChange={setNewPassword}
+                  aria-invalid={passwordTooShort || undefined}
+                  aria-describedby={newPasswordHintId}
+                />
+                <p id={newPasswordHintId} data-invalid={passwordTooShort || undefined}
+                  className="text-xs text-muted-foreground data-[invalid=true]:text-(--danger-text)">
+                  至少 {MIN_PASSWORD_LENGTH} 个字符
+                </p>
+              </FieldControl>
               <FieldControl className="ui-form-item" data-invalid={passwordMismatch || undefined}>
                 <FieldLabel className="ui-form-label-item" htmlFor={confirmationId}>确认新密码</FieldLabel>
                 <Input.Password
