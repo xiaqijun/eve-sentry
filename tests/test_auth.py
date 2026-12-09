@@ -81,6 +81,26 @@ def _seat_key(auth, account_id="seat-account-1", permissions=("monitor",)):
     return secret, key_id
 
 
+def test_admin_can_change_own_password_to_ten_characters(auth):
+    old_password = "fixture-original-password"
+    new_password = "new-pass10"
+    user = auth.create_user("admin", old_password, role="admin")
+    login = auth.login("admin", old_password)
+    principal = auth.authenticate_session(login["session_token"])
+
+    with pytest.raises(AuthError) as short_password:
+        auth.change_password(principal, old_password, "shortpass")
+    assert short_password.value.code == "weak_password"
+
+    with pytest.raises(AuthError) as short_reset:
+        auth.reset_password(user["user_id"], new_password, user["user_id"])
+    assert short_reset.value.code == "weak_password"
+
+    updated = auth.change_password(principal, old_password, new_password)
+    assert not updated["must_change_password"]
+    assert auth.login("admin", new_password)["user"]["user_id"] == user["user_id"]
+
+
 def test_login_session_and_api_key_secrets_are_not_returned_from_lists(auth):
     user = auth.create_user("admin", "a-strong-password", role="admin")
     login = auth.login("admin", "a-strong-password", "test")

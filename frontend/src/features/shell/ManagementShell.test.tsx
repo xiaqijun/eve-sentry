@@ -114,22 +114,27 @@ describe("ManagementShell", () => {
       });
     };
     const submit = dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const newPassword = input("新密码");
 
     await fill(input("当前密码"), "fixture-current");
-    await fill(input("新密码"), "fixture-next-password");
+    expect(newPassword).toHaveAccessibleDescription("至少 10 个字符");
+    await fill(newPassword, "shortpass");
+    const confirmation = input("确认新密码");
+    await fill(confirmation, "shortpass");
+    expect(newPassword).toBeInvalid();
     expect(submit).toBeDisabled();
 
-    const confirmation = input("确认新密码");
+    await fill(newPassword, "new-pass10");
     await fill(confirmation, "fixture-wrong");
     expect(confirmation).toHaveAccessibleDescription("两次输入的新密码不一致");
     expect(submit).toBeDisabled();
     await act(async () => submit.click());
     expect(changePasswordMock).not.toHaveBeenCalled();
 
-    await fill(confirmation, "fixture-next-password");
+    await fill(confirmation, "new-pass10");
     expect(submit).toBeEnabled();
     await act(async () => submit.click());
-    expect(changePasswordMock).toHaveBeenCalledExactlyOnceWith("fixture-current", "fixture-next-password");
+    expect(changePasswordMock).toHaveBeenCalledExactlyOnceWith("fixture-current", "new-pass10");
     expect(confirmation).toHaveValue("");
   });
 

@@ -26,6 +26,8 @@ SESSION_HOURS = 12
 LOGIN_WINDOW_SECONDS = 15 * 60
 LOGIN_FAILURE_LIMIT = 5
 LOGIN_IP_FAILURE_LIMIT = 25
+DEFAULT_PASSWORD_MIN_LENGTH = 12
+ADMIN_SELF_PASSWORD_MIN_LENGTH = 10
 LOCAL_CLIENT_KEY_TYPE = "local_client"
 SEAT_RUNTIME_SETTING = "seat_runtime"
 logger = logging.getLogger(__name__)
@@ -671,10 +673,13 @@ class AuthService:
         user = self.repository.user_by_id(principal.user_id)
         if user is None or not _verify_password(current_password, str(user["password_hash"])):
             raise AuthError("current password is incorrect", 400, "invalid_password")
+        minimum_length = (
+            ADMIN_SELF_PASSWORD_MIN_LENGTH if principal.is_admin else DEFAULT_PASSWORD_MIN_LENGTH
+        )
         updated = self.repository.update_user(
             principal.user_id,
             {
-                "password_hash": _hash_password(new_password),
+                "password_hash": _hash_password(new_password, minimum_length=minimum_length),
                 "must_change_password": 0,
                 "updated_at": _now_iso(),
             },
@@ -1118,10 +1123,12 @@ def _password_hasher():
     return PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 
 
-def _hash_password(password: str) -> str:
+def _hash_password(password: str, *, minimum_length: int = DEFAULT_PASSWORD_MIN_LENGTH) -> str:
     password = str(password or "")
-    if len(password) < 12:
-        raise AuthError("password must contain at least 12 characters", 400, "weak_password")
+    if len(password) < minimum_length:
+        raise AuthError(
+            f"password must contain at least {minimum_length} characters", 400, "weak_password"
+        )
     return str(_password_hasher().hash(password))
 
 
