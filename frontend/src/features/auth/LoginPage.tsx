@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { Button, Card, Field, Input } from "@/components/ui";
-import { LogIn, Radar } from "lucide-react";
+import { Button, Field, FieldGroup, Input } from "@/components/ui";
+import { Radar } from "lucide-react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { useOperationFeedback } from "../../components/operationFeedback";
@@ -40,24 +40,28 @@ export function LoginPage() {
 
   return (
     <main className="sentry-login">
-      <ThemeToggle className="sentry-login-theme" />
-      <Card className="sentry-login-card">
+      <section className="sentry-login-card" aria-labelledby="sentry-login-title">
         <header className="sentry-login-heading">
-          <span className="workspace-brand-icon"><Radar aria-hidden="true" size={29} /></span>
-          <h1>EVE Sentry</h1>
+          <div className="sentry-login-identity">
+            <span className="workspace-brand-icon"><Radar aria-hidden="true" size={24} /></span>
+            <h1 id="sentry-login-title">EVE Sentry</h1>
+          </div>
+          <ThemeToggle className="sentry-login-theme" />
         </header>
         <form className="sentry-login-form" aria-label="登录" onSubmit={submit}>
-          <Field label="用户名">
-            <Input name="username" autoComplete="username" required value={username} onChange={setUsername} />
-          </Field>
-          <Field label="密码">
-            <Input.Password name="password" autoComplete="current-password" required value={password} onChange={setPassword} />
-          </Field>
-          <Button type="submit" icon={<LogIn size={16} />} loading={submitting} long variant="default" disabled={loading}>
+          <FieldGroup className="sentry-login-fields">
+            <Field label="用户名">
+              <Input name="username" autoComplete="username" required value={username} onChange={setUsername} />
+            </Field>
+            <Field label="密码">
+              <Input.Password name="password" autoComplete="current-password" required value={password} onChange={setPassword} />
+            </Field>
+          </FieldGroup>
+          <Button type="submit" loading={submitting} long variant="default" disabled={loading}>
             {submitting ? "正在登录" : "登录"}
           </Button>
         </form>
-      </Card>
+      </section>
     </main>
   );
 }

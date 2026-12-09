@@ -1,66 +1,126 @@
 .sentry-login {
-  --login-inset: clamp(20px, 4vw, 32px);
-  position: relative;
+  --login-space: #06101e;
+  --login-surface: #16283f;
+  --login-highlight: rgb(113 164 226 / 13%);
+  --foreground: #edf5ff;
+  --text-secondary: #b4c9e3;
+  --muted: var(--text-secondary);
+  --muted-foreground: var(--muted);
+  --theme-text: var(--foreground);
+  --primary: #acd4ff;
+  --primary-hover: #cae4ff;
+  --primary-foreground: #0b1e33;
+  --theme-accent: var(--primary);
+  --theme-accent-text: var(--primary-foreground);
+  --console-link: var(--primary-hover);
+  --card: color-mix(in srgb, var(--login-surface) 85%, var(--login-space));
+  --border: color-mix(in srgb, var(--primary) 17%, transparent);
+  --input-border: color-mix(in srgb, var(--primary) 46%, var(--card));
   display: grid;
-  place-items: center;
-  min-height: 100dvh;
-  padding: 64px 16px;
-  background:
-    radial-gradient(ellipse at 0 12%, color-mix(in srgb, var(--window-tint-blue) 40%, transparent), transparent 55%),
-    radial-gradient(ellipse at 6% 88%, color-mix(in srgb, var(--window-tint-violet) 30%, transparent), transparent 60%),
-    var(--pane-canvas);
+  align-content: center;
+  justify-items: end;
+  min-block-size: 100dvh;
+  padding-block: clamp(16px, 5dvh, 56px);
+  padding-inline: max(clamp(24px, 8vw, 124px), calc((100vw - 1380px) / 2));
+  color: var(--foreground);
+  background: var(--login-space) url("../../assets/login-orbit.webp") 44% center / cover no-repeat;
 }
+
+body[data-theme="dark"] .sentry-login {
+  --login-surface: #0e1e33;
+  --login-highlight: rgb(102 155 224 / 9%);
+  --primary: #96c8ff;
+}
+
 .sentry-login .sentry-login-card {
-  min-width: 0;
-  width: min(100%, 25rem);
-  overflow: hidden;
-  border: 1px solid var(--pane-line);
-  border-radius: var(--workspace-card-radius, 12px);
-  background: var(--pane-surface);
-  box-shadow: var(--pane-shadow);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  display: grid;
+  gap: 28px;
+  inline-size: min(100%, 25.5rem);
+  min-inline-size: 0;
+  padding: clamp(20px, 3vw, 32px);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse at 0 0, var(--login-highlight), transparent 74%),
+    color-mix(in srgb, var(--login-surface) 86%, transparent);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 16%);
+  backdrop-filter: blur(12px);
 }
-.sentry-login .sentry-login-card > .ui-card-body { padding: 0; }
-.sentry-login .sentry-login-heading {
+
+.sentry-login-heading {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
-  margin: 0;
-  padding: 20px var(--login-inset);
-  border-bottom: 1px solid var(--pane-line);
 }
-.sentry-login-heading .workspace-brand-icon { width: 40px; height: 40px; border-radius: 10px; }
+
+.sentry-login-identity { display: flex; align-items: center; min-inline-size: 0; gap: 10px; }
+.sentry-login .sentry-login-heading .workspace-brand-icon {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  box-shadow: none;
+}
 .sentry-login-heading h1 {
   margin: 0;
   color: var(--foreground);
-  font-size: 21px;
-  letter-spacing: -.035em;
+  font-size: clamp(23px, 2vw, 28px);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -.04em;
 }
-.sentry-login .sentry-login-form { display: grid; padding: 24px var(--login-inset); gap: 18px; }
+
+.sentry-login-form { display: grid; gap: 22px; }
+.sentry-login-form .sentry-login-fields { gap: 16px; }
 .sentry-login-form .ui-form-item { margin: 0; }
 .sentry-login-form .ui-form-label-item { font-size: 13px; font-weight: 600; }
 .sentry-login-form :is(.ui-input, .ui-input-inner-wrapper, .ui-btn) { min-height: 44px; border-radius: 8px; }
-.sentry-login-form button[type="submit"] { margin-block-start: 2px; }
+.sentry-login-form .ui-input-inner-wrapper { padding-inline-end: 0; }
+.sentry-login-form .ui-input-action {
+  display: grid;
+  flex: 0 0 44px;
+  min-height: 44px;
+  place-items: center;
+  border-radius: 6px;
+}
+.sentry-login-form .ui-input-action:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -4px;
+}
+
 body[data-theme] .sentry-login .sentry-login-theme {
-  position: absolute;
-  inset: 16px 16px auto auto;
-  min-height: 40px;
-  border: 1px solid var(--pane-line);
-  border-radius: 8px;
-  background: var(--pane-surface);
+  flex: none;
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: transparent;
   color: var(--foreground);
 }
-.sentry-login :is(.ui-input, button, [role="combobox"]):focus-visible,
-.sentry-login-form .ui-input-inner-wrapper:focus-within {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-  box-shadow: none;
+
+@media (max-width: 760px) {
+  .sentry-login {
+    justify-items: center;
+    padding-inline: 16px;
+    background-position: 24% center;
+  }
 }
-.sentry-login-form .ui-input-inner-wrapper .ui-input:focus-visible { outline: none; }
-@media (any-pointer: coarse) {
-  body[data-theme] .sentry-login .sentry-login-theme { min-height: 44px; }
+
+@media (max-height: 460px) {
+  .sentry-login .sentry-login-card { gap: 20px; }
+  .sentry-login-form { gap: 16px; }
 }
+
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .sentry-login { background: var(--pane-canvas); }
+  .sentry-login .sentry-login-card {
+    background: var(--login-surface);
+    backdrop-filter: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .sentry-login { background: Canvas; }
 }
