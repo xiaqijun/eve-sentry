@@ -41,12 +41,21 @@
   background: var(--card);
 }
 .ui-input { width: 100%; padding: 7px 10px; }
-.ui-input-inner-wrapper .ui-input { border: 0; background: transparent; }
+.ui-input-inner-wrapper .ui-input {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
 .ui-input-inner-wrapper { padding-inline: 8px; }
 .ui-input-inner-wrapper .ui-input { flex: 1; padding-inline: 4px; }
-.ui-input:focus-visible, .ui-input-inner-wrapper:focus-within, .ui-select-trigger:focus-visible,
+.ui-input:focus-visible, .ui-select-trigger:focus-visible,
 .ui-pagination button:focus-visible, .ui-switch:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.ui-input-inner-wrapper:focus-within { outline: 2px solid var(--primary); outline-offset: -1px; }
 .ui-input-inner-wrapper .ui-input:focus-visible { outline: none; }
+.ui-input-inner-wrapper:has(> .ui-input[aria-invalid="true"]) {
+  border-color: var(--danger);
+  outline-color: var(--danger);
+}
 .ui-input::placeholder { color: var(--muted); opacity: 1; }
 .ui-input-action { padding: 4px; color: var(--text-secondary); cursor: pointer; }
 .ui-input-action:hover { color: var(--primary-hover); }
