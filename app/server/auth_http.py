@@ -628,6 +628,8 @@ class AuthHttpMixin:
             payload = principal.to_dict()
             payload["must_change_password"] = bool(user.get("must_change_password")) if user else False
             payload["csrf_token"] = principal.csrf_token if principal.auth_type == "session" else ""
+            if principal.auth_type == "session" and user:
+                payload["status"] = user["status"]
             self._send_json({"user": payload})
             return True
         if path == "/api/v1/me/keys":

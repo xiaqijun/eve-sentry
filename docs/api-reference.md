@@ -307,7 +307,7 @@ SeAT 密钥管理使用独立的服务端 Bearer Token，不接受网页登录�
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `GET` | `/api/v1/auth/me` | 当前用户和 CSRF token |
+| `GET` | `/api/v1/auth/me` | 当前用户。浏览器会话包含 `user.status` 和 `user.csrf_token` |
 | `POST` | `/api/v1/auth/logout` | 退出登录 |
 | `POST` | `/api/v1/auth/password` | 修改管理员密码 |
 | `GET` | `/api/v1/me/keys` | 列出本人密钥。独立版登录会话的 `local_issuance` 为 `true` |
