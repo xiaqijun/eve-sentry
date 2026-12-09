@@ -10,7 +10,7 @@
 
 | 工作流 | 触发目录 | 作用 |
 |---|---|---|
-| `deploy-server.yml` | `app/`、`frontend/`、`scripts/`、`deploy/ci/`、`deploy/linux/`、服务端依赖 | 服务端测试、前端构建、PostgreSQL 集成、不可变打包和生产部署；下载 Worker 不进入服务端包 |
+| `deploy-server.yml` | 目标为 `main` 的 PR、服务端相关的 `main` push、手动运行 | 按变更范围验证 PR，生产发布执行完整检查和不可变打包 |
 | `server-quickstart.yml` | 安装相关 PR、手动运行、`server-v*` 标签 | 验证 Docker 与 Linux 二进制（amd64、arm64）。正式发行使用 `server-release` 环境 |
 | `deploy-bot.yml` | `bot/` | 机器人 Ruff、单元测试和运行时配置校验；仅 `main` 非 PR 运行生产部署 |
 | `ci-client.yml` | `client/` | Windows 客户端单元测试，以及独立进程中的真实 client-server 集成测试 |
@@ -21,8 +21,14 @@
 | `ci-download-site.yml` | `download-site/`、`deploy/cloudflare-download/` | 下载站构建、Worker 测试和 Wrangler dry-run |
 | `deploy-download-site.yml` | 下载站、Worker 和公开文档 | 独立重复构建/验证静态站点，再部署 Cloudflare Worker |
 
-`deploy-server.yml` 的 push 路径只包含服务端资产；目标为 `main` 的 PR 会运行完整服务端
-验证。`deploy/cloudflare-download/` 既不触发服务端流程，也不打入服务端部署归档。
+`deploy-server.yml` 为每个目标为 `main` 的 PR 汇总 `CI Gate`。样式、通用组件和前端测试
+变更运行前端单测、构建和浏览器测试。仅修改服务端 Python 测试时运行 Python、PostgreSQL
+及部署回滚检查。文档和独立组件使用各自的检查。涉及应用接口、鉴权、依赖、部署配置、
+前后端混合改动，或无法确认变更范围时执行完整验证。
+
+前端构建与 Python 验证并行，Chromium 直接使用构建产物。所有进入 `deploy-server.yml`
+的 `main` push 和手动运行都执行完整验证，生产部署仍使用 `production` 环境。
+`deploy/cloudflare-download/` 不触发服务端构建，也不打入服务端部署归档。
 下载站 CI 与 Deploy 是两个由同一变更独立触发的工作流，Deploy 会自行重复 validate，
 不会等待另一个 workflow 的结果。
 
