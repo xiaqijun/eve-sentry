@@ -84,6 +84,55 @@ describe("ManagementShell", () => {
     expect(dialog).toHaveTextContent("退出登录");
   });
 
+  it("requires matching new passwords before submitting an account password change", async () => {
+    useAuthMock.mockReturnValue({
+      authEnabled: true,
+      logout: vi.fn(),
+      refresh: vi.fn().mockResolvedValue(undefined),
+      user: { role: "admin", status: "active", username: "admin" },
+    });
+    changePasswordMock.mockResolvedValue(undefined);
+
+    await act(async () => {
+      root.render(<ToastProvider><MemoryRouter><Routes>
+        <Route element={<ManagementShell />} path="/" />
+      </Routes></MemoryRouter></ToastProvider>);
+    });
+
+    const accountButton = container.querySelector<HTMLButtonElement>('[aria-label="账号设置"]')!;
+    await act(async () => accountButton.click());
+    const dialog = document.querySelector('[role="dialog"]')!;
+    const input = (label: string) => {
+      const fieldLabel = [...dialog.querySelectorAll("label")].find((item) => item.textContent === label)!;
+      return document.getElementById(fieldLabel.htmlFor) as HTMLInputElement;
+    };
+    const setNativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    const fill = async (field: HTMLInputElement, value: string) => {
+      await act(async () => {
+        setNativeValue.call(field, value);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+    const submit = dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+
+    await fill(input("当前密码"), "fixture-current");
+    await fill(input("新密码"), "fixture-next-password");
+    expect(submit).toBeDisabled();
+
+    const confirmation = input("确认新密码");
+    await fill(confirmation, "fixture-wrong");
+    expect(confirmation).toHaveAccessibleDescription("两次输入的新密码不一致");
+    expect(submit).toBeDisabled();
+    await act(async () => submit.click());
+    expect(changePasswordMock).not.toHaveBeenCalled();
+
+    await fill(confirmation, "fixture-next-password");
+    expect(submit).toBeEnabled();
+    await act(async () => submit.click());
+    expect(changePasswordMock).toHaveBeenCalledExactlyOnceWith("fixture-current", "fixture-next-password");
+    expect(confirmation).toHaveValue("");
+  });
+
   it("hides account administration in public mode", async () => {
     useAuthMock.mockReturnValue({ authEnabled: false, logout: vi.fn(), refresh: vi.fn(), user: null });
 

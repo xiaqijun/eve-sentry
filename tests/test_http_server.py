@@ -4806,6 +4806,32 @@ def test_heartbeat_rejects_cross_user_takeover_and_allows_same_user_new_key(
         server.stop()
 
 
+def test_auth_me_returns_the_status_of_the_signed_in_account(tmp_path):
+    store = AuthTestStore(tmp_path / "intel.json")
+    auth = AuthService(AuthRepository(store._connect), AuthTestResolver())
+    auth.create_user("admin", "fixture-admin-password", role="admin")
+    server = IntelHTTPServer(store, port=0, auth_service=auth)
+    server.start()
+    try:
+        status, headers, login = authenticated_request(
+            f"{server.url}/api/v1/auth/login",
+            method="POST",
+            payload={"username": "admin", "password": "fixture-admin-password"},
+        )
+        assert status == 200
+        status, _, me = authenticated_request(
+            f"{server.url}/api/v1/auth/me",
+            headers={"Cookie": headers["Set-Cookie"].split(";", 1)[0]},
+        )
+        assert status == 200
+        assert me["user"]["status"] == login["user"]["status"] == "active"
+        assert me["user"]["csrf_token"] == login["csrf_token"]
+    finally:
+        server.stop()
+        auth.close()
+        store.close()
+
+
 def test_heartbeat_rejects_browser_session_when_auth_is_enforced(tmp_path):
     store = AuthTestStore(tmp_path / "intel.json")
     auth = AuthService(AuthRepository(store._connect), AuthTestResolver())

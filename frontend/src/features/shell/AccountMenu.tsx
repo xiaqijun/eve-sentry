@@ -1,5 +1,5 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
-import { Avatar, Button, Descriptions, Field, FormDialog, Input, Tag } from "@/components/ui";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { Avatar, Button, Descriptions, Field, FieldControl, FieldLabel, FormDialog, Input, Tag } from "@/components/ui";
 import { LogOut, UserRound } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 
@@ -8,18 +8,26 @@ import { AccountDeviceKeys } from "../auth/AccountDeviceKeys";
 import { changePassword } from "../auth/api";
 import { useAuth } from "../auth/AuthContext";
 
+const MIN_PASSWORD_LENGTH = 12;
+
 export function AccountMenu() {
   const feedback = useOperationFeedback();
   const { logout, refresh, user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const trigger = useRef<HTMLButtonElement>(null);
+  const confirmationId = useId();
+  const confirmationErrorId = `${confirmationId}-error`;
   const [open, setOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [confirmedPassword, setConfirmedPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [keysBusy, setKeysBusy] = useState(false);
   const dialogBusy = busy || keysBusy;
+  const passwordMismatch = confirmedPassword.length > 0 && confirmedPassword !== newPassword;
+  const canUpdatePassword = currentPassword.length > 0 && newPassword.length >= MIN_PASSWORD_LENGTH
+    && confirmedPassword === newPassword;
   const requested = location.state?.openAccountSettings === true;
 
   useEffect(() => {
@@ -34,17 +42,19 @@ export function AccountMenu() {
   const close = () => {
     setCurrentPassword("");
     setNewPassword("");
+    setConfirmedPassword("");
     setOpen(false);
   };
 
   const updatePassword = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!administrator || dialogBusy) return;
+    if (!administrator || dialogBusy || !canUpdatePassword) return;
     setBusy(true);
     try {
       await changePassword(currentPassword, newPassword);
       setCurrentPassword("");
       setNewPassword("");
+      setConfirmedPassword("");
       feedback.success("密码已更新");
       await refresh().catch((reason) => feedback.operationError(reason, "账号状态刷新失败"));
     } catch (reason) {
@@ -84,7 +94,7 @@ export function AccountMenu() {
       </Button>
 
       {open ? (
-        <FormDialog title="账号设置" close={close} returnFocusRef={trigger} busy={dialogBusy} submitLabel="更新密码"
+        <FormDialog title="账号设置" close={close} returnFocusRef={trigger} busy={dialogBusy} disabled={!canUpdatePassword} submitLabel="更新密码"
           className="sentry-account-form" showSubmit={administrator} onSubmit={updatePassword}
           extraActions={<Button type="button" icon={<LogOut size={15} />} disabled={dialogBusy} status="danger" variant="outline"
             onClick={() => void signOut()}>退出登录</Button>}>
@@ -105,8 +115,23 @@ export function AccountMenu() {
                 <Input.Password autoComplete="current-password" required value={currentPassword} onChange={setCurrentPassword} />
               </Field>
               <Field label="新密码">
-                <Input.Password autoComplete="new-password" minLength={12} required value={newPassword} onChange={setNewPassword} />
+                <Input.Password autoComplete="new-password" minLength={MIN_PASSWORD_LENGTH} required value={newPassword} onChange={setNewPassword} />
               </Field>
+              <FieldControl className="ui-form-item" data-invalid={passwordMismatch || undefined}>
+                <FieldLabel className="ui-form-label-item" htmlFor={confirmationId}>确认新密码</FieldLabel>
+                <Input.Password
+                  id={confirmationId}
+                  autoComplete="new-password"
+                  required
+                  value={confirmedPassword}
+                  onChange={setConfirmedPassword}
+                  aria-invalid={passwordMismatch || undefined}
+                  aria-describedby={passwordMismatch ? confirmationErrorId : undefined}
+                />
+                {passwordMismatch && (
+                  <p id={confirmationErrorId} role="status" className="text-xs text-(--danger-text)">两次输入的新密码不一致</p>
+                )}
+              </FieldControl>
             </fieldset>
           ) : null}
         </FormDialog>
