@@ -102,4 +102,4 @@ Secrets。推送 `main` 且命中下载站路径后会自动验证并部署；�
 
 ### 微信小程序审核
 
-`Configure WeChat review access` 从 `main` 在 `production` 环境配置审核凭据。用密码学随机数生成 `wx-review.` 加 32 字节的无填充 Base64URL 字符串，仅向工作流提交完整凭据的 SHA-256 摘要和到期时间。审核凭据仅能读取演示快照和接收模拟心跳回执。审核数据由 HTTPS 入口生成，心跳不入库。运行工作流的 `disable` 操作可提前撤销。HTTPS 站点重新生成后，可重新运行此工作流以恢复尚未到期的审核配置。
+`Configure WeChat review access` 从 `main` 在 `production` 环境配置审核凭据。用密码学随机数生成 `wx-review.` 加 30 字节的无填充 Base64URL 字符串，完整密钥为 50 个字符，仅向工作流提交完整凭据的 SHA-256 摘要和到期时间。审核凭据仅能读取演示快照和接收模拟心跳回执。审核数据由 HTTPS 入口生成，心跳不入库。运行工作流的 `disable` 操作可提前撤销。HTTPS 站点重新生成后，可重新运行此工作流以恢复尚未到期的审核配置。

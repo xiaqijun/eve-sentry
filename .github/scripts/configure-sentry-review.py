@@ -33,7 +33,7 @@ local function respond(status, payload)
 end
 
 local digest = sha256:new()
-if ngx.time() >= @EXPIRES@ or #key ~= 53 or not digest then
+if ngx.time() >= @EXPIRES@ or #key ~= 50 or not digest then
     return respond(401, {error = "invalid_review_key"})
 end
 digest:update(key)
