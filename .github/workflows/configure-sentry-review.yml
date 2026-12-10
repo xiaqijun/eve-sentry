@@ -1,0 +1,70 @@
+name: Configure WeChat review access
+
+on:
+  workflow_dispatch:
+    inputs:
+      hostname:
+        description: Hostname of a managed Sentry HTTPS site
+        required: true
+        type: string
+      action:
+        description: Enable or disable the review credential
+        required: true
+        type: choice
+        options: [enable, disable]
+      key_sha256:
+        description: SHA-256 hex digest of the review credential (enable only)
+        type: string
+      expires_at:
+        description: Expiration as a UTC Unix timestamp (enable only)
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eve-sentry-main
+  cancel-in-progress: false
+
+jobs:
+  configure:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production
+    env:
+      SENTRY_HOSTNAME: ${{ inputs.hostname }}
+      REVIEW_ACTION: ${{ inputs.action }}
+      REVIEW_HASH: ${{ inputs.key_sha256 }}
+      REVIEW_EXPIRES: ${{ inputs.expires_at }}
+      DEPLOY_HOST: ${{ vars.EVE_SENTRY_DEPLOY_HOST }}
+      DEPLOY_USER: ${{ vars.EVE_SENTRY_DEPLOY_USER }}
+      DEPLOY_PORT: ${{ vars.EVE_SENTRY_DEPLOY_PORT }}
+      DEPLOY_KEY: ${{ secrets.EVE_SENTRY_DEPLOY_SSH_KEY }}
+      KNOWN_HOSTS: ${{ secrets.EVE_SENTRY_DEPLOY_KNOWN_HOSTS }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Configure the isolated review route
+        run: |
+          set -euo pipefail
+          [[ "$SENTRY_HOSTNAME" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ && "$SENTRY_HOSTNAME" == *.* ]]
+          [[ "$REVIEW_ACTION" == enable || "$REVIEW_ACTION" == disable ]]
+          if [[ "$REVIEW_ACTION" == enable ]]; then
+            [[ "$REVIEW_HASH" =~ ^[0-9a-f]{64}$ && "$REVIEW_EXPIRES" =~ ^[0-9]{10}$ ]]
+          else
+            REVIEW_HASH=
+            REVIEW_EXPIRES=
+          fi
+          [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9.-]+$ && "$DEPLOY_USER" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*$ ]]
+          [[ "$DEPLOY_PORT" =~ ^[0-9]{1,5}$ ]] && (( 10#$DEPLOY_PORT >= 1 && 10#$DEPLOY_PORT <= 65535 ))
+          test -n "$DEPLOY_KEY" && test -n "$KNOWN_HOSTS"
+          key_dir="$(mktemp -d)"
+          trap 'rm -rf "$key_dir"' EXIT
+          umask 077
+          printf '%s\n' "$DEPLOY_KEY" > "$key_dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$key_dir/known_hosts"
+          ssh -i "$key_dir/key" -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$key_dir/known_hosts" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=10 -p "$DEPLOY_PORT" \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "python3 - '$SENTRY_HOSTNAME' '$REVIEW_ACTION' '$REVIEW_HASH' '$REVIEW_EXPIRES'" \
+            < .github/scripts/configure-sentry-review.py
