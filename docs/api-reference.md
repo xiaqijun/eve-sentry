@@ -1,5 +1,28 @@
 # API 参考
 
+## Web 角色分析
+
+- `POST /api/v1/me/combat-analysis` 接收 `{"character_name":"角色名"}`，一次查询一个
+  Tranquility 角色。需要 Web 登录会话及 `X-CSRF-Token`，普通成员和管理员均可使用。
+- 成功响应为 `{report,partial}`。报告含 `profiles`、`data_window_days`、`data_events`、
+  `recent_engagements`、`pilot_ships`、`top_systems`、`common_associates`、
+  `threat_score`、`threat_reasons` 等。时间使用 ISO 8601，战报统计以公开样本为准。
+  `partial=true` 表示击毁和损失记录中有一类暂未取到。两类都失败则返回错误。
+- 近期交战的击毁、损失及估值只计算该角色参与的样本，不合入整场会战的双方总计。
+  Web 不额外查询生涯统计，`lifetime_stats` 为 `null`。
+- `report.fleet_size_windows` 覆盖最近 30 份战报及近 7、30、90 天。每个窗口仅统计该角色
+  参与攻击的战报，按每份战报中不重复的攻击方角色 ID 计人数。最近 30 份先按时间截取，
+  再排除未参与攻击的战报。分档为 1、2–5、6–15、16–50、51 人及以上。
+  `sample_count` 为样本数，`buckets[].share` 为 0 到 1 的占比。无样本时
+  `average_size` 和 `median_size` 均为 `null`。达到上游条数上限时查看 `warnings`。
+- `report.pilot_ships[].last_fit` 来自样本内该角色最近一次损失同型号舰船的战报。
+  其中 `killmail_id` 和 `killmail_time` 标识来源，`slots[]` 按槽位及无人机分组，
+  `modules[]` 含 `type_id`、`name` 和 `quantity`，排除货舱和装填物。部分物品未解析时
+  `last_fit.partial=true`。没有可验证装配时返回 `null`，不沿用更早的装配。
+- 输入无效返回 400，找不到角色返回 404，繁忙返回 429，上游失败或超时返回 502 或 504。
+  成功的完整报告在服务进程内缓存 5 分钟，每个进程同时只处理一项分析。
+- 查询不创建监控任务、不写入预警事件。旧客户端和 SSE 契约无需修改。
+
 ## 星图监控范围
 
 - 管理台通过已鉴权的 `GET /api/v1/map?view=topology` 读取独立的静态星门图。响应为

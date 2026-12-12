@@ -1,3 +1,9 @@
+:root {
+  --workspace-control-height: 44px;
+  --workspace-panel-title-size: 15px;
+  --workspace-stat-size: clamp(18px, 2vw, 25px);
+}
+
 .sentry-workspace {
   display: grid;
   grid-template-columns: clamp(224px, 17vw, 258px) minmax(0, 1fr);
@@ -9,10 +15,13 @@
   --window-content-width: 1664px;
   --workspace-card-radius: 12px;
   --workspace-card-inset: clamp(16px, 1.7vw, 24px);
+  --workspace-table-heading-height: 34px;
   --workspace-heading-height: 44px;
   --workspace-row-height: 48px;
 }
 @media (min-width: 1001px) {
+  :root { --workspace-control-height: 36px; }
+
   .sentry-workspace {
     --workspace-heading-height: 40px;
     --workspace-row-height: 46px;
@@ -33,6 +42,9 @@
       linear-gradient(110deg, var(--window-tint-mist), transparent 84%);
     mask-image: linear-gradient(90deg, #000 40%, transparent);
   }
+}
+@media (any-pointer: coarse) {
+  :root { --workspace-control-height: 44px; }
 }
 .sentry-sidebar {
   display: flex;
@@ -99,7 +111,7 @@ body[data-theme] .management-content > :is(.account-shell, .admin-shell) { backg
   margin: 0; font-size: 20px; font-weight: 650; line-height: 1.25; color: var(--foreground);
 }
 .window-toolbar-slot .workspace-page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.window-toolbar-slot .ui-btn { min-height: 32px; height: auto; font-size: 13px; }
+.window-toolbar-slot .ui-btn { min-height: var(--workspace-control-height); height: auto; font-size: 13px; }
 .source-list { display: grid; align-content: start; gap: 24px; }
 .source-list section { display: grid; gap: 3px; }
 .source-list h2 { margin: 0 12px 3px; color: var(--text-secondary); font-size: 12px; font-weight: 600; }
@@ -159,7 +171,7 @@ body[data-theme] .management-content > :is(.account-shell, .admin-shell) { backg
 }
 .admin-record-table th:first-child { width: 46%; }
 .admin-record-table th:last-child { width: 23%; }
-body[data-theme] .management-content .admin-record-table .ui-table-th {
+body[data-theme] .management-content .admin-record-table:not(.workspace-data-table) .ui-table-th {
   height: 34px;
   color: var(--text-secondary);
   background: transparent;
@@ -170,15 +182,15 @@ body[data-theme] .management-content .admin-record-table .ui-table-th {
 .admin-record-table .ui-table-tr { --record-row: var(--card); }
 .admin-record-table .ui-table-tr:nth-child(even) { --record-row: color-mix(in srgb, var(--foreground) 4%, var(--card)); }
 .management-content .admin-record-table .ui-table-tr:focus-within { background: transparent; }
-body[data-theme] .management-content .admin-record-table .ui-table-tr .ui-table-td {
+body[data-theme] .management-content .admin-record-table:not(.workspace-data-table) .ui-table-tr .ui-table-td {
   height: 38px;
   overflow-wrap: anywhere;
   color: var(--text-secondary);
   background: var(--record-row);
   border-bottom: 0;
 }
-.admin-record-table .ui-table-td:first-child { border-radius: 6px 0 0 6px; }
-.admin-record-table .ui-table-td:last-child { border-radius: 0 6px 6px 0; }
+.admin-record-table:not(.workspace-data-table) .ui-table-td:first-child { border-radius: 6px 0 0 6px; }
+.admin-record-table:not(.workspace-data-table) .ui-table-td:last-child { border-radius: 0 6px 6px 0; }
 body[data-theme] .console-data-link {
   display: inline-flex;
   align-items: center;
@@ -483,7 +495,7 @@ body[data-theme] .sentry-settings-sheet > .ui-management-card + .ui-management-c
 .sentry-map-metrics .workspace-metric:first-child .workspace-metric-value { font-size: 26px; font-weight: 700; }
 .sentry-map-tools { display: flex; min-width: 0; align-items: center; flex-wrap: wrap; gap: 8px; }
 .sentry-map-tools .ui-tag { gap: 6px; max-width: 100%; overflow-wrap: anywhere; }
-.sentry-map-tools .ui-btn { min-height: 36px; }
+.sentry-map-tools .ui-btn { min-height: var(--workspace-control-height); }
 .sentry-workspace .sentry-map-workspace .sentry-map-stage {
   flex: 1; min-height: 380px;
   border: 1px solid var(--window-separator); border-radius: 20px 20px 0 0;
@@ -557,5 +569,4 @@ body[data-theme] .sentry-settings-sheet > .ui-management-card + .ui-management-c
   .map-status-bar .workspace-metric { padding: 7px 12px; }
   .map-status-bar .map-legend-items { position: static; width: auto; border: 0; box-shadow: none; }
   .window-toolbar-slot :is(.workspace-page-title h1, .sentry-map-title) { font-size: 18px; }
-  .window-toolbar-slot .ui-btn { min-height: 40px; }
 }

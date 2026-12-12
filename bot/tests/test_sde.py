@@ -6,10 +6,9 @@ from types import SimpleNamespace
 import httpx
 import pytest
 import respx
-
-from eve_risk.clients.esi import ESIClient
-from eve_risk.sde import SDELocalization, _build_from_url, build_sde_index
-from eve_risk.ship_roles import ShipRoleClassifier
+from app.combat_analysis.clients.esi import ESIClient
+from app.combat_analysis.sde import SDE_MEMBERS, SDELocalization, _build_from_url, build_sde_index
+from app.combat_analysis.ship_roles import ShipRoleClassifier
 
 
 @pytest.mark.parametrize("state", ["valid", "missing", "corrupt", "incomplete", "old"])
@@ -20,7 +19,7 @@ def test_check_only_validates_local_index_without_network(tmp_path, monkeypatch,
     if state in {"valid", "incomplete", "old"}:
         archive_path = tmp_path / "sde.zip"
         with zipfile.ZipFile(archive_path, "w") as archive:
-            for member in sde.SDE_MEMBERS:
+            for member in SDE_MEMBERS:
                 archive.writestr(member, "")
         build_sde_index(archive_path, index_path, "123")
         with sqlite3.connect(index_path) as connection:

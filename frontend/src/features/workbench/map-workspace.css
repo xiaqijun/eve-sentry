@@ -1,10 +1,9 @@
 .sentry-map-controls .sentry-map-tools {
-  --map-control-height: 34px;
   flex-wrap: nowrap;
   gap: 8px;
 }
 .sentry-map-controls .sentry-map-tools :is(button, select) {
-  min-height: var(--map-control-height);
+  min-height: var(--workspace-control-height);
   border-radius: 8px;
   font-size: 13px;
   white-space: nowrap;
@@ -130,7 +129,6 @@ body[data-theme] .sentry-map-stage .tactical-star-map-empty {
   padding-block: 8px;
 }
 .map-scope-field .ui-select-trigger { min-inline-size: 0; }
-.map-scope-fields :is(.ui-select-trigger, [data-slot="button"]) { min-height: 36px; }
 .map-scope-group > [role="alert"] { margin-block-start: 6px; }
 .map-scope-dialog [data-slot="dialog-title"] { font-size: 17px; font-weight: 650; }
 .map-scope-footer {
@@ -156,7 +154,7 @@ body[data-theme] .sentry-map-stage .tactical-star-map-empty {
   gap: 8px;
   margin-inline-start: auto;
 }
-.map-scope-actions button { min-height: 36px; min-width: 64px; }
+.map-scope-actions button { min-height: var(--workspace-control-height); min-width: 64px; }
 .map-scope-loading { display: flex; align-items: center; gap: 6px; min-height: 44px; color: var(--muted); }
 @media (max-width: 480px) {
   .map-scope-dialog { --map-scope-inset: 16px; }
@@ -243,7 +241,6 @@ body[data-theme] .sentry-map-stage .tactical-star-map-empty {
   .map-status-bar .sentry-map-legend > summary:hover { background: var(--pane-well); }
 }
 @media (max-width: 1000px), (any-pointer: coarse) {
-  .sentry-map-controls .sentry-map-tools { --map-control-height: 44px; }
   .map-scope-dialog [data-slot="dialog-close"] { min-inline-size: 44px; }
   .map-location-menu .map-location-option,
   .map-hops-menu [data-slot="select-item"],

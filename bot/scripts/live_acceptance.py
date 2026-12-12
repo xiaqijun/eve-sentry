@@ -7,20 +7,20 @@ from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import app.combat_analysis
 import httpx
 from anyio import Path as AsyncPath
+from app.combat_analysis.analysis import FleetAnalyzer
+from app.combat_analysis.clients.base import request_with_retries
+from app.combat_analysis.clients.esi import ESIClient
+from app.combat_analysis.clients.zkill import ZKillClient, aggregate_character_stats
+from app.combat_analysis.sde import SDELocalization
+from app.combat_analysis.ship_roles import ShipRoleClassifier
 from redis.asyncio import Redis
 
-import eve_risk
-from eve_risk.analysis import FleetAnalyzer
-from eve_risk.clients.base import request_with_retries
-from eve_risk.clients.esi import ESIClient
 from eve_risk.clients.images import EveImageClient
-from eve_risk.clients.zkill import ZKillClient, aggregate_character_stats
 from eve_risk.config import get_settings
 from eve_risk.report import ReportAssets, ReportRenderer
-from eve_risk.sde import SDELocalization
-from eve_risk.ship_roles import ShipRoleClassifier
 
 
 async def main(preselected: dict[str, list[int]] | None = None) -> None:
@@ -33,7 +33,7 @@ async def main(preselected: dict[str, list[int]] | None = None) -> None:
     )
     sde = SDELocalization(settings.sde_index_path)
     classifier = ShipRoleClassifier(
-        Path(eve_risk.__file__).parent / "data/ship_role_overrides.json"
+        Path(app.combat_analysis.__file__).parent / "data/ship_role_overrides.json"
     )
     esi = ESIClient(http, settings.esi_base_url, classifier, sde=sde)
     images = EveImageClient(http, settings.eve_image_base_url)

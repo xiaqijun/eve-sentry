@@ -9,9 +9,9 @@ from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 
 import httpx
+from app.combat_analysis.clients.base import request_with_retries
 from redis.asyncio import Redis
 
-from eve_risk.clients.base import request_with_retries
 from eve_risk.clients.qq_limits import QQProactiveBudget
 from eve_risk.delivery_stats import record_delivery
 

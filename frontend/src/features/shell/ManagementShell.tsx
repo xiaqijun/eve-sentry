@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Drawer, Spin, WorkspaceBrand } from "@/components/ui";
 import {
-  Bot, Cloud, LayoutDashboard, Link2, PanelLeft, Monitor, Orbit, Radar, Users,
+  Bot, Cloud, Crosshair, LayoutDashboard, Link2, PanelLeft, Monitor, Orbit, Radar, Users,
 } from "lucide-react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { ToolbarSlot, useDesktopWindow } from "./WindowToolbar";
@@ -13,6 +13,7 @@ import { ThemeToggle } from "./ThemeToggle";
 const monitorLinks = [
   { to: "/dashboard", label: "工作台", icon: <LayoutDashboard />, tint: "blue" },
   { to: "/", label: "星图态势", icon: <Orbit />, tint: "indigo" },
+  { to: "/combat-analysis", label: "角色分析", icon: <Crosshair />, tint: "coral" },
 ];
 const resourceLinks = [
   { to: "/admin/users", label: "用户管理", icon: <Users />, tint: "coral" },
@@ -63,7 +64,7 @@ export function ManagementShell() {
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const admin = user?.role === "admin";
   const groups = [
-    { label: "监控", links: monitorLinks },
+    { label: "监控", links: user ? monitorLinks : monitorLinks.filter((link) => link.to !== "/combat-analysis") },
     { label: "管理", links: admin ? resourceLinks : [] },
     { label: "设置", links: admin ? connectionLinks : [] },
   ].filter(group => group.links.length);

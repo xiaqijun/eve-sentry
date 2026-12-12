@@ -1,9 +1,9 @@
 import io
 
+from app.combat_analysis.analysis import FleetAnalyzer
+from app.combat_analysis.domain import LatestEngagement, NamedMetric, ZKillStats
 from PIL import Image
 
-from eve_risk.analysis import FleetAnalyzer
-from eve_risk.domain import LatestEngagement, NamedMetric, ZKillStats
 from eve_risk.report import (
     ReportAssets,
     ReportRenderer,

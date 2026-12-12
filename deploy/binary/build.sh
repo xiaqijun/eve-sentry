@@ -18,6 +18,7 @@ python -m PyInstaller --noconfirm --onedir --name eve-sentry-server \
     --specpath "$workspace" --workpath "$workspace/work" --distpath "$workspace/dist" \
     --paths "$PWD" --paths "$PWD/bot/src" \
     --add-data "$PWD/bot/src/eve_risk:bot/src/eve_risk" \
+    --add-data "$PWD/app/combat_analysis/data:app/combat_analysis/data" \
     --collect-submodules eve_risk --collect-submodules psycopg_binary \
     --hidden-import app.server.__main__ --hidden-import sqlalchemy.dialects.postgresql.asyncpg \
     deploy/binary/entrypoint.py

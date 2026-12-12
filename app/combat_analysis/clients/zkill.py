@@ -12,8 +12,8 @@ from weakref import WeakValueDictionary
 import httpx
 from redis.asyncio import Redis
 
-from eve_risk.clients.base import request_with_retries
-from eve_risk.domain import (
+from app.combat_analysis.clients.base import request_with_retries
+from app.combat_analysis.domain import (
     FleetCompositionItem,
     Killmail,
     LatestEngagement,
@@ -24,6 +24,8 @@ from eve_risk.domain import (
     ShipRole,
     ZKillStats,
 )
+
+QUERY_RESULT_LIMIT = 200
 
 RATE_SLOT_SCRIPT = """
 local key = KEYS[1]
@@ -58,7 +60,7 @@ class ZKillClient:
     def __init__(
         self,
         http: httpx.AsyncClient,
-        redis: Redis,
+        redis: Redis | None,
         base_url: str,
         user_agent: str,
         request_interval_seconds: float = 1.2,
@@ -89,7 +91,7 @@ class ZKillClient:
         self, character_id: int, direction: Literal["kills", "losses"]
     ) -> ZKillFetchResult:
         cache_key = f"zkill:v1:{direction}:{character_id}"
-        cached = await self.redis.get(cache_key)
+        cached = await self.redis.get(cache_key) if self.redis is not None else None
         if cached:
             raw = cached if isinstance(cached, bytes) else str(cached).encode()
             try:
@@ -101,13 +103,13 @@ class ZKillClient:
                 character_id,
                 direction,
                 [self._parse_killmail(item) for item in payload],
-                truncated=len(payload) >= 1000,
+                truncated=len(payload) >= QUERY_RESULT_LIMIT,
                 from_cache=True,
             )
 
         lock = await self._lock_for_key(cache_key)
         async with lock:
-            cached = await self.redis.get(cache_key)
+            cached = await self.redis.get(cache_key) if self.redis is not None else None
             if cached:
                 raw = cached if isinstance(cached, bytes) else str(cached).encode()
                 try:
@@ -119,7 +121,7 @@ class ZKillClient:
                     character_id,
                     direction,
                     [self._parse_killmail(item) for item in payload],
-                    truncated=len(payload) >= 1000,
+                    truncated=len(payload) >= QUERY_RESULT_LIMIT,
                     from_cache=True,
                 )
             await self._wait_for_rate_slot()
@@ -133,25 +135,26 @@ class ZKillClient:
             payload = response.json()
             if not isinstance(payload, list):
                 raise RuntimeError("zKillboard returned a non-list payload")
-            encoded = gzip.compress(json.dumps(payload, separators=(",", ":")).encode())
-            await self.redis.set(cache_key, encoded, ex=self.cache_ttl_seconds)
+            if self.redis is not None:
+                encoded = gzip.compress(json.dumps(payload, separators=(",", ":")).encode())
+                await self.redis.set(cache_key, encoded, ex=self.cache_ttl_seconds)
             return ZKillFetchResult(
                 character_id,
                 direction,
                 [self._parse_killmail(item) for item in payload],
-                truncated=len(payload) >= 1000,
+                truncated=len(payload) >= QUERY_RESULT_LIMIT,
             )
 
     async def fetch_character_stats(self, character_id: int) -> ZKillStats:
         cache_key = f"zkill:v1:stats:{character_id}"
-        cached = await self.redis.get(cache_key)
+        cached = await self.redis.get(cache_key) if self.redis is not None else None
         if cached:
             raw = cached if isinstance(cached, bytes) else str(cached).encode()
             return ZKillStats.model_validate_json(raw)
 
         lock = await self._lock_for_key(cache_key)
         async with lock:
-            cached = await self.redis.get(cache_key)
+            cached = await self.redis.get(cache_key) if self.redis is not None else None
             if cached:
                 raw = cached if isinstance(cached, bytes) else str(cached).encode()
                 return ZKillStats.model_validate_json(raw)
@@ -177,7 +180,8 @@ class ZKillClient:
                 danger_ratio=float(payload.get("dangerRatio") or 0),
                 gang_ratio=float(payload.get("gangRatio") or 0),
             )
-            await self.redis.set(cache_key, stats.model_dump_json(), ex=self.cache_ttl_seconds)
+            if self.redis is not None:
+                await self.redis.set(cache_key, stats.model_dump_json(), ex=self.cache_ttl_seconds)
             return stats
 
     async def fetch_related_battle(
@@ -186,14 +190,14 @@ class ZKillClient:
         occurred_at = ref.occurred_at.astimezone(UTC)
         stamp = occurred_at.strftime("%Y%m%d%H00")
         cache_key = f"zkill:v1:related:{ref.system_id}:{stamp}"
-        cached = await self.redis.get(cache_key)
+        cached = await self.redis.get(cache_key) if self.redis is not None else None
         if cached:
             raw = cached if isinstance(cached, bytes) else str(cached).encode()
             return RelatedBattleSummary.model_validate_json(raw)
 
         lock = await self._lock_for_key(cache_key)
         async with lock:
-            cached = await self.redis.get(cache_key)
+            cached = await self.redis.get(cache_key) if self.redis is not None else None
             if cached:
                 raw = cached if isinstance(cached, bytes) else str(cached).encode()
                 return RelatedBattleSummary.model_validate_json(raw)
@@ -215,7 +219,8 @@ class ZKillClient:
                 team_a=_parse_related_side(summary.get("teamA") or {}),
                 team_b=_parse_related_side(summary.get("teamB") or {}),
             )
-            await self.redis.set(cache_key, result.model_dump_json(), ex=self.cache_ttl_seconds)
+            if self.redis is not None:
+                await self.redis.set(cache_key, result.model_dump_json(), ex=self.cache_ttl_seconds)
             return result
 
     async def enrich_related_battles(
@@ -243,19 +248,21 @@ class ZKillClient:
         return enriched
 
     async def _wait_for_rate_slot(self) -> None:
-        now_ms = int(time.time() * 1000)
-        try:
-            wait_ms = int(
-                await self.redis.eval(
-                    RATE_SLOT_SCRIPT,
-                    1,
-                    "zkill:global-rate-slot",
-                    now_ms,
-                    self.interval_ms,
+        wait_ms = None
+        if self.redis is not None:
+            try:
+                wait_ms = int(
+                    await self.redis.eval(
+                        RATE_SLOT_SCRIPT,
+                        1,
+                        "zkill:global-rate-slot",
+                        int(time.time() * 1000),
+                        self.interval_ms,
+                    )
                 )
-            )
-        except Exception:
-            # Keep courtesy limiting in-process if Redis scripting is unavailable.
+            except Exception:
+                pass
+        if wait_ms is None:
             async with self._fallback_lock:
                 now = time.monotonic()
                 slot = max(now, self._fallback_next_slot)

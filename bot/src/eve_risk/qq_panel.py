@@ -9,15 +9,14 @@ from collections.abc import Mapping
 from typing import Any
 
 import httpx
+from app.combat_analysis.clients.base import request_with_retries
 
-from eve_risk.clients.base import request_with_retries
 from eve_risk.config import get_settings
 
 PANEL_SCOPE = "group"
 PANEL_TARGET_TYPE = "all"
 PANEL_REMARK = "EVE Sentry 群聊指令"
 PANEL_ITEMS: tuple[dict[str, object], ...] = (
-    {"type": "command", "name": "分析", "desc": "分析当前已确认敌对"},
     {"type": "command", "name": "预设", "desc": "管理快捷查询"},
     {"type": "command", "name": "查询", "desc": "打开一键查询"},
     {"type": "command", "name": "帮助", "desc": "查看机器人使用说明"},

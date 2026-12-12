@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button, Card, ConfirmDialog, FieldControl, FieldLabel, Space, Switch, Tabs, TabsContent, TabsList, TabsTrigger, Tag, Typography } from "@/components/ui";
-import { Activity, Copy as IconCopy, History, KeyRound, Link2, RefreshCw, Settings2 } from "lucide-react";
+import { Activity, Copy as IconCopy, KeyRound, Link2, RefreshCw, Settings2 } from "lucide-react";
 import { copyToClipboard } from "../../lib/clipboard";
 
 import { ManagementError, ManagementPageHeader } from "../../components/ManagementPage";
@@ -219,7 +219,7 @@ export function AdminSeatIntegrationPage() {
       />
       <ManagementError error={error} />
       <div className="seat-overview">
-        <header className="connection-identity" aria-label="接入状态">
+        <header className="connection-identity workspace-panel" aria-label="接入状态">
           <span className="connection-symbol" aria-hidden="true"><Link2 size={20} /></span>
           <div className="connection-mode">
             <span>运行模式</span>
@@ -233,8 +233,8 @@ export function AdminSeatIntegrationPage() {
           </dl>
         </header>
         <div className="seat-panels">
-          <section className="connection-preferences" aria-labelledby="seat-config-title">
-            <h2 id="seat-config-title" className="seat-panel-heading"><Settings2 aria-hidden="true" />接入配置</h2>
+          <section className="connection-preferences workspace-panel" aria-labelledby="seat-config-title">
+            <h2 id="seat-config-title" className="seat-panel-heading workspace-panel-heading"><Settings2 aria-hidden="true" />接入配置</h2>
             <div className="sentry-settings-sheet">
               <Card className="ui-management-card" title="Sentry 地址">
                 <Space wrap size={4}>
@@ -250,7 +250,7 @@ export function AdminSeatIntegrationPage() {
                   {settings.token_copy_available ? "已配置" : settings.token_configured ? "待恢复" : "未配置"}
                 </Tag>}
               >
-                <div className="connection-token-actions">
+                <div className="connection-token-actions workspace-controls">
                   <Typography.Text code className="connection-token-value" aria-label={settings?.token_configured ? "已隐藏的服务令牌" : undefined}>
                     {settings?.token_configured ? "••••••••" : "—"}
                   </Typography.Text>
@@ -266,7 +266,7 @@ export function AdminSeatIntegrationPage() {
               </Card>
               <Card className="ui-management-card" title="接入模式"
                 extra={settings && !settings.editable ? <Tag>只读</Tag> : null}>
-                <div className="seat-mode-controls" aria-busy={loading || saving}>
+                <div className="seat-mode-controls workspace-controls" aria-busy={loading || saving}>
                   <FieldControl className="seat-mode-switch" orientation="horizontal"
                     data-disabled={busy || !settings?.editable || undefined}>
                     <FieldLabel htmlFor={modeSwitchId}>启用 SeAT</FieldLabel>
@@ -282,15 +282,10 @@ export function AdminSeatIntegrationPage() {
               </Card>
             </div>
           </section>
-          <Tabs className="seat-activity seat-log-tabs" value={logTab} onValueChange={value => setLogTab(value as SeatLogTab)} role="region" aria-label="SeAT 日志">
-            <header className="seat-activity-heading">
-              <div className="seat-panel-heading">
-                <History aria-hidden="true" />
-                <TabsList aria-label="日志类型">
-                  {Object.entries(logLabels).map(([value, label]) => <TabsTrigger key={value} value={value}>{label}</TabsTrigger>)}
-                </TabsList>
-              </div>
-            </header>
+          <Tabs className="seat-activity seat-log-tabs workspace-panel workspace-panel-tabs" value={logTab} onValueChange={value => setLogTab(value as SeatLogTab)} role="region" aria-label="SeAT 日志">
+            <TabsList variant="line" aria-label="日志类型">
+              {Object.entries(logLabels).map(([value, label]) => <TabsTrigger key={value} value={value}>{label}</TabsTrigger>)}
+            </TabsList>
             {activeLog.failed && <div className="seat-activity-feedback" role="alert">
               <span>加载失败</span>
               <Button size="sm" disabled={activeLog.loading} onClick={() => void activeLog.reload()}>重试</Button>

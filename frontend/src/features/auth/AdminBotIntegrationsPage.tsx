@@ -70,7 +70,7 @@ function BotSettingsDialog({ platform, close }: { platform: BotPlatform; close: 
 
   return (
     <FormDialog title={`配置${platform.title}`} close={close} busy={saving}
-      size="form" className="bot-platform-setup" onSubmit={() => void save()}>
+      size="form" className="bot-platform-setup workspace-controls" onSubmit={() => void save()}>
       <div className="bot-platform-switch">
         <span>启用机器人</span>
         <Switch aria-label="启用机器人" checked={enabled} onChange={setEnabled} disabled={saving} />
@@ -129,7 +129,7 @@ function BotPlatformCard({ platform }: { platform: BotPlatform }) {
         <section aria-label="发送统计">
           <h4>发送统计</h4>
           {platform.delivery_stats ? (
-            <dl className="bot-delivery-counts">
+            <dl className="bot-delivery-counts workspace-stat-values">
               <div><dt>成功</dt><dd>{platform.delivery_stats.success.toLocaleString("zh-CN")}</dd></div>
               <div><dt>失败</dt><dd className={platform.delivery_stats.failed > 0 ? "bot-count-failed" : undefined}>
                 {platform.delivery_stats.failed.toLocaleString("zh-CN")}
@@ -182,7 +182,7 @@ export function AdminBotIntegrationsPage() {
       <ManagementPageHeader title="BOT 接入" loading={isFetching} refreshLabel="刷新状态" onRefresh={() => void refetch()} />
       {isError && <ManagementError error={platforms ? "刷新失败，当前显示上次读取的状态。" : "读取 BOT 接入状态失败，请刷新重试。"} />}
       <div className="bot-panels">
-        <section className="bot-panel bot-overview" aria-label="接入概况">
+        <section className="workspace-panel bot-panel bot-overview" aria-label="接入概况">
           <div className="bot-overview-primary">
             <span className="bot-overview-icon" aria-hidden="true"><Bot /></span>
             <div><h2>运行中</h2><strong>{platforms ? platforms.filter(platform => platform.running).length : "—"}</strong></div>
@@ -192,8 +192,8 @@ export function AdminBotIntegrationsPage() {
             <div><dt>异常平台</dt><dd>{platforms ? issues.length : "—"}</dd></div>
           </dl>
         </section>
-        <section className="bot-panel bot-issues" aria-labelledby="bot-issues-title">
-          <h2 className="bot-panel-heading" id="bot-issues-title"><Activity aria-hidden="true" />当前异常</h2>
+        <section className="workspace-panel bot-panel bot-issues" aria-labelledby="bot-issues-title">
+          <h2 className="workspace-panel-heading bot-panel-heading" id="bot-issues-title"><Activity aria-hidden="true" />当前异常</h2>
           {issues.length > 0 ? <ul className="bot-issue-list">{issues.map(({ platform, reasons }) => (
             <li key={platform.id}>
               <CircleAlert aria-hidden="true" />
@@ -202,8 +202,8 @@ export function AdminBotIntegrationsPage() {
             </li>
           ))}</ul> : <Empty description={isPending ? "正在读取状态" : platforms ? "暂无异常" : "暂无状态数据"} />}
         </section>
-        <section className="bot-panel bot-platforms" aria-labelledby="bot-platforms-title">
-          <h2 className="bot-panel-heading" id="bot-platforms-title"><Settings2 aria-hidden="true" />平台配置</h2>
+        <section className="workspace-panel bot-panel bot-platforms" aria-labelledby="bot-platforms-title">
+          <h2 className="workspace-panel-heading bot-panel-heading" id="bot-platforms-title"><Settings2 aria-hidden="true" />平台配置</h2>
           {isPending ? <Spin tip="正在读取接入状态" /> : platforms?.length
             ? <ul className="bot-platform-list">{platforms.map(platform => <BotPlatformCard key={platform.id} platform={platform} />)}</ul>
             : <Empty description={platforms ? "暂无通知平台" : "暂无平台数据"} />}

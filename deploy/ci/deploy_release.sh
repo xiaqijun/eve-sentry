@@ -194,6 +194,12 @@ runuser -u eve-sentry -- "$backend_root/.venv-server/bin/python" -m pip install 
 
 "$backend_root/.venv-server/bin/python" "$backend_root/deploy/ci/check_qq_redis.py"
 
+(
+    cd "$backend_root"
+    runuser -u eve-sentry -- "$backend_root/.venv-server/bin/python" -B -m scripts.sync_combat_sde \
+        app/combat_analysis/data/combat-sde.sqlite3 --check-only
+)
+
 systemctl daemon-reload
 systemctl restart "$service_name"
 

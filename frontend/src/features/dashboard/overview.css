@@ -10,9 +10,13 @@
   gap: 6px;
 }
 .dashboard-actions [data-slot="button"] {
-  min-height: 34px;
+  min-height: var(--workspace-control-height);
 }
-.dashboard-actions [data-size="icon"] { min-width: 34px; }
+.dashboard-actions .ui-btn[data-size="icon"] {
+  width: var(--workspace-control-height);
+  height: var(--workspace-control-height);
+  padding-inline: 0;
+}
 @media (max-width: 1000px) {
   .overview-mobile-tools {
     display: flex;
@@ -22,25 +26,23 @@
     gap: 6px 12px;
   }
   .overview-mobile-tools .overview-status { flex: 1 1 112px; }
-  .overview-mobile-tools .dashboard-actions [data-slot="button"] { min-height: 44px; }
-  .overview-mobile-tools .dashboard-actions [data-size="icon"] { min-width: 44px; }
 }
 .dashboard-page {
   container: overview / inline-size;
   --pane-surface: var(--card);
   --pane-well: var(--surface-muted);
   --pane-line: var(--border);
-  --overview-inset: clamp(12px, 1.5vw, 20px);
+  --overview-inset: var(--workspace-card-inset);
   --overview-actions-width: 64px;
   --overview-heading-height: var(--workspace-heading-height);
   --overview-row-height: var(--workspace-row-height);
-  --overview-column-height: 32px;
+  --overview-column-height: var(--workspace-table-heading-height);
   --overview-panel-height: clamp(224px, calc(50svh - 104px), 480px);
   --overview-coverage-body-height: clamp(9rem, 30svh, 20rem);
 }
 .overview-board {
   display: grid;
-  gap: 16px;
+  gap: var(--page-gap);
   min-width: 0;
 }
 .dashboard-page .overview-card {
@@ -49,14 +51,8 @@
   gap: 0;
 }
 .overview-panel-header {
-  display: flex;
-  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 6px 12px;
-  min-height: var(--overview-heading-height);
-  padding: 6px var(--overview-inset);
-  border-bottom: 1px solid var(--pane-line);
 }
 .overview-panel-body {
   display: grid;
@@ -338,18 +334,11 @@ body[data-theme] .ui-drawer:has(.overview-roster-list) {
 .overview-coverage-list .ui-table-container { overflow: visible; }
 .overview-coverage-list table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
 .overview-coverage-list .ui-table-th:nth-child(3) { width: 34%; }
-body[data-theme] .overview-coverage-list .ui-table .ui-table-th {
+.overview-coverage-list .ui-table-th {
   position: sticky;
   inset-block-start: 0;
   z-index: 1;
-  height: var(--overview-column-height);
-  padding-block: 3px;
-  border-bottom: 1px solid var(--pane-line);
-  background: var(--pane-well);
-  color: var(--text-secondary);
-  font-weight: 550;
 }
-.overview-coverage-list .ui-table .ui-table-td { height: var(--overview-row-height); padding-block: 4px; }
 .overview-coverage-list .ui-table-td .console-data-link {
   display: block;
   align-content: center;
@@ -359,11 +348,6 @@ body[data-theme] .overview-coverage-list .ui-table .ui-table-th {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-body[data-theme] .overview-coverage-list .ui-table tbody .ui-table-td {
-  border-color: var(--pane-line);
-  background: transparent;
-}
-body[data-theme] .overview-coverage-list .ui-table .ui-table-tr:hover .ui-table-td { background: var(--pane-well); }
 .overview-coverage-list .ui-table :is(.ui-table-th, .ui-table-td):first-child { padding-inline-start: var(--overview-inset); }
 .overview-coverage-list .ui-table :is(.ui-table-th, .ui-table-td):last-child { padding-inline-end: var(--overview-inset); text-align: end; }
 .overview-coverage-list .ui-table tbody tr:last-child .ui-table-td { border-bottom: 0; }

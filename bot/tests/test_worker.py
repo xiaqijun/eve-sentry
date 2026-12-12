@@ -4,14 +4,15 @@ from unittest.mock import AsyncMock
 
 import fakeredis.aioredis
 import pytest
+from app.combat_analysis.domain import Killmail
+from app.combat_analysis.service import _select_analysis_window
 
 import eve_risk.worker as worker_module
-from eve_risk.domain import AnalysisRequest, Killmail
+from eve_risk.domain import AnalysisRequest
 from eve_risk.worker import (
     REPORT_CACHE_TTL_SECONDS,
     _get_cached_report,
     _report_cache_key,
-    _select_analysis_window,
     _set_cached_report,
     run_analysis_job,
 )

@@ -3,19 +3,19 @@ import json
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock
 
+import app.combat_analysis.clients.zkill as zkill_module
 import fakeredis.aioredis
 import httpx
 import pytest
 import respx
+from app.combat_analysis.clients.base import request_with_retries
+from app.combat_analysis.clients.esi import ESIClient
+from app.combat_analysis.clients.zkill import ZKillClient
+from app.combat_analysis.domain import LatestEngagement, RelatedBattleRef
+from app.combat_analysis.ship_roles import ShipRoleClassifier
 
-import eve_risk.clients.zkill as zkill_module
-from eve_risk.clients.base import request_with_retries
-from eve_risk.clients.esi import ESIClient
 from eve_risk.clients.images import EveImageClient
 from eve_risk.clients.qq import QQAPIError, QQOpenAPIClient
-from eve_risk.clients.zkill import ZKillClient
-from eve_risk.domain import LatestEngagement, RelatedBattleRef
-from eve_risk.ship_roles import ShipRoleClassifier
 
 
 @pytest.mark.asyncio
@@ -386,7 +386,7 @@ async def test_esi_resolves_only_exact_characters() -> None:
 @pytest.mark.asyncio
 async def test_retry_only_for_retryable_status(monkeypatch) -> None:
     sleep = AsyncMock()
-    monkeypatch.setattr("eve_risk.clients.base.asyncio.sleep", sleep)
+    monkeypatch.setattr("app.combat_analysis.clients.base.asyncio.sleep", sleep)
     async with httpx.AsyncClient() as http:
         with respx.mock(assert_all_called=True) as router:
             retry_route = router.get("https://example.test/retry").mock(

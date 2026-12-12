@@ -251,7 +251,7 @@ export function AdminEsiGatewayPage() {
       />
       <ManagementError error={error} />
 
-      <section className="esi-overview" aria-label="ESI 网关接入">
+      <section className="esi-overview workspace-panel workspace-controls" aria-label="ESI 网关接入">
         <header className="esi-identity" aria-label="网关连接状态">
           <div className="esi-identity-title">
             <span className="esi-symbol" data-tone={hasSnapshot && !staleSnapshot ? state.color : "gray"} aria-hidden="true"><Network size={20} /></span>
@@ -267,7 +267,7 @@ export function AdminEsiGatewayPage() {
         </header>
         <EsiGatewaySettingsPanel onSaved={() => void load()} />
       </section>
-      <div className="esi-statbar">
+      <div className="esi-statbar workspace-panel workspace-stat-values">
         <EsiGatewayStatistics snapshot={snapshot} cacheTotals={businessTotals} stale={staleSnapshot} retainedHealth={savedMetrics} />
       </div>
       {!detailsOpen && (
@@ -277,11 +277,11 @@ export function AdminEsiGatewayPage() {
           samplesOnly={!hasEndpointCounts}
           stale={staleSnapshot} retainedEndpoints={Boolean(snapshot.retainedClientMetrics)} loading={!hasSnapshot && loading} />
       )}
-      <div className="esi-diagnostics" hidden={!detailsOpen}>
-        <Tabs id="esi-observation-panels" className="esi-observations" hidden={!detailsOpen}
+      <div className="esi-diagnostics workspace-panel" hidden={!detailsOpen}>
+        <Tabs id="esi-observation-panels" className="esi-observations workspace-panel-tabs" hidden={!detailsOpen}
           value={activeSection} onValueChange={showSection} aria-label="网关观测">
           <div className="esi-observation-heading">
-            <TabsList aria-label="网关页面导航">
+            <TabsList variant="line" aria-label="网关页面导航">
               {GATEWAY_SECTIONS.map(({ id, label, compact }) => (
                 <TabsTrigger key={id} value={id} aria-controls={id} aria-label={label}>
                   <span className="esi-tab-label">{label}</span>
@@ -395,7 +395,7 @@ export function AdminEsiGatewayPage() {
                   { label: "刷新失败", value: archive?.refresh_errors ?? missingRefreshCount },
                   { label: "丢弃迟到结果", value: archive?.late_results ?? missingRefreshCount },
                 ]} />
-                <Table pagination={false} size="small" rowKey={(row) => `${row.priority}:${row.kind}`}
+                <Table className="workspace-data-table" pagination={false} size="small" rowKey={(row) => `${row.priority}:${row.kind}`}
                   data={archive?.due_by_priority || []}
                   noDataElement={archive ? "暂无到期刷新任务" : "暂无任务数据"}
                   columns={[
@@ -424,7 +424,7 @@ export function AdminEsiGatewayPage() {
                     { label: "最近错误", value: health.last_error_at != null
                       ? new Date(health.last_error_at * 1000).toLocaleString("zh-CN", { hour12: false }) : "—" },
                   ]} />
-                  {errorRows.length > 0 && <Table rowKey="endpoint" pagination={false} size="small" data={errorRows}
+                  {errorRows.length > 0 && <Table className="workspace-data-table" rowKey="endpoint" pagination={false} size="small" data={errorRows}
                     columns={[{ title: "端点", dataIndex: "endpoint" }, { title: "错误次数", dataIndex: "count" }]} />}
                 </>}
             </Card>

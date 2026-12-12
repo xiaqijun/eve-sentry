@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from eve_risk.domain import (
+from app.combat_analysis.domain import (
     AnalysisReport,
     AssociateCandidate,
     CharacterProfile,
@@ -15,6 +15,7 @@ from eve_risk.domain import (
     NamedMetric,
     ThreatComponent,
 )
+
 from eve_risk.report import ReportRenderer
 
 

@@ -5,9 +5,6 @@
   block-size: clamp(24rem, 68svh, 42rem);
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--pane-line);
-  border-radius: var(--workspace-card-radius);
-  background: var(--pane-surface);
 }
 .record-workspace .collection-panel > .ui-card-body,
 .record-workspace .collection-panel [data-orientation]:has(> .collection-command),
@@ -71,8 +68,8 @@ body[data-theme] .record-workspace .collection-command .sentry-user-filters { fl
 .collection-command .search-field::after { content: ""; position: absolute; pointer-events: none; left: 17px; top: 50%; width: 5px; height: 1.5px; margin-top: 3px; background: var(--text-secondary); transform: rotate(45deg); }
 .record-workspace .collection-command .search-field input {
   width: 100%;
-  height: 32px;
-  min-height: 32px;
+  height: var(--workspace-control-height);
+  min-height: var(--workspace-control-height);
   padding-inline: 29px 28px;
   border: 1px solid var(--pane-line);
   border-radius: 8px;
@@ -81,7 +78,7 @@ body[data-theme] .record-workspace .collection-command .sentry-user-filters { fl
 }
 .record-workspace .collection-command .search-field input:focus-visible { background: var(--card); outline: 2px solid var(--primary); outline-offset: 1px; }
 .record-workspace .collection-command .search-field-clear { width: 28px; min-height: 0; }
-.record-workspace .collection-command :is(.ui-select-trigger,.ui-btn) { min-height: 32px; height: auto; font-size: 13px; }
+.record-workspace .collection-command :is(.ui-select-trigger,.ui-btn) { min-height: var(--workspace-control-height); height: auto; font-size: 13px; }
 .record-workspace .collection-command .ui-select-trigger { width: auto; }
 .record-workspace .collection-command .ui-typography-secondary { font-size: 12px; }
 .record-workspace .record-filter-options { padding: 0 16px 12px; grid-template-columns: repeat(auto-fit,minmax(min(100%,8rem),max-content)); justify-content: end; }
@@ -90,38 +87,12 @@ body[data-theme] .record-workspace .collection-command .sentry-user-filters { fl
 .record-workspace .collection-command .management-facts :is(dt,dd) { margin: 0; font-size: 12px; }
 .record-workspace .collection-command .management-facts dd { font-weight: 650; }
 .record-workspace .collection-overview { flex-wrap: nowrap; border-block-end: 0; }
-.record-workspace .collection-overview .ui-select-trigger { height: 32px; padding-block: 4px; line-height: 1.4; }
+.record-workspace .collection-overview .ui-select-trigger { height: var(--workspace-control-height); padding-block: 4px; line-height: 1.4; }
 .record-workspace .collection-overview .management-facts { flex: none; gap: 8px 18px; }
 .record-workspace .collection-overview .management-facts dd { font-size: 14px; }
 .record-workspace .collection-panel .admin-record-table .ui-table-container { padding: 0; }
 .record-workspace .collection-panel .admin-record-table table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
-body[data-theme] .record-workspace .collection-panel .admin-record-table .ui-table-th {
-  height: 30px;
-  padding: 3px 12px;
-  border: 0;
-  border-bottom: 1px solid var(--pane-line);
-  border-radius: 0;
-  background: var(--pane-well);
-  color: var(--text-secondary);
-  font-weight: 550;
-  font-size: 12px;
-}
-body[data-theme] .record-workspace .collection-panel :is(.user-record-table, .client-record-table) .ui-table-th {
-  height: 34px;
-  background: var(--card);
-}
-body[data-theme] .record-workspace .collection-panel .admin-record-table .ui-table-tr .ui-table-td {
-  height: var(--workspace-row-height);
-  padding: 3px 12px;
-  border: 0;
-  border-bottom: 1px solid var(--pane-line);
-  border-radius: 0;
-  color: var(--foreground);
-  background: transparent;
-  overflow-wrap: anywhere;
-}
 body[data-theme] .record-workspace .collection-panel .admin-record-table .ui-table-tr { background: transparent; }
-body[data-theme] .record-workspace .collection-panel .admin-record-table .ui-table-tr:hover .ui-table-td { background: var(--pane-well); }
 body[data-theme] .record-workspace .collection-panel .admin-record-table .ui-table-tr:has([aria-expanded="true"]) .ui-table-td {
   background: color-mix(in srgb, var(--primary) 13%, var(--card));
 }

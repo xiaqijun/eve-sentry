@@ -9,13 +9,6 @@
   --bot-inset: var(--workspace-card-inset, clamp(16px, 1.7vw, 24px));
 }
 
-.bot-panel {
-  min-width: 0;
-  border: 1px solid var(--pane-line);
-  border-radius: var(--workspace-card-radius, 12px);
-  background: var(--pane-surface);
-}
-
 .bot-overview {
   display: flex;
   flex-direction: column;
@@ -56,14 +49,6 @@
 .bot-overview-facts { display: flex; flex-wrap: wrap; gap: 12px clamp(32px, 5vw, 80px); margin: 0; }
 .bot-overview-facts dd { margin: 3px 0 0; font-size: 14px; }
 
-.bot-panel-heading {
-  margin: 0;
-  min-height: var(--workspace-heading-height, 44px);
-  padding: 0 var(--bot-inset);
-  border-bottom: 1px solid var(--pane-line);
-  font-size: 15px;
-  font-weight: 600;
-}
 .bot-panel-heading svg, .bot-issue-list svg { width: 16px; height: 16px; color: var(--text-secondary); }
 
 .bot-platform-list, .bot-issue-list { list-style: none; padding: 0 var(--bot-inset); margin: 0; }
@@ -78,6 +63,7 @@
 .bot-platform-list {
   flex: 1;
   display: grid;
+  align-content: start;
   grid-template-columns: minmax(0, 1fr);
 }
 .bot-platform-row {
@@ -110,11 +96,11 @@
   background: var(--pane-well);
 }
 .bot-delivery-counts dt, .bot-config-facts dt, .bot-stats-empty { color: var(--text-secondary); font-size: 12px; }
-.bot-delivery-counts dd { margin: 2px 0 0; font-size: clamp(20px, 2.4vh, 30px); line-height: 1.25; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.bot-delivery-counts dd { margin: 2px 0 0; line-height: 1.25; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .bot-count-failed { color: var(--warning-text); }
 .bot-stats-empty { margin: 0; }
 .bot-config-facts { margin: 0; }
-.bot-config-facts div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 12px; min-block-size: clamp(30px, 3.8vh, 50px); }
+.bot-config-facts div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 12px; min-block-size: var(--workspace-row-height); }
 .bot-config-facts div + div { border-top: 1px solid var(--pane-line); }
 .bot-config-facts dd { margin: 0; font-size: 13px; text-align: end; overflow-wrap: anywhere; }
 

@@ -242,9 +242,9 @@ export function AdminUsersPage() {
           setKeyUserId(user.user_id);
         }} />
         {editable && <ActionMenu label="用户操作菜单" trigger={
-          <button type="button" aria-label={`${user.username} 的操作`} className="ui-btn ui-btn-text management-icon-button" data-slot="button" data-size="icon-sm"
+          <Button type="button" variant="ghost" size="icon-sm" icon={<IconMore />} aria-label={`${user.username} 的操作`}
             onFocus={(event) => { dialogTrigger.current = event.currentTarget; }}
-            onPointerDown={(event) => { dialogTrigger.current = event.currentTarget; }}><IconMore /></button>
+            onPointerDown={(event) => { dialogTrigger.current = event.currentTarget; }} />
         }>
           <ActionMenuItem onSelect={() => void run(() => setUserActive(user.user_id, user.status !== "active", "管理员操作"))}>{user.status === "active" ? "禁用用户" : "解禁用户"}</ActionMenuItem>
           {user.role === "admin" ? <ActionMenuItem onSelect={() => setPendingAction({ type: "reset-password", target: user })}>重置密码</ActionMenuItem> : null}
@@ -264,8 +264,8 @@ export function AdminUsersPage() {
       <ManagementError error={error} />
       <div className="record-layout">
         <div className="record-browser" ref={browser}>
-          <Card className="management-table-panel ui-management-card collection-panel">
-            <div className="collection-command collection-overview">
+          <Card className="management-table-panel ui-management-card collection-panel workspace-panel workspace-panel-flush">
+            <div className="collection-command collection-overview workspace-controls">
               <ManagementSummary ariaLabel="用户管理摘要" items={[
                 { label: "用户", value: users.length },
                 { label: "正常", value: activeUsers },
@@ -277,7 +277,7 @@ export function AdminUsersPage() {
                   options={[{ value: "all", label: "全部状态" }, { value: "active", label: "正常" }, { value: "disabled", label: "已禁用" }]} />
               </div>
             </div>
-            <Table<AdminUser> className="admin-record-table user-record-table" border={false} columns={columns} data={pagedUsers} loading={loading} noDataElement="没有符合条件的用户" pagination={false} rowKey="user_id" />
+            <Table<AdminUser> className="admin-record-table user-record-table workspace-data-table" border={false} columns={columns} data={pagedUsers} loading={loading} noDataElement="没有符合条件的用户" pagination={false} rowKey="user_id" />
             {filteredUsers.length > pageSize ? <Pagination current={page} pageSize={pageSize} showTotal total={filteredUsers.length} onChange={setPage} /> : null}
           </Card>
         </div>

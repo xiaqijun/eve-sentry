@@ -8,6 +8,7 @@ Type=simple
 User=eve-sentry
 Group=eve-sentry
 WorkingDirectory=/opt/eve-sentry
+Environment=EVE_SENTRY_SERVER_COMBAT_SDE_INDEX=/opt/eve-sentry/app/combat_analysis/data/combat-sde.sqlite3
 EnvironmentFile=/etc/eve-sentry/eve-sentry.env
 ExecStart=/opt/eve-sentry/.venv-server/bin/python /opt/eve-sentry/scripts/run_server.py
 Restart=always

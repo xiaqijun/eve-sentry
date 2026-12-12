@@ -8,7 +8,6 @@ import pytest
 from botpy.connection import ConnectionState
 from botpy.message import GroupMessage
 
-from eve_risk.admission import AdmissionResult
 from eve_risk.bot import RiskBotClient
 
 
@@ -17,8 +16,7 @@ async def test_full_group_event_dispatches_only_a_mention_of_this_bot(monkeypatc
     client = RiskBotClient(intents=botpy.Intents(public_messages=True), bot_log=False)
     original_redis = client.redis
     client.redis = fakeredis.aioredis.FakeRedis()
-    client.admission.admit = AsyncMock(return_value=AdmissionResult.OK)
-    client.queue.enqueue = AsyncMock()
+    client.qq.send_text = AsyncMock()
     client.qq._access_token = AsyncMock(return_value="token")
     request = httpx.Request("GET", "https://example.test/bot_state")
     response = httpx.Response(200, json={"member_openid": "bot-member"}, request=request)
@@ -39,16 +37,16 @@ async def test_full_group_event_dispatches_only_a_mention_of_this_bot(monkeypatc
         event, args = dispatched.pop()
         assert event == "group_full_message_create"
         await client.on_group_full_message_create(*args)
-        client.queue.enqueue.assert_awaited_once()
-        assert client.queue.enqueue.await_args.args[0].character_names == ["ballsack brinkrns"]
+        client.qq.send_text.assert_awaited_once()
+        assert "已移至 EVE Sentry" in client.qq.send_text.await_args.args[2]
 
         await client.on_group_full_message_create(data)
         await client.on_group_at_message_create(GroupMessage(client.api, None, data))
-        client.queue.enqueue.assert_awaited_once()
+        client.qq.send_text.assert_awaited_once()
 
         for content in ("/分析 ballsack brinkrns", "<@other> /分析 ballsack brinkrns", "<@all> /分析 ballsack brinkrns"):
             await client.on_group_full_message_create({**data, "id": content, "content": content})
-        client.queue.enqueue.assert_awaited_once()
+        client.qq.send_text.assert_awaited_once()
         client.http_client.get.assert_awaited_once()
     finally:
         await client.http_client.aclose()

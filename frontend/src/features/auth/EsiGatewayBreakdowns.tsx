@@ -32,8 +32,8 @@ function DataBar({ fraction }: { fraction: number | undefined }) {
 }
 
 function Panel({ title, stale, children, icon }: { title: string; stale: boolean; children: ReactNode; icon: ReactNode }) {
-  return <section className="esi-breakdown" aria-label={title}>
-    <header>{icon}<h2>{title}</h2>{stale && <span>上次观测数据</span>}</header>
+  return <section className="esi-breakdown workspace-panel" aria-label={title}>
+    <header className="workspace-panel-heading">{icon}<h2>{title}</h2>{stale && <span>上次观测数据</span>}</header>
     {children}
   </section>;
 }
@@ -65,7 +65,7 @@ export function EsiGatewayBreakdowns({ endpoints, caches, totals, transport, tra
           <span>{transportMode === "relay" ? "最高端点 P95 · 最近 5 分钟" : "最高端点 P95"}</span><strong>{display(slowest?.p95, " ms")}</strong>
           {slowest && <small>{slowest.endpoint}</small>}
         </div>
-        <div className="esi-data-list" role="region" aria-label="端点请求列表" tabIndex={0}>
+        <div className="esi-data-list workspace-data-table" role="region" aria-label="端点请求列表" tabIndex={0}>
           <table><thead><tr><th scope="col">端点</th><th scope="col">{samplesOnly ? "样本数" : "调用次数"}</th><th scope="col">P95 (ms)</th></tr></thead>
             <tbody>{endpoints.map(row => <tr key={row.endpoint}>
               <th scope="row">{row.endpoint}</th>
@@ -86,7 +86,7 @@ export function EsiGatewayBreakdowns({ endpoints, caches, totals, transport, tra
         <small>命中　{display(totals?.hits)}<span>未命中　{display(totals?.misses)}</span></small>
       </div>}
       {caches.length ? (
-        <div className="esi-data-list" role="region" aria-label="业务缓存列表" tabIndex={0}>
+        <div className="esi-data-list workspace-data-table" role="region" aria-label="业务缓存列表" tabIndex={0}>
           <table><thead><tr><th scope="col">缓存类型</th><th scope="col">查询次数</th><th scope="col">命中率</th></tr></thead>
             <tbody>{caches.map(row => <tr key={row.key}>
               <th scope="row">{row.namespace}</th><td>{display(row.lookups)}</td>

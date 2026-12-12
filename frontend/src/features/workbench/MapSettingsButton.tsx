@@ -89,7 +89,7 @@ export function MapSettingsButton() {
     if (open) void load();
   }}>
     <DialogTrigger asChild><Button variant="outline">监控范围</Button></DialogTrigger>
-    <DialogContent className="map-scope-dialog" showCloseButton={!saving} aria-busy={saving}
+    <DialogContent className="map-scope-dialog workspace-controls" showCloseButton={!saving} aria-busy={saving}
       onEscapeKeyDown={event => { if (saving) event.preventDefault(); }}
       onPointerDownOutside={event => { if (saving) event.preventDefault(); }}>
       <DialogHeader className="map-scope-header">

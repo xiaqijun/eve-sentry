@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from eve_risk.domain import ShipRole
+from app.combat_analysis.domain import ShipRole
 
 GROUP_ROLE_RULES: tuple[tuple[tuple[str, ...], ShipRole], ...] = (
     (("force auxiliary", "carrier", "supercarrier", "dreadnought", "titan"), ShipRole.CAPITAL),

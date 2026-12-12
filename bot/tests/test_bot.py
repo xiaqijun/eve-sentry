@@ -8,7 +8,6 @@ import fakeredis.aioredis
 import httpx
 import pytest
 
-from eve_risk.admission import AdmissionResult
 from eve_risk.bot import RiskBotClient, query_keyboard_content
 
 
@@ -62,157 +61,38 @@ async def test_group_can_enable_and_disable_proactive_alerts() -> None:
         await original_redis.aclose()
 
 
+@pytest.mark.parametrize("content", ["分析", "/分析 MP5K", "分析 Alice，Bob"])
 @pytest.mark.asyncio
-async def test_analysis_query_is_enqueued_without_intermediate_text_reply() -> None:
+async def test_analysis_command_points_to_web_console(content) -> None:
     client = RiskBotClient(intents=botpy.Intents(public_messages=True), bot_log=False)
     original_redis = client.redis
-    redis = fakeredis.aioredis.FakeRedis()
-    client.redis = redis
-    client.admission.admit = AsyncMock(return_value=AdmissionResult.OK)
-    client.queue.enqueue = AsyncMock()
-    client.qq.send_text = AsyncMock(return_value={"id": "reply"})
-
-    class Author:
-        member_openid = "member-1"
-
-    class Message:
-        id = "analysis-message-1"
-        group_openid = "group-1"
-        content = "分析 MP5K"
-        author = Author()
-
-    try:
-        await client.on_group_at_message_create(Message())
-
-        client.queue.enqueue.assert_awaited_once()
-        request = client.queue.enqueue.await_args.args[0]
-        assert request.character_names == ["MP5K"]
-        client.qq.send_text.assert_not_awaited()
-    finally:
-        await client.http_client.aclose()
-        await redis.aclose()
-        await original_redis.aclose()
-
-
-@pytest.mark.asyncio
-async def test_multi_character_analysis_enqueues_one_request_per_character() -> None:
-    client = RiskBotClient(intents=botpy.Intents(public_messages=True), bot_log=False)
-    original_redis = client.redis
-    redis = fakeredis.aioredis.FakeRedis()
-    client.redis = redis
-    client.admission.admit = AsyncMock(return_value=AdmissionResult.OK)
-    client.admission.admit_batch = AsyncMock(return_value=AdmissionResult.OK)
-    client.queue.enqueue = AsyncMock()
-
-    class Author:
-        member_openid = "member-1"
-
-    class Message:
-        id = "analysis-batch-message-1"
-        group_openid = "group-1"
-        content = "分析 Alice，Bob，Carol，Dave"
-        author = Author()
-
-    try:
-        await client.on_group_at_message_create(Message())
-
-        assert client.queue.enqueue.await_count == 4
-        requests = [call.args[0] for call in client.queue.enqueue.await_args_list]
-        assert [request.character_names for request in requests] == [
-            ["Alice"],
-            ["Bob"],
-            ["Carol"],
-            ["Dave"],
-        ]
-        assert len({request.request_id for request in requests}) == 4
-        assert [request.reply_seq for request in requests] == [1, 2, 3, 4]
-        assert all(request.admission_batch_id == "message:analysis-batch-message-1" for request in requests)
-    finally:
-        await client.http_client.aclose()
-        await redis.aclose()
-        await original_redis.aclose()
-
-
-@pytest.mark.asyncio
-async def test_bare_analysis_uses_current_hostile_personnel() -> None:
-    client = RiskBotClient(intents=botpy.Intents(public_messages=True), bot_log=False)
-    original_redis = client.redis
-    redis = fakeredis.aioredis.FakeRedis()
-    client.redis = redis
-    client.alert_relay.current_analysis_names = AsyncMock(
-        return_value=["Alice", "Bob"]
+    client.redis = fakeredis.aioredis.FakeRedis()
+    client.settings.eve_sentry_public_url = "https://sentry.example.com/"
+    client.qq.send_text = AsyncMock()
+    message = SimpleNamespace(
+        id="analysis-message", group_openid="group-1", content=content,
+        author=SimpleNamespace(member_openid="member-1"),
     )
-    client.admission.admit_batch = AsyncMock(return_value=AdmissionResult.OK)
-    client.queue.enqueue = AsyncMock()
-    client.qq.send_text = AsyncMock(return_value={"id": "reply"})
-
-    class Author:
-        member_openid = "member-1"
-
-    class Message:
-        id = "current-hostiles-message-1"
-        group_openid = "group-1"
-        content = "分析"
-        author = Author()
-
     try:
-        await client.on_group_at_message_create(Message())
-
-        client.alert_relay.current_analysis_names.assert_awaited_once_with(
-            client.settings.max_characters
-        )
-        requests = [call.args[0] for call in client.queue.enqueue.await_args_list]
-        assert [request.character_names for request in requests] == [["Alice"], ["Bob"]]
-        assert [request.reply_seq for request in requests] == [1, 2]
-        client.qq.send_text.assert_not_awaited()
-    finally:
-        await client.http_client.aclose()
-        await redis.aclose()
-        await original_redis.aclose()
-
-
-@pytest.mark.asyncio
-async def test_bare_analysis_without_current_personnel_does_not_enqueue() -> None:
-    client = RiskBotClient(intents=botpy.Intents(public_messages=True), bot_log=False)
-    original_redis = client.redis
-    redis = fakeredis.aioredis.FakeRedis()
-    client.redis = redis
-    client.alert_relay.current_analysis_names = AsyncMock(return_value=[])
-    client.queue.enqueue = AsyncMock()
-    client.qq.send_text = AsyncMock(return_value={"id": "reply"})
-
-    class Author:
-        member_openid = "member-1"
-
-    class Message:
-        id = "current-hostiles-empty-message-1"
-        group_openid = "group-1"
-        content = "分析"
-        author = Author()
-
-    try:
-        await client.on_group_at_message_create(Message())
-
-        client.queue.enqueue.assert_not_awaited()
+        await client.on_group_at_message_create(message)
         client.qq.send_text.assert_awaited_once_with(
-            "group-1",
-            "current-hostiles-empty-message-1",
-            "当前没有已确认的敌对人员可供分析。",
+            "group-1", "analysis-message",
+            "角色分析已移至 EVE Sentry Web 预警平台。\nhttps://sentry.example.com/combat-analysis",
             msg_seq=1,
         )
     finally:
         await client.http_client.aclose()
-        await redis.aclose()
+        await client.redis.aclose()
         await original_redis.aclose()
+        await client.watch_engine.dispose()
 
 
 @pytest.mark.asyncio
-async def test_non_analysis_mention_does_not_enqueue_analysis() -> None:
+async def test_non_analysis_mention_shows_help() -> None:
     client = RiskBotClient(intents=botpy.Intents(public_messages=True), bot_log=False)
     original_redis = client.redis
     redis = fakeredis.aioredis.FakeRedis()
     client.redis = redis
-    client.queue.enqueue = AsyncMock()
     client.qq.send_text = AsyncMock(return_value={"id": "reply"})
 
     class Author:
@@ -227,7 +107,6 @@ async def test_non_analysis_mention_does_not_enqueue_analysis() -> None:
     try:
         await client.on_group_at_message_create(Message())
 
-        client.queue.enqueue.assert_not_awaited()
         client.qq.send_text.assert_awaited_once()
     finally:
         await client.http_client.aclose()
@@ -236,12 +115,11 @@ async def test_non_analysis_mention_does_not_enqueue_analysis() -> None:
 
 
 @pytest.mark.asyncio
-async def test_sentry_status_query_replies_without_analysis_queue() -> None:
+async def test_sentry_status_query_replies_in_markdown() -> None:
     client = RiskBotClient(intents=botpy.Intents(public_messages=True), bot_log=False)
     original_redis = client.redis
     redis = fakeredis.aioredis.FakeRedis()
     client.redis = redis
-    client.queue.enqueue = AsyncMock()
     client.qq.send_text = AsyncMock(return_value={"id": "reply"})
     client.qq.send_proactive_markdown = AsyncMock(return_value={"id": "markdown"})
     client.sentry_status.query = AsyncMock(
@@ -260,7 +138,6 @@ async def test_sentry_status_query_replies_without_analysis_queue() -> None:
     try:
         await client.on_group_at_message_create(Message())
 
-        client.queue.enqueue.assert_not_awaited()
         client.qq.send_proactive_markdown.assert_awaited_once_with(
             "group-1",
             "预警节点｜在线 1｜敌对 0 人\n🟢 S-KSWL｜敌 0｜监控节点 1",
@@ -316,7 +193,6 @@ async def test_sentry_status_query_falls_back_when_markdown_delivery_fails() -> 
     original_redis = client.redis
     redis = fakeredis.aioredis.FakeRedis()
     client.redis = redis
-    client.queue.enqueue = AsyncMock()
     client.qq.send_text = AsyncMock(return_value={"id": "reply"})
     client.qq.send_proactive_markdown = AsyncMock(side_effect=RuntimeError("unsupported"))
     client.sentry_status.query = AsyncMock(return_value="| 人员 | 军团 |\n| --- | --- |")
