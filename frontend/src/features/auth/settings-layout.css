@@ -118,127 +118,7 @@ body[data-theme] .management-content .seat-integration-page .sentry-settings-she
   .seat-mode-switch [data-slot="field-label"] { min-block-size: var(--workspace-control-height); align-items: center; }
 }
 
-.admin-esi-gateway-page .settings-browser {
-  width: min(100%, 112rem);
-  margin-inline: 0 auto;
-  gap: 14px;
-}
-.admin-esi-gateway-page .gateway-section { gap: 14px; }
-.admin-esi-gateway-page .gateway-section-nav { border: 1px solid var(--pane-line); background: var(--pane-well); }
-.admin-esi-gateway-page .gateway-section-nav a[aria-current] { color: var(--foreground); background: var(--pane-surface); }
-body[data-theme] .management-content .admin-esi-gateway-page .ui-management-card {
-  min-inline-size: 0;
-  margin: 0;
-  border-color: var(--pane-line);
-  border-radius: var(--workspace-card-radius);
-  background: var(--pane-surface);
-  box-shadow: none;
-}
-.admin-esi-gateway-page .gateway-section .ui-management-card > .ui-card-header {
-  gap: 8px;
-  min-height: var(--settings-heading);
-  padding: 5px var(--settings-inset);
-  border-bottom: 1px solid var(--pane-line);
-  background: transparent;
-}
-.admin-esi-gateway-page .ui-card-header-title { min-width: 0; font-size: 15px; font-weight: 650; }
-.admin-esi-gateway-page .ui-card-header-title svg { flex: none; width: 17px; height: 17px; color: var(--text-secondary); }
-.admin-esi-gateway-page .ui-management-card > .ui-card-body { min-width: 0; padding: 16px var(--settings-inset); }
-.admin-esi-gateway-page #gateway-runtime > .ui-row, .admin-esi-gateway-page .sentry-connection-panels {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  margin: 0;
-}
-.admin-esi-gateway-page #gateway-runtime > .ui-row > .ui-col { grid-column: auto; padding: 0; }
-.admin-esi-gateway-page :is(#gateway-runtime, #gateway-connection) .ui-management-card {
-  display: flex;
-  flex-direction: column;
-  block-size: clamp(20rem, 28svh, 28rem);
-}
-.admin-esi-gateway-page :is(#gateway-runtime, #gateway-connection) .ui-card-header { flex-shrink: 0; }
-.admin-esi-gateway-page :is(#gateway-runtime, #gateway-connection) .ui-card-body { flex: 1; min-height: 0; overflow: auto; }
 .admin-esi-gateway-page .ui-descriptions-item-value { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.admin-esi-gateway-page #gateway-runtime .ui-descriptions,
-.admin-esi-gateway-page .sentry-connection-panels .ui-descriptions { grid-template-columns: minmax(0, 1fr); }
-.admin-esi-gateway-page :is(#gateway-runtime, .sentry-connection-panels) .ui-descriptions-item {
-  display: grid;
-  grid-template-columns: minmax(6rem, .4fr) minmax(0, 1fr);
-  align-items: baseline;
-  gap: 12px;
-  min-height: 36px;
-  padding: 7px 0;
-  border: 0;
-  border-bottom: 1px solid var(--pane-line);
-}
-.admin-esi-gateway-page :is(#gateway-runtime, .sentry-connection-panels) .ui-descriptions-item > :is(dt, dd) {
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-.admin-esi-gateway-page :is(#gateway-runtime, .sentry-connection-panels) .ui-descriptions-item-value { text-align: end; }
-.admin-esi-gateway-page .ui-progress {
-  appearance: none;
-  min-width: 0;
-  width: 0;
-  height: 6px;
-  overflow: hidden;
-  border: 0;
-  border-radius: 999px;
-  background: var(--pane-well);
-  color: var(--primary);
-}
-.admin-esi-gateway-page .ui-progress::-webkit-progress-bar { border-radius: inherit; background: var(--pane-well); }
-.admin-esi-gateway-page .ui-progress::-webkit-progress-value { border-radius: inherit; background: var(--primary); }
-.admin-esi-gateway-page .ui-progress::-moz-progress-bar { border-radius: inherit; background: var(--primary); }
-
-.admin-esi-gateway-page .gateway-section .management-facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
-  gap: 12px 20px;
-  padding: 12px var(--settings-inset);
-  border: 1px solid var(--pane-line);
-  border-radius: var(--workspace-card-radius, 12px);
-  background: var(--pane-surface);
-}
-.admin-esi-gateway-page .management-facts > div { display: grid; justify-items: start; gap: 2px; }
-.admin-esi-gateway-page .management-facts dd { font-size: 18px; font-variant-numeric: tabular-nums; }
-.admin-esi-gateway-page #gateway-traffic .ui-card-body { padding: 0; }
-.gateway-metric-table { min-width: 0; }
-.admin-esi-gateway-page .gateway-section .ui-table-container {
-  block-size: clamp(12rem, 29svh, 36rem);
-  padding-inline: var(--settings-inset);
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-.admin-esi-gateway-page .gateway-section table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
-body[data-theme] .admin-esi-gateway-page .gateway-section .ui-table-th {
-  position: sticky;
-  z-index: 1;
-  inset-block-start: 0;
-  height: 32px;
-  color: var(--text-secondary);
-  background: var(--pane-surface);
-  font-size: 12px;
-  font-weight: 550;
-}
-body[data-theme] .admin-esi-gateway-page .gateway-section :is(.ui-table-th, .ui-table-td) {
-  padding: 4px 8px;
-  border: 0;
-  border-bottom: 1px solid var(--pane-line);
-  text-align: end;
-  font-variant-numeric: tabular-nums;
-}
-body[data-theme] .admin-esi-gateway-page .gateway-section .ui-table-tr .ui-table-td {
-  height: var(--settings-row);
-  background: var(--pane-surface);
-}
-body[data-theme] .admin-esi-gateway-page .gateway-section :is(.ui-table-th, .ui-table-td):first-child { width: 48%; padding-inline-start: 0; text-align: start; }
-body[data-theme] .admin-esi-gateway-page .gateway-section :is(.ui-table-th, .ui-table-td):last-child { padding-inline-end: 0; }
-body[data-theme] .admin-esi-gateway-page .gateway-section td[colspan] { text-align: center; }
-.admin-esi-gateway-page .ui-table-container:has(td[colspan]) > div, .admin-esi-gateway-page table:has(td[colspan]) { height: 100%; }
-.admin-esi-gateway-page table:has(td[colspan]) thead { height: 1px; }
 .gateway-metric-name {
   display: inline-flex;
   align-items: center;
@@ -254,44 +134,10 @@ body[data-theme] .admin-esi-gateway-page .gateway-section td[colspan] { text-ali
 .gateway-metric-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gateway-metric-name svg { flex: none; color: var(--text-secondary); }
 .gateway-metric-name:hover { background: var(--pane-well); }
-.gateway-metric-name:focus-visible, .gateway-fold > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-.gateway-fold { border-block-start: 1px solid var(--pane-line); }
-.gateway-fold > summary { min-height: var(--settings-heading); align-content: center; padding: 5px var(--settings-inset); cursor: pointer; font-size: 13px; font-weight: 600; }
-.gateway-fold[open] > summary { border-block-end: 1px solid var(--pane-line); }
-.gateway-fold > :not(summary) { margin: 12px var(--settings-inset); }
-.admin-esi-gateway-page .archive-activity { display: grid; min-width: 0; gap: 14px; }
+.gateway-metric-name:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .archive-activity .archive-state { display: flex; align-items: center; min-height: 2lh; }
 .archive-activity .ui-table-container { padding-inline: 0; }
-#gateway-personnel .gateway-fold { margin: 16px calc(-1 * var(--settings-inset)) -16px; }
 
-@container console (min-width: 1050px) {
-  #gateway-traffic:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #gateway-traffic .management-facts { grid-column: 1 / -1; }
-}
-@media (min-width: 1366px) and (min-height: 640px) {
-  .sentry-main:has(#gateway-traffic:not([hidden])) { block-size: 100dvh; }
-  .sentry-main > .management-content:has(#gateway-traffic:not([hidden])),
-  .management-content > .admin-esi-gateway-page:has(#gateway-traffic:not([hidden])),
-  .settings-browser:has(#gateway-traffic:not([hidden])),
-  .settings-detail:has(#gateway-traffic:not([hidden])) {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-block-size: 0;
-  }
-  .admin-esi-gateway-page .settings-browser:has(#gateway-traffic:not([hidden])) { width: 100%; align-items: stretch; }
-  #gateway-traffic:not([hidden]) { flex: 1; min-height: 0; grid-template: auto minmax(0, 1fr) / repeat(2, minmax(0, 1fr)); }
-  #gateway-traffic .management-facts { grid-column: 1 / -1; }
-  #gateway-traffic > .ui-management-card, #gateway-traffic .ui-card-body, #gateway-traffic .gateway-metric-table, #gateway-traffic .ui-table {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-  }
-  #gateway-traffic :is(.ui-card-body, .gateway-metric-table, .ui-table, .ui-table-container) { flex: 1; }
-  #gateway-traffic .ui-table-container { height: 0; min-height: 0; }
-  #gateway-traffic .ui-card-header { flex-shrink: 0; }
-  #gateway-traffic .gateway-fold { max-height: 35svh; overflow: auto; }
-}
 @container console (max-width: 760px) {
   .seat-log-columns { display: none; }
   .seat-log-record { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 6px 12px; padding-block: 10px; }
@@ -313,12 +159,8 @@ body[data-theme] .admin-esi-gateway-page .gateway-section td[colspan] { text-ali
   .seat-overview {
     grid-template: "status" auto "config" auto "logs" minmax(12rem, 1fr) / minmax(0, 1fr);
   }
-  .admin-esi-gateway-page #gateway-runtime > .ui-row,
-  .admin-esi-gateway-page .sentry-connection-panels { grid-template-columns: minmax(0, 1fr); }
-  #gateway-connection .sentry-connection-panels > .ui-management-card:first-child { block-size: 16rem; }
 }
 @container console (max-width: 480px) {
-  .admin-esi-gateway-page .gateway-section-nav { width: 100%; }
   body[data-theme] .management-content .seat-integration-page .sentry-settings-sheet > .ui-management-card { grid-template-columns: minmax(0, 1fr); }
   .seat-integration-page .connection-identity { grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
   .seat-auth-facts { gap: 28px; }
@@ -328,4 +170,3 @@ body[data-theme] .admin-esi-gateway-page .gateway-section td[colspan] { text-ali
   .seat-integration-page .connection-token-actions { display: grid; grid-template-columns: repeat(2, max-content); }
   .seat-integration-page .connection-token-value { grid-column: 1 / -1; justify-self: start; }
 }
-@media (forced-colors: active) { .admin-esi-gateway-page .ui-progress { appearance: auto; } }

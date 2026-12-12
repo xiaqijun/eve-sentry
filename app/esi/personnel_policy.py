@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from bisect import bisect_left
 from dataclasses import dataclass
 
 
@@ -20,6 +21,7 @@ def classification_profile(profile: dict) -> dict:
 
 
 DAY = 86400.0
+ACTIVITY_WINDOWS = (DAY, 7 * DAY, 30 * DAY)
 NAME_REFRESH_SECONDS = 90 * DAY
 # ESI POST /characters/affiliation: x-client-cache-ttl / x-server-cache-ttl.
 # Activity controls queue priority, never extends or shortens data validity.
@@ -51,13 +53,7 @@ def personnel_tier(*, now: float, last_seen_at: float, active: bool = False) -> 
     age = max(0.0, timestamp(now) - timestamp(last_seen_at))
     if active:
         return 1
-    if age <= DAY:
-        return 2
-    if age <= 7 * DAY:
-        return 3
-    if age <= 30 * DAY:
-        return 4
-    return 5
+    return 2 + bisect_left(ACTIVITY_WINDOWS, age)
 
 
 def refresh_due_at(

@@ -110,3 +110,12 @@ def test_busy_tunnel_is_rejected_before_opening_upstream(server, monkeypatch):
     finally:
         server.tunnels.release()
         client.close()
+
+
+def test_capacity_uses_configured_limit_and_reports_idle_zero(server):
+    assert server.relay_metrics()["active"] == 0
+    server.record_relay("active", 1)
+    snapshot = server.relay_metrics()
+    assert snapshot["max_tunnels"] == snapshot["active"] == 1
+    server.record_relay("active", -1)
+    assert server.relay_metrics()["max_tunnels"] == 1

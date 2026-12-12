@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, Card, Descriptions, Space, Tag, Typography } from "@/components/ui";
-import { ShieldCheck } from "lucide-react";
+import { Alert, Button, Descriptions, Drawer, Tag } from "@/components/ui";
+import { Clock3, Info, KeyRound, ShieldCheck, UserRound } from "lucide-react";
 import { useOperationFeedback } from "../../components/operationFeedback";
 import { fetchEsiLoginStatus, fetchEsiStatus, startEsiLogin } from "./api";
 import type { EsiAuthStatus, EsiLoginSnapshot } from "./types";
@@ -18,6 +18,7 @@ export function EsiAuthPanel() {
   const [loading, setLoading] = useState(true);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
+  const [infoOpen, setInfoOpen] = useState(false);
   const mounted = useRef(true);
 
   const load = useCallback(async () => {
@@ -70,32 +71,39 @@ export function EsiAuthPanel() {
   const authenticated = !!status?.authenticated;
   const disabled = loading || starting || !status?.config?.client_id_configured;
 
+  const pending = login?.status === "pending";
+  const state = error ? "读取失败" : loading ? "加载中" : pending ? "等待授权"
+    : status?.expired ? "令牌过期" : authenticated ? "已连接" : "未连接";
+
   return (
-    <Card className="ui-management-card" title={<Space><ShieldCheck aria-hidden="true" size={17} /><span>EVE ESI 授权（组织声望）</span></Space>}
-      extra={<Tag color={authenticated ? "green" : "orange"}>{authenticated ? "已连接" : login?.status === "pending" ? "等待 EVE 授权" : "未连接"}</Tag>}>
-      <Space direction="vertical" size={12} style={{ width: "100%" }}>
-        {error ? <Alert type="error" content={error} /> : null}
-        {status && !status.config?.client_id_configured ? (
-          <Alert type="warning" content="服务端尚未配置 EVE OAuth2 Client ID；配置后才能读取组织联系人声望。" />
-        ) : null}
-        {status?.expired ? <Tag color="orange">访问令牌已过期，将使用刷新令牌续期</Tag> : null}
-        <Descriptions size="small" column={{ xs: 1, sm: 2 }} data={[
-          { label: "组织声望读取", value: authenticated ? "服务端已启用" : "等待授权" },
-          { label: "角色 ID", value: authenticated && status?.character_id ? status.character_id : "—" },
-          { label: "令牌到期", value: formatExpiry(status?.expires_at) },
+    <section id="gateway-connection" className="esi-service" aria-label="ESI 授权">
+      <div className="esi-service-body">
+        <h2>
+          <ShieldCheck aria-hidden="true" />ESI 授权
+          <Tag color={authenticated && !error && !pending && !status?.expired ? "green" : "orange"}>{state}</Tag>
+          <button type="button" className="esi-tool" title="授权详情" aria-label="授权详情"
+            aria-haspopup="dialog" onClick={() => setInfoOpen(true)}><Info aria-hidden="true" /></button>
+        </h2>
+        {error ? <Alert type="error" content={error} /> :
+          <div className="esi-caption">
+            {authenticated && <>
+              <span title="角色 ID"><UserRound aria-hidden="true" /><span className="esi-metric-label">角色 ID</span><strong>{status?.character_id ?? "—"}</strong></span>
+              <span title="令牌到期"><Clock3 aria-hidden="true" /><span className="esi-metric-label">令牌到期</span><strong>{formatExpiry(status?.expires_at)}</strong></span>
+            </>}
+            {!authenticated && status && <span>{status.config?.client_id_configured ? "组织声望" : "未配置 OAuth Client ID"}</span>}
+          </div>}
+      </div>
+      <Button variant="outline" icon={<KeyRound />} loading={starting} disabled={disabled}
+        onClick={() => void beginLogin()}>{authenticated ? "重新授权" : "连接 EVE"}</Button>
+      <Drawer title="授权详情" open={infoOpen} onClose={() => setInfoOpen(false)} className="esi-drawer">
+        <Descriptions column={1} data={[
+          { label: "用途", value: "读取组织联系人声望" },
+          { label: "令牌存储", value: status?.config?.token_storage || "服务端配置" },
+          { label: "回调地址", value: status?.config?.redirect_uri || "未配置" },
         ]} />
-        <Button variant="default" loading={starting} disabled={disabled} onClick={() => void beginLogin()}>
-          {authenticated ? "重新授权 EVE 账号" : "连接 EVE 账号"}
-        </Button>
-        <details className="gateway-fold">
-          <summary>授权详情</summary>
-          <Descriptions column={1} data={[
-            { label: "令牌存储", value: status?.config?.token_storage || "服务端配置" },
-            { label: "回调地址", value: status?.config?.redirect_uri || "未配置" },
-          ]} />
-          <Typography.Paragraph type="secondary">授权仅用于服务端读取联系人关系。令牌保存在服务端。</Typography.Paragraph>
-        </details>
-      </Space>
-    </Card>
+        {status?.expired && <Alert type="warning" content="访问令牌已过期，将自动续期。" />}
+        {status && !status.config?.client_id_configured && <Alert type="warning" content="请在服务端配置 EVE OAuth2 Client ID。" />}
+      </Drawer>
+    </section>
   );
 }

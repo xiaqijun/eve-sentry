@@ -12,8 +12,9 @@ from http import HTTPStatus
 from http.cookies import SimpleCookie
 from ipaddress import ip_address
 from typing import Any
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote, urlsplit
 
+from app.esi.personnel_policy import timestamp
 from app.server import seat_errors
 from app.server.auth import (
     LOCAL_CLIENT_KEY_TYPE,
@@ -585,6 +586,7 @@ class AuthHttpMixin:
             "/api/v1/admin/esi-gateway",
             "/api/v1/admin/esi-gateway/settings",
             "/api/v1/admin/personnel-settings",
+            "/api/v1/admin/personnel-activity",
             "/api/v1/admin/seat-integration",
             "/api/v1/admin/seat-integration/activity",
             "/api/v1/admin/seat-integration/usage",
@@ -640,6 +642,9 @@ class AuthHttpMixin:
             return True
         if path == "/api/v1/admin/users":
             self._send_json({"users": service.list_users()})
+            return True
+        if path == "/api/v1/admin/personnel-activity":
+            self._handle_personnel_activity(principal)
             return True
         if path == "/api/v1/admin/personnel-settings":
             try:
@@ -858,6 +863,38 @@ class AuthHttpMixin:
             self._send_auth_json({"settings": view})
         except (AuthError, ValueError, json.JSONDecodeError) as exc:
             self._send_auth_exception(exc)
+
+    def _handle_personnel_activity(self, principal: AuthPrincipal) -> None:
+        if not principal.is_admin:
+            self._send_auth_error(AuthError("需要管理员权限", 403, "admin_required"))
+            return
+        try:
+            query = parse_qs(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=2)
+            if set(query) - {"tier", "cursor"} or any(len(values) != 1 for values in query.values()):
+                raise ValueError
+            tier = int(query["tier"][0])
+            if tier not in range(1, 6):
+                raise ValueError
+            before = None
+            if "cursor" in query:
+                seen, character = query["cursor"][0].split(",")
+                character_id = int(character)
+                if not 0 < character_id < 2**63:
+                    raise ValueError
+                before = (timestamp(float(seen)), character_id)
+        except (ValueError, KeyError):
+            self._send_auth_error(AuthError("活跃分组或分页参数无效", 400, "invalid_personnel_activity"))
+            return
+        runtime = getattr(self._store(), "_personnel_runtime", None)
+        if runtime is None:
+            self._send_auth_error(AuthError("人员档案未启用", 409, "personnel_disabled"))
+            return
+        try:
+            result = runtime.activity_page(tier, before)
+        except Exception:
+            self._send_auth_error(AuthError("暂时无法读取人员名单", 503, "personnel_activity_unavailable"))
+            return
+        self._send_auth_json(result)
 
     def _personnel_settings(self):
         settings = getattr(self._store(), "_personnel_settings", None)

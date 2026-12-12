@@ -18,7 +18,7 @@ def test_health_includes_sanitized_relay_counts_without_triggering_probe(monkeyp
     transport = client()
     relay = {
         "busy": 3, "rejected": 1, "busy_5m": 0, "rejected_5m": 1, "stream_errors_5m": True,
-        "connect_errors_5m": -1, "token": 444, "active": 2,
+        "connect_errors_5m": -1, "token": 444, "active": 2, "max_tunnels": 6,
     }
     connection = Connection([Response(json.dumps(health(relay=relay)).encode())])
     monkeypatch.setattr("app.esi.gateway_observation.http.client.HTTPConnection", lambda *a, **kw: connection)
@@ -27,7 +27,7 @@ def test_health_includes_sanitized_relay_counts_without_triggering_probe(monkeyp
         result = transport_gateway(transport)
         assert result["probe"] == {"status": "pending", "successes": 0, "attempts": 0}
         assert result["health"]["relay"] == {
-            "busy": 3, "rejected": 1, "busy_5m": 0, "rejected_5m": 1, "active": 2,
+            "busy": 3, "rejected": 1, "busy_5m": 0, "rejected_5m": 1, "active": 2, "max_tunnels": 6,
         }
     assert transport.relay_probe is None
 
@@ -99,6 +99,9 @@ def test_probe_yields_to_business_and_honors_shared_backoff(monkeypatch):
     now[0] += 90
     assert probe.run_once() == 210
     assert probe.snapshot()["attempts"] == len(upstream.requests) == 1
+    assert probe.snapshot()["consecutive_failures"] == 1
+    assert len(probe.snapshot()["history"]) == 1
+    assert probe.snapshot()["last_success_at"] is None
     assert pool.rate_limit_snapshot()["cooldown_blocks"] == 0
 
 
@@ -147,3 +150,42 @@ def test_direct_and_legacy_clients_do_not_start_background_probe():
     for transport in (None, object(), TransportEsiClient(EsiConnections())):
         with monitor_relay(transport):
             assert not hasattr(transport, "relay_probe")
+
+
+def test_probe_history_is_bounded_and_busy_preserves_streak_and_last_success(monkeypatch):
+    transport = client()
+    probe = RelayProbe(transport)
+    outcomes = iter(["ok", "transport", "busy", "invalid_response"] + ["transport"] * 12 + ["ok"])
+    monkeypatch.setattr(probe, "_check", lambda: next(outcomes))
+    probe.run_once()
+    success = probe.snapshot()
+    assert success["consecutive_failures"] == 0
+    assert success["last_success_at"] == success["checked_at"]
+    probe.run_once()
+    failed = probe.snapshot()
+    assert probe.run_once() == 15
+    skipped = probe.snapshot()
+    assert skipped["history"] == failed["history"]
+    assert skipped["consecutive_failures"] == 1
+    assert [entry["status"] for entry in skipped["history"]] == ["ok", "transport"]
+    assert all(set(entry) == {"status", "checked_at", "elapsed_ms"} for entry in skipped["history"])
+    skipped["history"][-1]["status"] = "ok"
+    assert probe.snapshot()["history"][-1]["status"] == "transport"
+    for _ in range(13):
+        probe.run_once()
+    streak = probe.snapshot()
+    assert len(streak["history"]) == 12
+    assert streak["consecutive_failures"] == 14
+    assert streak["last_success_at"] == success["checked_at"]
+    probe.run_once()
+    recovered = probe.snapshot()
+    assert recovered["consecutive_failures"] == 0
+    assert recovered["last_success_at"] == recovered["checked_at"]
+    assert recovered["history"][-1]["status"] == "ok"
+    transport.connections.set_relay(("10.1.2.4", 8787, "x" * 32))
+    assert probe.snapshot() == {"status": "pending", "attempts": 0, "successes": 0}
+    monkeypatch.setattr(probe, "_check", lambda: "transport")
+    probe.run_once()
+    fresh = probe.snapshot()
+    assert len(fresh["history"]) == fresh["consecutive_failures"] == 1
+    assert fresh["last_success_at"] is None

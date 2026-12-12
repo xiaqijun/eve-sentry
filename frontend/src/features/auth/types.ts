@@ -95,7 +95,7 @@ export interface AdminClientsSnapshot {
 export interface EsiGatewayHealth {
   transport_mode?: "relay" | "dual";
   relay?: Partial<Record<
-    "requests" | "attempts" | "active" | "connected" | "connect_errors" | "stream_errors" | "busy" | "rejected"
+    "requests" | "attempts" | "active" | "max_tunnels" | "connected" | "connect_errors" | "stream_errors" | "busy" | "rejected"
     | "busy_5m" | "rejected_5m" | "connect_errors_5m" | "stream_errors_5m", number
   >>;
   ok?: boolean;
@@ -130,6 +130,8 @@ export interface EsiGatewayHealth {
   }>;
 }
 
+type ProbeResult = "ok" | "transport" | "rate_limited" | "upstream_http" | "invalid_response" | "internal";
+
 export interface EsiGatewaySnapshot {
   transport_metrics?: {
     requests: number;
@@ -150,7 +152,10 @@ export interface EsiGatewaySnapshot {
       operations: Record<string, number>;
     };
     probe?: {
-      status: "pending" | "ok" | "busy" | "transport" | "rate_limited" | "upstream_http" | "invalid_response" | "internal";
+      status: "pending" | "busy" | ProbeResult;
+      history?: Array<{ checked_at: string; elapsed_ms: number; status: ProbeResult }>;
+      consecutive_failures?: number;
+      last_success_at?: string | null;
       checked_at?: string;
       elapsed_ms?: number;
       attempts: number;
@@ -168,6 +173,7 @@ export interface EsiGatewaySnapshot {
       mode?: "shadow" | "on";
       profiles?: number;
       hot_profiles?: number;
+      activity_counts?: number[];
       pending_names?: number;
       background_slots?: number;
       degraded?: boolean;

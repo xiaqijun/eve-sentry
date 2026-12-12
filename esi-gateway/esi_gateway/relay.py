@@ -158,7 +158,8 @@ class RelayGatewayServer(ThreadingHTTPServer):
             raise ValueError("invalid relay limits or mode")
         self.state, self.transport_mode = state, transport_mode
         self.metrics_lock = threading.Lock()
-        self.metrics = Counter()
+        self.max_tunnels = max_tunnels
+        self.metrics = Counter(active=0)
         self.error_buckets = deque(maxlen=300)
         self.tunnels = threading.BoundedSemaphore(max_tunnels)
         self.workers = threading.BoundedSemaphore(max_tunnels + 8)
@@ -180,7 +181,7 @@ class RelayGatewayServer(ThreadingHTTPServer):
             for second, counts in self.error_buckets:
                 if second > cutoff:
                     recent.update(counts)
-            result = dict(self.metrics)
+            result = {**self.metrics, "max_tunnels": self.max_tunnels}
             for key in RELAY_ERRORS:
                 result[key] = self.metrics[key]
                 result[f"{key}_5m"] = recent[key]

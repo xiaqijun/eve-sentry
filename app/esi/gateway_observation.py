@@ -102,6 +102,9 @@ def transport_gateway(client):
             and type(value) is int
             and value >= 0
         }
+        limit = relay.get("max_tunnels")
+        if type(limit) is int and limit > 0:
+            counts["max_tunnels"] = limit
         result.update(
             reachable=True,
             health={
