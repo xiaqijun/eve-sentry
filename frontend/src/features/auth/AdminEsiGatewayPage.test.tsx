@@ -564,6 +564,42 @@ describe("AdminEsiGatewayPage", () => {
     expect(container).not.toHaveTextContent("最近上游延迟");
   });
 
+  it("separates Relay reachability, upstream probes and recent errors from cumulative counts", async () => {
+    fetchEsiGatewayMock.mockResolvedValue({ ...snapshot, gateway: {
+      ...snapshot.gateway, transport_mode: "relay",
+      health: { relay: { busy: 44, busy_5m: 3, rejected: 11, rejected_5m: 0, stream_errors: 2 } },
+      probe: { status: "transport", elapsed_ms: 253, attempts: 4, successes: 3 },
+      rate_limits: { http_420: 2, http_429: 5, remaining_seconds: 93, cooldown_blocks: 24,
+        operations: { get_system: 7 }, blocked_operations: { get_system: 2, get_character: 22 } },
+    } });
+    await renderPage();
+    expect(container).toHaveTextContent("Relay 网关在线");
+    expect(container).toHaveTextContent("限流冷却剩余 93 秒，探测暂停");
+    const runtime = await showDetails();
+    expect(runtime).toHaveTextContent("连接或传输失败");
+    expect(runtime).toHaveTextContent("253 ms");
+    expect(runtime).toHaveTextContent("75%（3/4）");
+    const errors = await showDetails("gateway-errors");
+    expect(errors).toHaveTextContent("隧道繁忙3 / 44");
+    expect(errors).toHaveTextContent("连接拒绝0 / 11");
+    expect(errors).toHaveTextContent("流传输异常— / 2");
+    expect(errors).toHaveTextContent("HTTP 4202");
+    expect(errors).toHaveTextContent("HTTP 4295");
+    expect(errors).toHaveTextContent("冷却拦截24");
+    expect(errors).toHaveTextContent("get_system7 次限流 · 2 次拦截");
+    expect(errors).toHaveTextContent("get_character22 次拦截");
+  });
+
+  it("keeps old relay responses without probe and rolling counters readable", async () => {
+    fetchEsiGatewayMock.mockResolvedValue({ ...snapshot, gateway: {
+      ...snapshot.gateway, transport_mode: "relay", health: { relay: { busy: 8 } },
+    } });
+    await renderPage();
+    expect(await showDetails()).toHaveTextContent("探测成功率—");
+    expect(await showDetails("gateway-errors")).toHaveTextContent("隧道繁忙— / 8");
+    expect(container).not.toHaveTextContent("探测暂停");
+  });
+
   it("distinguishes direct transport from an unavailable relay", async () => {
     fetchEsiGatewayMock.mockResolvedValue({ ...snapshot, gateway: {
       configured: false, reachable: false, transport_mode: "direct",

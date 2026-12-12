@@ -94,7 +94,10 @@ export interface AdminClientsSnapshot {
 
 export interface EsiGatewayHealth {
   transport_mode?: "relay" | "dual";
-  relay?: Partial<Record<"requests" | "attempts" | "active" | "connected" | "connect_errors" | "stream_errors", number>>;
+  relay?: Partial<Record<
+    "requests" | "attempts" | "active" | "connected" | "connect_errors" | "stream_errors" | "busy" | "rejected"
+    | "busy_5m" | "rejected_5m" | "connect_errors_5m" | "stream_errors_5m", number
+  >>;
   ok?: boolean;
   service?: string;
   version?: string;
@@ -138,6 +141,21 @@ export interface EsiGatewaySnapshot {
   };
   gateway: {
     transport_mode?: "legacy" | "direct" | "relay";
+    rate_limits?: {
+      http_420: number;
+      http_429: number;
+      cooldown_blocks: number;
+      blocked_operations?: Record<string, number>;
+      remaining_seconds: number;
+      operations: Record<string, number>;
+    };
+    probe?: {
+      status: "pending" | "ok" | "busy" | "transport" | "rate_limited" | "upstream_http" | "invalid_response" | "internal";
+      checked_at?: string;
+      elapsed_ms?: number;
+      attempts: number;
+      successes: number;
+    };
     configured: boolean;
     reachable: boolean;
     url?: string;

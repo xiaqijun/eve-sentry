@@ -42,6 +42,10 @@ def transport_gateway(client):
     }
     if not relay_host:
         return result
+    result["rate_limits"] = pool.rate_limit_snapshot()
+    probe = getattr(client, "relay_probe", None)
+    if probe is not None:
+        result["probe"] = probe.snapshot()
     host = f"[{relay_host}]" if ":" in relay_host else relay_host
     result["url"] = f"http://{host}:{relay_port}"
     connection = http.client.HTTPConnection(relay_host, relay_port, timeout=2)
@@ -86,8 +90,14 @@ def transport_gateway(client):
                 "attempts",
                 "active",
                 "connected",
+                "busy",
+                "rejected",
                 "connect_errors",
                 "stream_errors",
+                "busy_5m",
+                "rejected_5m",
+                "connect_errors_5m",
+                "stream_errors_5m",
             }
             and type(value) is int
             and value >= 0
