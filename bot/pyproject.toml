@@ -41,6 +41,9 @@ eve-risk-configure-qq-panel = "eve_risk.qq_panel:main"
 [tool.hatch.build.targets.wheel]
 packages = ["src/eve_risk"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"../app/combat_analysis" = "app/combat_analysis"
+
 [tool.pytest.ini_options]
 addopts = "-q"
 asyncio_mode = "auto"

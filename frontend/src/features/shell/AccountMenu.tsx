@@ -99,7 +99,7 @@ export function AccountMenu() {
 
       {open ? (
         <FormDialog title="账号设置" close={close} returnFocusRef={trigger} busy={dialogBusy} disabled={!canUpdatePassword} submitLabel="更新密码"
-          className="sentry-account-form" showSubmit={administrator} onSubmit={updatePassword}
+          className="sentry-account-form workspace-controls" showSubmit={administrator} onSubmit={updatePassword}
           extraActions={<Button type="button" icon={<LogOut size={15} />} disabled={dialogBusy} status="danger" variant="outline"
             onClick={() => void signOut()}>退出登录</Button>}>
           <div className="sentry-account-heading">

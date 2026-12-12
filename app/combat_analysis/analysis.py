@@ -6,8 +6,8 @@ from datetime import UTC, date, datetime, timedelta
 from statistics import median
 from zoneinfo import ZoneInfo
 
-from eve_risk.doctrines import identify_doctrines
-from eve_risk.domain import (
+from app.combat_analysis.doctrines import identify_doctrines
+from app.combat_analysis.domain import (
     AnalysisReport,
     AssociateCandidate,
     CharacterIdentity,

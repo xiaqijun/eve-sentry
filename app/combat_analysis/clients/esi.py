@@ -8,10 +8,10 @@ from datetime import datetime
 
 import httpx
 
-from eve_risk.clients.base import ExternalServiceError, request_with_retries
-from eve_risk.domain import CharacterIdentity, ShipTypeInfo
-from eve_risk.sde import SDELocalization
-from eve_risk.ship_roles import ShipRoleClassifier
+from app.combat_analysis.clients.base import ExternalServiceError, request_with_retries
+from app.combat_analysis.domain import CharacterIdentity, ShipTypeInfo
+from app.combat_analysis.sde import SDELocalization
+from app.combat_analysis.ship_roles import ShipRoleClassifier
 
 
 class ESIClient:
@@ -166,14 +166,17 @@ class ESIClient:
     async def fetch_ship_types(self, type_ids: Iterable[int]) -> dict[int, ShipTypeInfo]:
         unique = list(dict.fromkeys(int(type_id) for type_id in type_ids if type_id))
         missing = [type_id for type_id in unique if type_id not in self._type_cache]
-        results = await asyncio.gather(
-            *(self._ship_type(type_id) for type_id in missing), return_exceptions=True
+        async def fetch_and_remember(type_id: int) -> None:
+            self._type_cache[type_id] = await self._ship_type(type_id)
+
+        await asyncio.gather(
+            *(fetch_and_remember(type_id) for type_id in missing), return_exceptions=True
         )
-        for type_id, result in zip(missing, results, strict=True):
-            if isinstance(result, ShipTypeInfo):
-                self._type_cache[type_id] = result
+        return self.cached_ship_types(unique)
+
+    def cached_ship_types(self, type_ids: Iterable[int]) -> dict[int, ShipTypeInfo]:
         return {
-            type_id: self._type_cache[type_id] for type_id in unique if type_id in self._type_cache
+            type_id: self._type_cache[type_id] for type_id in type_ids if type_id in self._type_cache
         }
 
     async def _character_detail(self, character_id: int) -> dict[str, object]:

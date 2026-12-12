@@ -5,11 +5,13 @@ on:
     branches: [main]
     paths:
       - "bot/**"
+      - "app/combat_analysis/**"
       - ".github/workflows/deploy-bot.yml"
   push:
     branches: [main]
     paths:
       - "bot/**"
+      - "app/combat_analysis/**"
       - ".github/workflows/deploy-bot.yml"
   workflow_dispatch:
 

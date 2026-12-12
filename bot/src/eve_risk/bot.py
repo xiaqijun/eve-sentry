@@ -7,7 +7,7 @@ import re
 import threading
 import time
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import botpy
 import httpx
@@ -15,7 +15,6 @@ import uvicorn
 from botpy.message import GroupMessage
 from redis.asyncio import Redis
 
-from eve_risk.admission import AdmissionController, AdmissionResult
 from eve_risk.alerts import (
     EveSentryAlertRelay,
     alert_subscription_action,
@@ -23,14 +22,8 @@ from eve_risk.alerts import (
 )
 from eve_risk.clients.qq import QQOpenAPIClient
 from eve_risk.config import Settings, get_settings
-from eve_risk.domain import AnalysisRequest
 from eve_risk.health import app as health_app
-from eve_risk.parser import (
-    RosterParseError,
-    is_analysis_command,
-    is_help_command,
-    parse_roster,
-)
+from eve_risk.parser import COMMAND_RE, is_help_command, normalize_command_content
 from eve_risk.query_history import recall_query, remember_query
 from eve_risk.query_presets import (
     PRESET_HELP,
@@ -40,7 +33,6 @@ from eve_risk.query_presets import (
     QueryPresetStore,
     parse_preset_command,
 )
-from eve_risk.queueing import AnalysisQueue
 from eve_risk.sentry_status import (
     EmbeddedSentryStatusSource,
     EveSentryStatusClient,
@@ -64,10 +56,7 @@ from eve_risk.storage import create_session_factory
 logger = logging.getLogger(__name__)
 
 HELP_TEXT = (
-    "EVE 敌对舰队分析（Tranquility）\n"
-    "用法：@机器人 分析可分析当前预警中的已确认人员；也可在分析后输入角色名。\n"
-    "多人会分别生成报告，角色名支持换行、逗号或分号分隔。\n"
-    "一次最多 30 人，默认分析近 90 天公开战报。\n"
+    "角色分析已移至 EVE Sentry Web 预警平台。\n"
     "预警：@机器人 开启预警 / 关闭预警 / 预警状态。\n"
     "开服通知：服务器开服时按群发送普通消息，不再单独 @ 成员。\n"
     "查询菜单：@机器人 查询。\n"
@@ -78,12 +67,6 @@ HELP_TEXT = (
     "快捷预设：预设 监控 Alice / 预设 监控 星系 S-KSWL；预设列表；删除预设 编号。\n"
     "上线监测：上线监测 人员/军团/联盟 名称 间隔（最低 30 秒）。"
 )
-
-ADMISSION_MESSAGES = {
-    AdmissionResult.MEMBER_RATE: "请求过于频繁，同一成员 60 秒内只能提交一次。",
-    AdmissionResult.GROUP_BUSY: "本群已有分析任务，请等待当前任务完成。",
-    AdmissionResult.GLOBAL_BUSY: "机器人当前任务较多，请稍后重试。",
-}
 
 
 def query_keyboard_content(presets: list[QueryPreset] | None = None) -> dict[str, object]:
@@ -166,14 +149,6 @@ class RiskBotClient(botpy.Client):
             settings.qq_token_url,
             settings.qq_api_base_url,
         )
-        self.admission = AdmissionController(
-            self.redis,
-            context_ttl=settings.qq_context_ttl_seconds,
-            member_ttl=settings.member_rate_limit_seconds,
-            group_ttl=settings.group_job_ttl_seconds,
-            max_jobs=settings.global_max_jobs,
-        )
-        self.queue = AnalysisQueue(settings.redis_url)
         self.sentry_status = EveSentryStatusClient(
             self.http_client,
             settings.eve_sentry_events_url,
@@ -233,7 +208,7 @@ class RiskBotClient(botpy.Client):
             await super().close()
         finally:
             await asyncio.gather(
-                self.http_client.aclose(), self.redis.aclose(), self.queue.close(),
+                self.http_client.aclose(), self.redis.aclose(),
                 self.watch_engine.dispose(), return_exceptions=True,
             )
 
@@ -436,115 +411,14 @@ class RiskBotClient(botpy.Client):
                 )
                 await self.qq.send_text(group_openid, msg_id, reply, msg_seq=1)
             return
-        if is_analysis_command(content):
-            names = await self.alert_relay.current_analysis_names(
-                self.settings.max_characters
-            )
-            if not names:
-                await self.qq.send_text(
-                    group_openid,
-                    msg_id,
-                    "当前没有已确认的敌对人员可供分析。",
-                    msg_seq=1,
-                )
-                return
-        else:
-            try:
-                names = parse_roster(content, self.settings.max_characters)
-            except RosterParseError as exc:
-                await self.qq.send_text(group_openid, msg_id, str(exc), msg_seq=1)
-                return
-
-        batch_id = f"message:{msg_id}" if len(names) > 1 else None
-        admitted = 0
-        first_failure: AdmissionResult | None = None
-        enqueue_failed = False
-        for index, name in enumerate(names):
-            now = datetime.now(UTC)
-            request_id = str(uuid.uuid4())
-            request = AnalysisRequest(
-                request_id=request_id,
-                msg_id=msg_id,
-                group_openid=group_openid,
-                member_openid=member_openid,
-                character_names=[name],
-                received_at=now,
-                fetch_deadline_at=now
-                + timedelta(seconds=self.settings.analysis_fetch_deadline_seconds),
-                reply_deadline_at=now
-                + timedelta(seconds=self.settings.analysis_reply_deadline_seconds),
-                reply_seq=index + 1,
-                admission_batch_id=batch_id,
-            )
-            if batch_id is None:
-                result = await self.admission.admit(
-                    job_id=request_id,
-                    msg_id=msg_id,
-                    member_openid=member_openid,
-                    group_openid=group_openid,
-                    now_epoch=int(now.timestamp()),
-                    deadline_epoch=int(request.reply_deadline_at.timestamp()),
-                )
-            else:
-                result = await self.admission.admit_batch(
-                    job_id=request_id,
-                    msg_id=f"{msg_id}:{index}",
-                    member_openid=member_openid,
-                    group_openid=group_openid,
-                    batch_id=batch_id,
-                    now_epoch=int(now.timestamp()),
-                    deadline_epoch=int(request.reply_deadline_at.timestamp()),
-                )
-            if result == AdmissionResult.DUPLICATE:
-                continue
-            if result != AdmissionResult.OK:
-                first_failure = first_failure or result
-                break
-
-            try:
-                await self.queue.enqueue(request)
-            except Exception:
-                enqueue_failed = True
-                if request.admission_batch_id:
-                    await self.admission.release(
-                        request_id, group_openid, request.admission_batch_id
-                    )
-                else:
-                    await self.admission.release(request_id, group_openid)
-                logger.exception("request_id=%s enqueue_failed", request_id)
-                break
-            admitted += 1
-            logger.info(
-                "request_id=%s admitted character=%s batch=%s",
-                request_id,
-                name,
-                batch_id or "none",
-            )
-
-        if admitted:
-            if first_failure is not None or enqueue_failed:
-                logger.warning(
-                    "analysis batch partially admitted group=%s admitted=%d total=%d",
-                    group_openid,
-                    admitted,
-                    len(names),
-                )
+        if COMMAND_RE.match(normalize_command_content(content)):
+            reply = "角色分析已移至 EVE Sentry Web 预警平台。"
+            public_url = self.settings.eve_sentry_public_url.strip().rstrip("/")
+            if public_url:
+                reply = f"{reply}\n{public_url}/combat-analysis"
+            await self.qq.send_text(group_openid, msg_id, reply, msg_seq=1)
             return
-        if first_failure is not None:
-            await self.qq.send_text(
-                group_openid,
-                msg_id,
-                ADMISSION_MESSAGES[first_failure],
-                msg_seq=1,
-            )
-            return
-        if enqueue_failed:
-            await self.qq.send_text(
-                group_openid,
-                msg_id,
-                "任务创建失败，请稍后重试。",
-                msg_seq=1,
-            )
+        await self.qq.send_text(group_openid, msg_id, "发送「帮助」查看可用指令。", msg_seq=1)
 
     async def _handle_preset_command(
         self, command: PresetCommand, *, group_openid: str, member_openid: str, msg_id: str,

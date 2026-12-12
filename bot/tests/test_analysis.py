@@ -1,7 +1,7 @@
 from datetime import timedelta
 
-from eve_risk.analysis import FleetAnalyzer
-from eve_risk.domain import (
+from app.combat_analysis.analysis import FleetAnalyzer
+from app.combat_analysis.domain import (
     CharacterIdentity,
     Killmail,
     Participant,

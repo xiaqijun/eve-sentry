@@ -222,7 +222,7 @@ export function WorkbenchPage() {
     <div className="sentry-map-workspace">
       <WindowToolbar><header className="sentry-map-controls">
         <h1 className="sentry-map-title">星图态势</h1>
-        <div className="sentry-map-tools" role="group" aria-label="星图工具">
+        <div className="sentry-map-tools workspace-controls" role="group" aria-label="星图工具">
           <span className="map-location-slot" ref={setLocationSlot} />
           <Select value={String(hops)} onValueChange={value => selectActivityHops(Number(value))}>
             <SelectTrigger className="star-jump-control" aria-label="活动周边跳数">
@@ -260,7 +260,7 @@ export function WorkbenchPage() {
         </Alert>
       ) : null}
 
-      <section className="star-map-stage sentry-map-stage" id="workbench-map-panel" aria-label="星图工作区">
+      <section className="star-map-stage sentry-map-stage workspace-panel" id="workbench-map-panel" aria-label="星图工作区">
         <TacticalStarMap
           fitSignal={fitSignal}
           topologyReady={Boolean(topology.data)}

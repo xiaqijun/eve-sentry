@@ -252,7 +252,7 @@ export function DashboardPage() {
   ];
 
   const actions = (
-    <div className="workspace-page-actions dashboard-actions">
+    <div className="workspace-page-actions dashboard-actions workspace-controls">
       <Button variant="ghost" size="icon" asChild>
         <a href="#coverage" title="跳到监控覆盖" aria-label="跳到监控覆盖"
           onClick={() => coverageRef.current?.focus({ preventScroll: true })}>
@@ -294,8 +294,8 @@ export function DashboardPage() {
         </div>}
         {!desktop && <div className="overview-mobile-tools">{status}{actions}</div>}
         <div className="overview-columns">
-          <Card className="overview-card overview-systems" role="region" aria-labelledby="live-system-heading">
-            <CardHeader className="overview-panel-header overview-systems-header">
+          <Card className="workspace-panel overview-card overview-systems" role="region" aria-labelledby="live-system-heading">
+            <CardHeader className="workspace-panel-heading overview-panel-header overview-systems-header">
               <CardTitle><h2 id="live-system-heading"><CircleDot size={17} aria-hidden="true" />当前敌对星系</h2></CardTitle>
               <div className="overview-metrics" role="group" aria-label="当前敌情统计">
                 <div className="overview-metric" data-active={currentHostiles > 0} title="敌对人数">
@@ -345,8 +345,8 @@ export function DashboardPage() {
               ) : <OverviewEmpty icon={CircleDot}>{systemEmptyLabel}</OverviewEmpty>}
             </CardContent>
           </Card>
-          <Card className="overview-card overview-events" role="region" aria-labelledby="live-events-heading">
-            <CardHeader className="overview-panel-header">
+          <Card className="workspace-panel overview-card overview-events" role="region" aria-labelledby="live-events-heading">
+            <CardHeader className="workspace-panel-heading overview-panel-header">
               <CardTitle><h2 id="live-events-heading" ref={eventsHeading} tabIndex={-1}><ShieldAlert size={17} aria-hidden="true" />最新告警事件</h2></CardTitle>
             </CardHeader>
             <CardContent className="overview-panel-body">
@@ -389,8 +389,8 @@ export function DashboardPage() {
           </Card>
         </div>
       </section>
-      <Card className="overview-card overview-coverage" role="region" aria-labelledby="coverage-heading">
-        <CardHeader className="overview-panel-header overview-coverage-header" id="coverage" ref={coverageRef} tabIndex={-1}>
+      <Card className="workspace-panel overview-card overview-coverage" role="region" aria-labelledby="coverage-heading">
+        <CardHeader className="workspace-panel-heading overview-panel-header overview-coverage-header" id="coverage" ref={coverageRef} tabIndex={-1}>
           <div className="coverage-label">
             <CardTitle><h2 id="coverage-heading"><MonitorCheck size={17} aria-hidden="true" />监控覆盖</h2></CardTitle>
             {abnormalNodes > 0 && <span className="coverage-warning">异常节点 <b>{abnormalNodes}</b></span>}
@@ -404,7 +404,7 @@ export function DashboardPage() {
         <CardContent className="overview-panel-body overview-coverage-content">
           {clients.length > 0 ? (
             <div className="overview-coverage-list" role="region" aria-label="监控节点列表" tabIndex={0}>
-              <Table<ClientStatusRow> border={false} columns={clientColumns} data={clients} rowKey="id" />
+              <Table<ClientStatusRow> className="workspace-data-table" border={false} columns={clientColumns} data={clients} rowKey="id" />
             </div>
           ) : <OverviewEmpty icon={MonitorCheck}>{hasData ? "暂无监控节点" : initialFeedback}</OverviewEmpty>}
         </CardContent>

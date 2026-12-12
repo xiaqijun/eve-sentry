@@ -2633,12 +2633,12 @@ body[data-theme="dark"] .management-account-password {
   border-color: var(--theme-border);
 }
 
-body[data-theme="dark"] .ui-table-th,
-body[data-theme="dark"] .ui-table-tr:nth-child(even) .ui-table-td {
+body[data-theme="dark"] .ui-table-th:not(:where(.workspace-data-table *)),
+body[data-theme="dark"] .ui-table-tr:nth-child(even) .ui-table-td:not(:where(.workspace-data-table *)) {
   background: #142127;
 }
 
-body[data-theme="dark"] .ui-table-tr:hover .ui-table-td {
+body[data-theme="dark"] .ui-table-tr:hover .ui-table-td:not(:where(.workspace-data-table *)) {
   background: #1a3035;
 }
 

@@ -42,7 +42,6 @@ async def client():
     client = RiskBotClient(intents=botpy.Intents(public_messages=True), bot_log=False)
     original_redis = client.redis
     client.redis = fakeredis.aioredis.FakeRedis()
-    client.queue.enqueue = AsyncMock()
     client.qq.send_text = AsyncMock(return_value={"id": "reply"})
     client.qq.send_markdown = AsyncMock(return_value={"id": "menu"})
     client.qq.send_proactive_markdown = AsyncMock(return_value={"id": "result"})
@@ -80,7 +79,6 @@ async def test_repeat_requests_new_ocr_without_menu_and_deduplicates_delivery(cl
     assert all(call.args == ({"mode": "system_roster", "system_name": "S-KSWL"},) for call in calls)
     assert client.sentry_status.wait_ocr_query_payload.await_count == 2
     client.qq.send_markdown.assert_not_awaited()
-    client.queue.enqueue.assert_not_awaited()
 
 
 @pytest.mark.parametrize("command", ["敌情", "节点"])
@@ -89,7 +87,6 @@ async def test_snapshot_shortcuts_and_repeat_never_start_ocr(client, command):
     await client.on_group_at_message_create(message("再查", "m2"))
     assert client.sentry_status.query.await_count == 2
     client.sentry_status.create_ocr_query.assert_not_awaited()
-    client.queue.enqueue.assert_not_awaited()
 
 
 @pytest.mark.parametrize(("group", "member"), [("g2", "u1"), ("g1", "u2")])
@@ -135,7 +132,6 @@ async def test_missing_target_never_sends_http_or_overwrites_history(client, com
     client.sentry_status.http.post.assert_not_awaited()
     assert "例如：" in client.qq.send_text.await_args.args[2]
     assert await recall_query(client.redis, "g1", "u1") is None
-    client.queue.enqueue.assert_not_awaited()
 
 
 @pytest.mark.parametrize("payload", [b"not json", b'{"mode":"filtered","name":""}',

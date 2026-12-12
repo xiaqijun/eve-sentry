@@ -73,7 +73,7 @@ body .ui-btn-primary:not(.ui-btn-status-danger, .ui-btn-status-warning, .ui-btn-
   line-height: 1.4;
 }
 
-body[data-theme] .management-content :is(.dashboard-card, .ui-management-card, .management-table-panel, .account-panel, .ui-summary-grid .ui-summary-card, .dashboard-kpis .ui-card) {
+body[data-theme] .management-content :is(.dashboard-card, .ui-management-card, .management-table-panel, .account-panel, .ui-summary-grid .ui-summary-card, .dashboard-kpis .ui-card):not(:where(.workspace-panel)) {
   border-color: var(--theme-border);
   border-radius: var(--theme-radius);
   background: var(--theme-surface);

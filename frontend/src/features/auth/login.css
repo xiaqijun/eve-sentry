@@ -74,11 +74,10 @@ body[data-theme="dark"] .sentry-login {
   letter-spacing: -.04em;
 }
 
-.sentry-login-form { display: grid; gap: 22px; }
+.sentry-login-form { --workspace-control-height: 44px; display: grid; gap: 22px; }
 .sentry-login-form .sentry-login-fields { gap: 16px; }
 .sentry-login-form .ui-form-item { margin: 0; }
 .sentry-login-form .ui-form-label-item { font-size: 13px; font-weight: 600; }
-.sentry-login-form :is(.ui-input, .ui-input-inner-wrapper, .ui-btn) { min-height: 44px; border-radius: 8px; }
 .sentry-login-form .ui-input-inner-wrapper { padding-inline-end: 0; }
 .sentry-login-form .ui-input-action {
   display: grid;

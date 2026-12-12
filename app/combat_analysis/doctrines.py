@@ -4,7 +4,7 @@ from collections import Counter
 from dataclasses import dataclass
 from statistics import median
 
-from eve_risk.domain import DoctrineMatch, ShipTypeInfo
+from app.combat_analysis.domain import DoctrineMatch, ShipTypeInfo
 
 
 @dataclass(frozen=True)

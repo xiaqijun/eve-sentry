@@ -21,7 +21,7 @@ export function GatewayMetricTable<Row extends { key: string }>({
 
   return (
     <div className="gateway-metric-table" ref={region} tabIndex={-1} role="region" aria-label={name.title}>
-      <Table<Row> rowKey="key" data={rows} loading={loading} pagination={false} noDataElement={empty}
+      <Table<Row> className="workspace-data-table" rowKey="key" data={rows} loading={loading} pagination={false} noDataElement={empty}
         columns={[
           { ...name, render: (_, row) => {
             const label = String(row[name.dataIndex]);

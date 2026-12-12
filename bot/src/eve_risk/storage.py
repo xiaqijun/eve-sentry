@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from app.combat_analysis.domain import CharacterIdentity, Killmail, ShipTypeInfo
 from sqlalchemy import (
     BigInteger,
     Boolean,
@@ -15,8 +16,6 @@ from sqlalchemy import (
 )
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
-
-from eve_risk.domain import CharacterIdentity, Killmail, ShipTypeInfo
 
 
 class Base(DeclarativeBase):

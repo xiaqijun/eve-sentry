@@ -1,5 +1,5 @@
-from eve_risk.domain import ShipRole
-from eve_risk.ship_roles import ShipRoleClassifier
+from app.combat_analysis.domain import ShipRole
+from app.combat_analysis.ship_roles import ShipRoleClassifier
 
 
 def test_role_classifier_uses_groups_and_combat_fallback() -> None:

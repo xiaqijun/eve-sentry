@@ -1,0 +1,186 @@
+/* Shared layouts for new and migrated management panels. */
+.workspace-panel {
+  min-inline-size: 0;
+  border: 1px solid var(--pane-line);
+  border-radius: var(--workspace-card-radius);
+  background: var(--pane-surface);
+  box-shadow: none;
+}
+
+body[data-theme] .management-content .workspace-panel {
+  box-shadow: none;
+}
+
+.workspace-panel-flush > .ui-card-body {
+  min-inline-size: 0;
+  padding: 0;
+}
+
+.workspace-panel-inset {
+  min-inline-size: 0;
+  padding: 12px var(--workspace-card-inset);
+}
+
+.workspace-panel-divider {
+  border-block-start: 1px solid var(--pane-line);
+}
+
+.workspace-controls [data-slot="field"] {
+  min-inline-size: 0;
+  gap: 6px;
+}
+
+.workspace-controls [data-slot="field-label"] {
+  color: var(--text-secondary);
+}
+
+.workspace-panel-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  min-block-size: var(--workspace-heading-height);
+  margin: 0;
+  padding: 6px var(--workspace-card-inset);
+  border-block-end: 1px solid var(--pane-line);
+  font-size: var(--workspace-panel-title-size);
+  font-weight: 600;
+}
+
+.workspace-panel-heading :is(h2, h3) {
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.workspace-controls :is(.ui-input-inner-wrapper, .ui-btn, .ui-select-trigger),
+.workspace-controls .ui-input:not(.ui-input-inner-wrapper .ui-input) {
+  min-block-size: var(--workspace-control-height);
+}
+
+.workspace-controls :where(.ui-form-item, [data-slot="field"]) .ui-select-trigger {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.workspace-panel-state {
+  display: grid;
+  min-block-size: clamp(11rem, 25svh, 16rem);
+  place-content: center;
+  justify-items: center;
+  padding: 16px var(--workspace-card-inset);
+}
+
+.workspace-panel-tabs[data-slot="tabs"] {
+  gap: 0;
+}
+
+.workspace-panel-tabs [data-slot="tabs-list"] {
+  justify-content: flex-start;
+  inline-size: 100%;
+  block-size: auto;
+  min-block-size: var(--workspace-heading-height);
+  gap: 8px;
+  padding: 0 var(--workspace-card-inset);
+  border-block-end: 1px solid var(--pane-line);
+}
+
+.workspace-panel-tabs [data-slot="tabs-trigger"] {
+  flex: 0 0 auto;
+  min-block-size: max(var(--workspace-control-height), calc(var(--workspace-heading-height) - 2px));
+  padding-inline: 8px;
+}
+
+.workspace-panel-tabs [data-slot="tabs-trigger"]::after {
+  inset-block-end: 0;
+}
+
+.workspace-panel-tabs [data-slot="tabs-content"]:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.workspace-data-table .ui-table-container {
+  padding: 0;
+}
+
+.workspace-data-table table {
+  inline-size: 100%;
+  table-layout: fixed;
+}
+
+.workspace-data-table :is(th, td) {
+  padding: 4px var(--workspace-card-inset);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+body[data-theme] .sentry-main .workspace-data-table thead th {
+  block-size: var(--workspace-table-heading-height);
+  border: 0;
+  border-block-end: 1px solid var(--pane-line);
+  background: var(--pane-well);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+body[data-theme] .sentry-main .workspace-data-table tbody :is(th, td) {
+  block-size: var(--workspace-row-height);
+  border-radius: 0;
+  border: 0;
+  border-block-end: 1px solid var(--pane-line);
+  background: transparent;
+}
+
+body[data-theme] .sentry-main .workspace-data-table tbody tr:focus-within :is(th, td) {
+  background: var(--pane-well);
+}
+
+@media (hover: hover) {
+  body[data-theme] .sentry-main .workspace-data-table tbody tr:hover :is(th, td) {
+    background: var(--pane-well);
+  }
+}
+
+.workspace-data-table .workspace-number {
+  display: block;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.workspace-stat-values dd {
+  font-size: var(--workspace-stat-size);
+  font-variant-numeric: tabular-nums;
+}
+
+.workspace-stat-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  background: var(--pane-well);
+}
+
+.workspace-stat-strip .workspace-metric {
+  padding: 9px var(--workspace-card-inset);
+}
+
+.workspace-stat-strip .workspace-metric:nth-child(even) {
+  border-inline-start: 1px solid var(--pane-line);
+}
+
+.workspace-stat-strip .workspace-metric:nth-child(n+3) {
+  border-block-start: 1px solid var(--pane-line);
+}
+
+@media (max-width: 600px) {
+  .workspace-data-table :is(th, td) {
+    padding-inline: 8px;
+  }
+
+  .workspace-data-table :is(th, td):first-child {
+    padding-inline-start: var(--workspace-card-inset);
+  }
+
+  .workspace-data-table :is(th, td):last-child {
+    padding-inline-end: var(--workspace-card-inset);
+  }
+}

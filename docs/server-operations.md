@@ -128,3 +128,21 @@ curl --fail http://127.0.0.1:8765/api/health
 ```
 
 登录、设备心跳及实时流验证见[认证](authentication.md)和[预警消息 API](alert-api.md)。
+
+## 角色分析中文索引
+
+每次 Deploy Server 打包时，GitHub Actions 从 CCP 官方 Tranquility JSONL 包生成
+`app/combat_analysis/data/combat-sde.sqlite3`。打包前检查构建号、舰船类别、舰船和星系中文名。
+下载或校验失败会阻止发布。归档的 SHA-256 覆盖索引，生产部署以服务用户再次离线校验，
+通过后才重启并检查 `/api/readyz`。校验或本机就绪检查失败时，原有部署脚本会连同
+`app/` 恢复上一版索引。可在打包及部署日志中核对 `Verified Chinese combat SDE build`。
+
+需要更新时，从 `main` 手动运行 Deploy Server，或随下一次服务端发布更新。
+systemd 默认从 `/opt/eve-sentry/app/combat_analysis/data/combat-sde.sqlite3` 读取。
+设置 `EVE_SENTRY_SERVER_COMBAT_SDE_INDEX` 可指定自管索引，此时自行维护该文件。
+星图使用的 YAML 数据与战报索引独立。开发环境可在仓库根目录执行以下命令。
+
+```sh
+python -m scripts.sync_combat_sde data/combat-sde.sqlite3
+python -m scripts.sync_combat_sde data/combat-sde.sqlite3 --check-only
+```

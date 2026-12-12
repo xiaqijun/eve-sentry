@@ -5,10 +5,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
-
-from eve_risk.analysis import SHANGHAI
-from eve_risk.domain import (
+from app.combat_analysis.analysis import SHANGHAI
+from app.combat_analysis.domain import (
     AnalysisReport,
     AssociateCandidate,
     CharacterProfile,
@@ -18,6 +16,7 @@ from eve_risk.domain import (
     NamedMetric,
     PilotShipMetric,
 )
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 DESIGN_WIDTH = 960
 

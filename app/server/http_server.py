@@ -2176,6 +2176,11 @@ class IntelRequestHandler(AuthHttpMixin, BaseHTTPRequestHandler):
         self._send_json({"error": "not found"}, HTTPStatus.NOT_FOUND)
 
     def _handle_v1_post(self, path: str) -> None:
+        if path == f"{API_V1_PREFIX}/me/combat-analysis":
+            from app.server.combat_analysis_http import handle_combat_analysis
+
+            handle_combat_analysis(self)
+            return
         if path == f"{API_V1_PREFIX}/esi/login":
             esi_login = self._esi_login()
             if esi_login is None or not hasattr(esi_login, "start"):

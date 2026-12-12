@@ -1,8 +1,7 @@
 from datetime import UTC, datetime
 
 import pytest
-
-from eve_risk.domain import CharacterIdentity, ShipRole, ShipTypeInfo
+from app.combat_analysis.domain import CharacterIdentity, ShipRole, ShipTypeInfo
 
 
 @pytest.fixture

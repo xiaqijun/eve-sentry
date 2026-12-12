@@ -48,7 +48,7 @@ export function LoginPage() {
           </div>
           <ThemeToggle className="sentry-login-theme" />
         </header>
-        <form className="sentry-login-form" aria-label="登录" onSubmit={submit}>
+        <form className="sentry-login-form workspace-controls" aria-label="登录" onSubmit={submit}>
           <FieldGroup className="sentry-login-fields">
             <Field label="用户名">
               <Input name="username" autoComplete="username" required value={username} onChange={setUsername} />

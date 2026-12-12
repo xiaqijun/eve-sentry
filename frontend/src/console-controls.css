@@ -56,7 +56,7 @@ body[data-theme] .sentry-topbar .ui-btn-outline {
 }
 body[data-theme] .sentry-topbar .ui-btn-outline:hover { background: var(--surface-muted); }
 .sentry-topbar .workspace-page-actions > .ui-btn {
-  min-height: 34px; padding-inline: 13px; border-radius: 10px; font-weight: 550;
+  min-height: var(--workspace-control-height); padding-inline: 13px; border-radius: 10px; font-weight: 550;
 }
 .sentry-workspace .sentry-topbar .workspace-page-title h1,
 .sentry-workspace .sentry-topbar .sentry-map-title { letter-spacing: -.04em; }

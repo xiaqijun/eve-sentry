@@ -123,7 +123,6 @@ async def test_add_menu_click_fresh_query_and_callback_dedup(callback_client, ta
     bot = callback_client
     await bot.on_group_at_message_create(message("预设 监控 " + target))
     bot.sentry_status.create_ocr_query.assert_not_awaited()
-    bot.queue.enqueue.assert_not_awaited()
     menu = bot.qq.send_markdown.await_args
     assert "已添加" in menu.args[2]
     buttons = [button for row in menu.kwargs["keyboard_content"]["rows"] for button in row["buttons"]]
@@ -166,7 +165,6 @@ async def test_management_validation_does_not_dispatch_analysis(callback_client)
     assert "自己" in bot.qq.send_text.await_args.args[2]
     await bot.on_group_at_message_create(message("删除预设 " + preset.preset_id, "m5"))
     assert "已删除" in bot.qq.send_markdown.await_args.args[2]
-    bot.queue.enqueue.assert_not_awaited()
     bot.sentry_status.create_ocr_query.assert_not_awaited()
 
 

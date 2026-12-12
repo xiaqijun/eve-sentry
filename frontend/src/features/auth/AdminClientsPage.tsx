@@ -224,7 +224,7 @@ function ClientRows({
   onOpen: (id: string, trigger: HTMLButtonElement) => void;
 }) {
   return (
-    <Table<AdminClientDevice> className="admin-record-table client-record-table" data={devices} rowKey="id"
+    <Table<AdminClientDevice> className="admin-record-table client-record-table workspace-data-table" data={devices} rowKey="id"
       loading={loading} noDataElement="没有符合筛选条件的客户端" pagination={false}
       columns={[
         { title: "客户端", width: "var(--client-name-width)", render: (_, device) => {
@@ -438,8 +438,8 @@ export function AdminClientsPage() {
       <ManagementError error={error} />
       <div className="record-layout">
         <div className="record-browser" ref={browser}>
-          <Card className="ui-management-card admin-clients-card collection-panel">
-            <div className="collection-command collection-overview client-list-toolbar">
+          <Card className="ui-management-card admin-clients-card collection-panel workspace-panel workspace-panel-flush">
+            <div className="collection-command collection-overview client-list-toolbar workspace-controls">
               <ManagementSummary ariaLabel="客户端状态" items={[
                 { label: "在线", value: onlineCount },
                 { label: "异常", value: exceptionCount },
