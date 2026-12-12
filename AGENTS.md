@@ -4,14 +4,11 @@
 
 This repository is the only source repository for the warning server, Windows
 client, standalone ESI Gateway, bot, download site, web console, and published
-wire contracts. Server code stays under `app/`, `frontend/`, and the root
-deployment assets; component-specific code stays under `client/`, `bot/`,
-`esi-gateway/`, and `download-site/`. Do not recreate or update the retired
-standalone component repositories.
+wire contracts. Keep root deployment assets here. Do not recreate or update
+the retired standalone component repositories.
 
 Any HTTP, SSE, event, cursor, authentication, or ESI wire change must be reviewed
-against the
-[monorepo development workflow](docs/monorepo-development.md)
+against the [monorepo development workflow](docs/monorepo-development.md)
 and the API documentation in `docs/`.
 Production changes must use the protected GitHub environments and the documented
 deployment, health-check, and rollback workflows.
@@ -26,13 +23,18 @@ Run the desktop app from `client/` with `python main.py` after installing `clien
 
 Run the intel map server with `python -m app.server --host 127.0.0.1 --port 8765`.
 
-Run server tests with `pytest tests`. Run client tests from `client/` with `pytest tests`. Regenerate the alert sound asset from `client/` with `python scripts/generate_alert.py`.
+Regenerate the alert sound asset from `client/` with `python scripts/generate_alert.py`.
 
 ## Coding Style & Naming Conventions
 Use 4-space indentation, type hints where practical, and short module docstrings like the existing files. Keep modules snake_case, classes PascalCase, functions and variables snake_case, and prefer explicit imports from the current component's `app.*` package. Follow the current style of small, single-purpose classes and straightforward control flow over heavy abstraction.
 
 ## Testing Guidelines
-This project uses `pytest` with `tests/test_*.py` naming. Add server tests under `tests/` and client tests under `client/tests/`; cover both happy-path and regression cases, especially around OCR parsing, threat cooldowns, and file-backed state. Keep tests deterministic by avoiding real disk writes when a stub or in-memory path will do.
+Select tests for the change. To run full suites, use `pytest tests` at the root for the server
+and run the client suite separately from `client/` with the same command. Expand coverage for
+shared behavior and follow the documented release checks.
+Name pytest files `test_*.py` under `tests/` or `client/tests/`. Cover happy paths and
+regressions, especially OCR parsing, threat cooldowns, and file-backed state.
+Prefer stubs or in-memory paths when they keep tests deterministic.
 
 ## Commit & Pull Request Guidelines
 Recent history uses Conventional Commit prefixes such as `feat:`, `fix:`, and `chore:`. Keep commit subjects imperative and concise, for example `fix: handle missing capture source`. Pull requests should describe the user-visible change, note test coverage, and link any related issue or design note. Include screenshots or short recordings for UI changes in `client/app/ui/`.
