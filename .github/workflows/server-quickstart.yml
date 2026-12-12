@@ -5,7 +5,11 @@ on:
     paths:
       - "app/**"
       - "bot/src/**"
-      - "frontend/**"
+      - "frontend/package*.json"
+      - "frontend/index.html"
+      - "frontend/.env*"
+      - "frontend/tsconfig*.json"
+      - "frontend/vite.config.*"
       - "scripts/install-server.sh"
       - "scripts/run_server.py"
       - "scripts/sync_sde.py"
