@@ -13,6 +13,7 @@ from email.utils import parsedate_to_datetime
 from typing import Any
 
 from app.esi.diagnostics import failure_summary
+from app.esi.personnel_activity import ActivitySample
 from app.esi.personnel_archive import (
     AffiliationUpdate,
     IdentityUpdate,
@@ -340,6 +341,13 @@ class PersonnelRuntime:
         schedule_profiles(self, rows)
         self._cursor = rows[-1]["character_id"]
 
+    def _activity_sample(self) -> ActivitySample:
+        with self._lock:
+            return ActivitySample(self.now(), tuple(self._active), tuple(self._active_names))
+
+    def activity_page(self, tier: int, before: tuple[float, int] | None = None) -> dict[str, Any]:
+        return self.archive.activity_page(self._activity_sample(), tier, before)
+
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
             return {**self._stats, **self._counts, "mode": self.mode, "hot_profiles": len(self._profiles),
@@ -407,7 +415,8 @@ class PersonnelRuntime:
                         force_current = accepted is False
                     due_work = self.archive.due_work(self.now())
                     if self.now() >= next_statistics_at:
-                        self._stats = self.archive.statistics(self.now())
+                        sample = self._activity_sample()
+                        self._stats = self.archive.statistics(sample.now, sample=sample)
                         next_statistics_at = self.now() + 30
                     controls = self.scheduling_settings()
                     if cycle % 5 == 0:

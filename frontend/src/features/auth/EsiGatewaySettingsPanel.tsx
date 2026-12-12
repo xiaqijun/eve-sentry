@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Cable, Pencil } from "lucide-react";
+import { Cable, KeyRound, Pencil } from "lucide-react";
 import { Button, Field, Input, Select, Tag } from "@/components/ui";
 
 import { ManagementError } from "../../components/ManagementPage";
@@ -99,22 +99,27 @@ export function EsiGatewaySettingsPanel({ onSaved }: { onSaved: () => void }) {
       {settings && !editing && <div className="esi-settings-current">
         <div className="esi-settings-endpoint">
           <div className="esi-settings-caption">
-            <span>网关地址</span>
+            <span className="sr-only">网关地址</span>
             <Tag color={settings.token_configured ? "green" : "gray"}>
-              {settings.token_configured ? "令牌已配置" : "令牌未配置"}
+              <span className="esi-key" title={settings.token_configured ? "令牌已配置" : "令牌未配置"}>
+                <KeyRound size={14} aria-hidden="true" />
+                <span className={settings.token_configured ? "sr-only" : undefined}>
+                  {settings.token_configured ? "令牌已配置" : "令牌未配置"}
+                </span>
+              </span>
             </Tag>
           </div>
-          <code>{settings.url || "未配置"}</code>
+          <code title={settings.url}>{settings.url || "未配置"}</code>
         </div>
         {settings.editable && <>
-          <Button variant="outline" icon={<Cable />} loading={busy}
+          <Button variant="outline" title="测试连接" aria-label="测试连接" icon={<Cable />} loading={busy}
             disabled={loading || !settings.url || !settings.token_configured}
-            onClick={() => void runCheck(false)}>测试连接</Button>
-          <Button ref={editButtonRef} variant="ghost" icon={<Pencil />} disabled={busy || loading} onClick={() => {
+            onClick={() => void runCheck(false)}><span className="esi-action-label">测试连接</span></Button>
+          <Button ref={editButtonRef} variant="ghost" title="编辑设置" aria-label="编辑设置" icon={<Pencil />} disabled={busy || loading} onClick={() => {
             setUrl(settings.url);
             setEditing(true);
             setError("");
-          }}>编辑设置</Button>
+          }}><span className="esi-action-label">编辑设置</span></Button>
         </>}
       </div>}
       {!settings && (loading ? <span role="status">加载中…</span>

@@ -1,18 +1,21 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Descriptions, Drawer, Empty, Table } from "@/components/ui";
 
-type MetricField<Row> = { title: string; dataIndex: keyof Row & string };
+type MetricField<Row> = {
+  title: string;
+  dataIndex: keyof Row & string;
+  render?: (value: unknown, row: Row) => ReactNode;
+};
 
 export function GatewayMetricTable<Row extends { key: string }>({
-  name, visible, secondary, rows, loading, empty,
+  name, visible, secondary, rows, label,
 }: {
   name: MetricField<Row>;
   visible: MetricField<Row>[];
   secondary: MetricField<Row>[];
   rows: Row[];
-  loading: boolean;
-  empty: string;
+  label: string;
 }) {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -20,13 +23,13 @@ export function GatewayMetricTable<Row extends { key: string }>({
   const selected = rows.find((row) => row.key === selectedKey);
 
   return (
-    <div className="gateway-metric-table" ref={region} tabIndex={-1} role="region" aria-label={name.title}>
-      <Table<Row> className="workspace-data-table" rowKey="key" data={rows} loading={loading} pagination={false} noDataElement={empty}
+    <div className="esi-data-list" ref={region} tabIndex={0} role="region" aria-label={label}>
+      <Table<Row> className="workspace-data-table" rowKey="key" data={rows} pagination={false}
         columns={[
           { ...name, render: (_, row) => {
             const label = String(row[name.dataIndex]);
             return (
-              <button type="button" className="gateway-metric-name" aria-label={`查看 ${label} 详情`}
+              <button type="button" className="gateway-metric-name" title={label} aria-label={`查看 ${label} 详情`}
                 aria-haspopup="dialog" onClick={(event) => { trigger.current = event.currentTarget; setSelectedKey(row.key); }}>
                 <span>{label}</span><ChevronRight aria-hidden="true" size={14} />
               </button>

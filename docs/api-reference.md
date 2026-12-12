@@ -112,6 +112,9 @@ Relay 的 `health.relay` 提供可选 `requests/attempts/active/connected/busy/r
 网关 `/health` 的 `relay` 和管理员接口的 `gateway.health.relay` 都提供隧道繁忙、请求拒绝、
 上游连接失败、流传输异常四类累计次数。带 `_5m` 后缀的同名字段按单调时钟统计当前秒和此前
 299 秒内的事件，进程重启后重新累计。旧网关缺失的字段表示未知，不能按零处理。
+Relay 或 dual 模式在 `relay.max_tunnels` 返回当前并发上限，空闲时显式返回 `active: 0`。
+管理员快照沿用 `gateway.health.relay`，仅转发正整数上限。并发占用率为 `active / max_tunnels`，
+包括正在建连和转发的隧道。旧版本缺少上限时不推算占用率。
 探测不携带 ESI/网关令牌、不使用本地代理、不自动重试或切换出口，响应体限 64 KiB，socket 超时 2 秒并检查读取总预算。
 异常仅返回脱敏类别。管理员认证边界、公共 health 和 ESI 请求调度不变。
 
@@ -167,6 +170,32 @@ JSON 存储兼容模式返回 legacy；本轮单主持久化和失败恢复以 P
 显式 direct/relay 模式的 ESI status `config.transport` 增加脱敏进程内请求/尝试/失败计数，
 以及最近 300 秒、最多 1000 条样本的 `p50_ms/p95_ms/max_ms`。无样本为 null；不等于完整预警时延。
 没有隐式重试或出口回退，`retries/fallbacks` 为 0；等待预算失败不计作真实上游尝试。
+
+### 管理员人员活跃分布
+
+`GET /api/v1/admin/esi-gateway` 的 `resolver_cache.archive` 新增可选 `activity_counts`。
+五个非负整数对应下表各组，合计等于同一轮的 `profiles`。统计约每 30 秒更新。
+未启用档案、首次统计未完成或服务端版本较旧时，前端隐藏色条。
+`hot_profiles` 仍只代表内存缓存数量。分组不读取刷新队列，也不触发 ESI 查询。
+
+| tier | 已建档角色的分组规则 |
+| --- | --- |
+| 1 | 当前在场，优先匹配角色 ID 或已确认的有效姓名 |
+| 2 | 不在场，最近出现距今不超过 24 小时 |
+| 3 | 超过 24 小时，至多 7 天 |
+| 4 | 超过 7 天，至多 30 天 |
+| 5 | 超过 30 天 |
+
+`GET /api/v1/admin/personnel-activity?tier=2` 仅供管理员读取，影子和正式模式均可使用。
+`items` 按最近出现时间降序、角色 ID 降序返回，每页最多 50 人。示例响应如下。
+
+```json
+{"items":[{"character_id":123,"name":"Example","last_seen_at":1797000000.0}],"next_cursor":null}
+```
+
+`last_seen_at` 为 Unix 秒。下一页在相同 `tier` 下将非空 `next_cursor` 原样 URL 编码后作为
+`cursor` 参数传回。名单按请求时的在场状态和档案读取，人员流动时与上次统计可能略有差异。
+参数错误返回 400，未登录或无权限返回 401/403，档案停用返回 409，读取失败返回 503。
 
 ### 管理员人员档案配置
 
@@ -606,6 +635,10 @@ Relay 模式的管理员快照还提供两个可选对象。读取快照不会�
   `invalid_response` 或 `internal`。`checked_at` 为最近检查的 UTC 时间，`elapsed_ms` 为耗时。
   `attempts`、`successes` 按当前配置累计，跳过不计入分母。切换网关后清空探测结果。
   探测不计入业务请求量或延迟，建立隧道仍计入网关连接统计。探测结果不参与服务就绪判定。
+  首次计入探测后可返回 `consecutive_failures`（连续失败次数）、`last_success_at`（最近成功 UTC 时间，
+  尚未成功为 null）和 `history`（从旧到新最多 12 条，每条仅含 `checked_at`、`elapsed_ms`、`status`）。
+  已执行的失败也记录耗时，成功清零连续失败。繁忙跳过和冷却等待不写样本、不影响连续失败和上次成功。
+  连败次数与成功时间独立于 12 条窗口，进程重启或切换 Relay 后重置。旧接口或等待首次探测时可省略这些字段。
 
 历史报告和观察记录支持显式游标分页。首个请求传 `cursor=start`，后续请求原样传回
 `next_cursor`；`next_cursor` 为 `null` 表示结束。普通列表和分页默认每次最多 100 条，

@@ -82,6 +82,10 @@ POST /v1/universe/ids
 POST /v1/characters/affiliation
 ```
 
+In relay and dual modes, `GET /health` includes `relay.max_tunnels` (the configured
+concurrency limit) and `relay.active` (including zero when idle). Consumers can
+divide the latter by the former to show occupancy. Older gateways can omit the limit.
+
 All routes except `/health` require the configured bearer token and optional
 source-address allow-list. Request bodies are limited to 64 KiB and 1,000
 items. The gateway preserves the existing JSON response shape, including the

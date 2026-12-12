@@ -9,6 +9,7 @@ from typing import Any, Callable
 from uuid import uuid4
 
 from app.esi.batch_connections import BatchConnections
+from app.esi.personnel_activity import ActivitySample
 from app.esi.personnel_policy import name_key, positive_id, retry_delay, timestamp
 
 MAX_BATCH = 1000
@@ -83,6 +84,7 @@ class PersonnelArchive:
         if dialect not in {"postgres", "sqlite"}:
             raise ValueError("unsupported personnel archive dialect")
         self._connection = BatchConnections(connection_factory)
+        self._postgres = dialect == "postgres"
         self._row_lock = " FOR UPDATE" if dialect == "postgres" else ""
         self._claim_lock = " FOR UPDATE SKIP LOCKED" if dialect == "postgres" else ""
 
@@ -469,12 +471,17 @@ class PersonnelArchive:
                 + ",".join(["%s"] * len(ids)) + ")", (seen_at, seen_at, *ids),
             )
 
-    def statistics(self, now: float) -> dict[str, Any]:
+    def activity_page(self, sample: ActivitySample, tier: int, before: tuple[float, int] | None) -> dict[str, Any]:
         with self._connection() as connection:
-            count = connection.execute("SELECT COUNT(*) AS count FROM personnel_profiles").fetchone()["count"]
+            return sample.page(connection, tier, before, postgres=self._postgres)
+
+    def statistics(self, now: float, *, sample: ActivitySample | None = None) -> dict[str, Any]:
+        with self._connection() as connection:
+            counts = (sample or ActivitySample(now)).counts(connection, postgres=self._postgres)
             jobs = connection.execute(
                 "SELECT priority, kind, COUNT(*) AS count, MIN(next_due_at) AS oldest_due_at "
                 "FROM personnel_refresh_jobs WHERE next_due_at <= %s AND lease_until <= %s GROUP BY priority, kind",
                 (timestamp(now), timestamp(now)),
             ).fetchall()
-        return {"profiles": count, "due_by_priority": [dict(row) for row in jobs]}
+        return {"profiles": sum(counts), "activity_counts": counts,
+                "due_by_priority": [dict(row) for row in jobs]}

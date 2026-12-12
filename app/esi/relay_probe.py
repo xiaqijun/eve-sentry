@@ -3,6 +3,7 @@
 import json
 import threading
 import time
+from collections import deque
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from urllib.error import HTTPError, URLError
@@ -13,6 +14,7 @@ from app.esi.transport import HOST, TransportEsiClient
 INTERVAL = 300
 TIMEOUT = 5
 JITA = 30000142
+HISTORY_SIZE = 12
 
 
 class RelayProbe:
@@ -23,15 +25,27 @@ class RelayProbe:
             headers={"Accept": "application/json", "User-Agent": client.user_agent},
         )
         self.lock = threading.Lock()
-        self.target = self.pool.relay_target
+        self._reset(self.pool.relay_target)
+
+    def _reset(self, target) -> None:
+        self.target = target
         self.last = {}
-        self.attempts = self.successes = 0
+        self.attempts = self.successes = self.consecutive_failures = 0
+        self.last_success_at = None
+        self.history = deque(maxlen=HISTORY_SIZE)
 
     def snapshot(self) -> dict:
         with self.lock:
             if self.target is not self.pool.relay_target:
                 return {"status": "pending", "attempts": 0, "successes": 0}
-            return {"status": "pending", **self.last, "attempts": self.attempts, "successes": self.successes}
+            result = {"status": "pending", **self.last, "attempts": self.attempts, "successes": self.successes}
+            if self.history:
+                result.update(
+                    consecutive_failures=self.consecutive_failures,
+                    last_success_at=self.last_success_at,
+                    history=[dict(sample) for sample in self.history],
+                )
+            return result
 
     def _check(self) -> str:
         try:
@@ -65,14 +79,19 @@ class RelayProbe:
             if target is not self.pool.relay_target:
                 return INTERVAL
             if self.target is not target:
-                self.target = target
-                self.attempts = self.successes = 0
+                self._reset(target)
             self.last = {"status": status, "checked_at": datetime.now(UTC).isoformat()}
             if status == "busy":
                 return 15
             self.last["elapsed_ms"] = duration
             self.attempts += 1
-            self.successes += int(status == "ok")
+            self.history.append(self.last)
+            if status == "ok":
+                self.successes += 1
+                self.last_success_at = self.last["checked_at"]
+                self.consecutive_failures = 0
+            else:
+                self.consecutive_failures += 1
         return INTERVAL
 
     def run(self, stop: threading.Event) -> None:
