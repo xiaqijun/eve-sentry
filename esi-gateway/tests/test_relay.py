@@ -22,6 +22,26 @@ def server():
     worker.join(2)
 
 
+def test_relay_errors_include_zero_and_expire_after_five_minutes(server, monkeypatch):
+    now = [100.25]
+    monkeypatch.setattr("esi_gateway.relay.time.monotonic", lambda: now[0])
+    assert server.relay_metrics()["rejected"] == server.relay_metrics()["busy_5m"] == 0
+    server.record_relay("busy")
+    server.record_relay("busy")
+    now[0] += 1
+    server.record_relay("rejected")
+    server.record_relay("stream_errors")
+    server.record_relay("connect_errors")
+    assert server.relay_metrics()["busy_5m"] == 2
+    now[0] += 299
+    snapshot = server.relay_metrics()
+    assert snapshot["busy_5m"] == 0 and snapshot["busy"] == 2
+    assert snapshot["rejected_5m"] == snapshot["stream_errors_5m"] == snapshot["connect_errors_5m"] == 1
+    now[0] += 1
+    assert server.relay_metrics()["rejected_5m"] == 0
+    assert server.relay_metrics()["rejected"] == 1
+
+
 @pytest.mark.parametrize("host,allowed", [("0.0.0.0", {"10.1.1.1"}), ("127.0.0.1", set()), ("8.8.8.8", {"10.1.1.1"}), ("127.0.0.1", {"8.8.8.8"})])
 def test_public_or_unrestricted_binding_rejected(host, allowed):
     with pytest.raises(ValueError):

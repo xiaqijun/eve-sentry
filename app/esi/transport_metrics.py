@@ -30,6 +30,15 @@ _ENDPOINTS = {
 }
 
 
+def operation_name(method: str, path: str) -> str | None:
+    """Return only known operation names, never user-provided path segments."""
+    parts = path.strip("/").split("/")
+    if parts[0] in {"latest", "legacy", "dev"} or re.fullmatch(r"v[0-9]+", parts[0]):
+        parts = parts[1:]
+    template = tuple(None if part.isascii() and part.isdecimal() else part for part in parts)
+    return _ENDPOINTS.get((method, *template))
+
+
 class TransportMetrics:
     def __init__(self):
         self.lock = threading.Lock()
@@ -39,11 +48,7 @@ class TransportMetrics:
         self._endpoint_samples = defaultdict(lambda: deque(maxlen=1000))
 
     def record_relay_attempt(self, method: str, path: str, started: float, finished: float) -> None:
-        parts = path.strip("/").split("/")
-        if parts[0] in {"latest", "legacy", "dev"} or re.fullmatch(r"v[0-9]+", parts[0]):
-            parts = parts[1:]
-        template = tuple(None if part.isascii() and part.isdecimal() else part for part in parts)
-        endpoint = _ENDPOINTS.get((method, *template))
+        endpoint = operation_name(method, path)
         if endpoint is not None:
             with self.lock:
                 self._endpoint_counts[endpoint] += 1
@@ -106,10 +111,13 @@ class TransportMetrics:
 
 def observe_transport(function):
     @wraps(function)
-    def measured(self, request, *, timeout):
+    def measured(self, request, *, timeout, probe=False):
         started = time.monotonic()
         self.local.attempted = False
         self.local.relay_started_at = None
+        if probe:
+            # Probe outcomes have their own denominator and latency series.
+            return function(self, request, timeout=timeout, probe=True)
         status = 0
         path = urlsplit(request.full_url).path
         parts = path.split("/")

@@ -7,7 +7,7 @@ import selectors
 import socket
 import threading
 import time
-from collections import Counter
+from collections import Counter, deque
 from http import HTTPStatus
 from http.server import ThreadingHTTPServer
 
@@ -15,6 +15,7 @@ from .server import GatewayHandler
 
 TARGET = ("esi.evetech.net", 443)
 AUTHORITY = "esi.evetech.net:443"
+RELAY_ERRORS = ("busy", "rejected", "connect_errors", "stream_errors")
 
 
 def validate_relay_binding(host, allowed_clients):
@@ -158,6 +159,7 @@ class RelayGatewayServer(ThreadingHTTPServer):
         self.state, self.transport_mode = state, transport_mode
         self.metrics_lock = threading.Lock()
         self.metrics = Counter()
+        self.error_buckets = deque(maxlen=300)
         self.tunnels = threading.BoundedSemaphore(max_tunnels)
         self.workers = threading.BoundedSemaphore(max_tunnels + 8)
         super().__init__(address, RelayHandler)
@@ -165,10 +167,24 @@ class RelayGatewayServer(ThreadingHTTPServer):
     def record_relay(self, key, count=1):
         with self.metrics_lock:
             self.metrics[key] += count
+            if key in RELAY_ERRORS:
+                second = int(time.monotonic())
+                if not self.error_buckets or self.error_buckets[-1][0] != second:
+                    self.error_buckets.append((second, Counter()))
+                self.error_buckets[-1][1][key] += count
 
     def relay_metrics(self):
         with self.metrics_lock:
-            return dict(self.metrics)
+            cutoff = int(time.monotonic()) - 300
+            recent = Counter()
+            for second, counts in self.error_buckets:
+                if second > cutoff:
+                    recent.update(counts)
+            result = dict(self.metrics)
+            for key in RELAY_ERRORS:
+                result[key] = self.metrics[key]
+                result[f"{key}_5m"] = recent[key]
+            return result
 
     def process_request(self, request, client_address):
         if not self.workers.acquire(blocking=False):

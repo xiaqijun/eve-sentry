@@ -31,6 +31,24 @@ const EMPTY_SNAPSHOT: EsiGatewaySnapshot = {
   client_metrics: {},
 };
 
+const PROBE_LABELS = {
+  pending: "等待首次探测",
+  ok: "通过",
+  busy: "请求池繁忙，已跳过",
+  transport: "连接或传输失败",
+  rate_limited: "ESI 限流",
+  upstream_http: "ESI 响应异常",
+  invalid_response: "星系数据异常",
+  internal: "探测异常",
+};
+
+const RELAY_ERRORS = [
+  ["busy", "隧道繁忙"],
+  ["rejected", "连接拒绝"],
+  ["connect_errors", "连接失败"],
+  ["stream_errors", "流传输异常"],
+] as const;
+
 const CACHE_NAMESPACE_LABELS: Record<string, string> = {
   name: "人员名称",
   character: "角色资料",
@@ -164,6 +182,12 @@ export function AdminEsiGatewayPage() {
 
   const health = healthOf(snapshot);
   const relayMode = snapshot.gateway.transport_mode === "relay";
+  const probe = relayMode ? snapshot.gateway.probe : undefined;
+  const limits = relayMode ? snapshot.gateway.rate_limits : undefined;
+  const cooldown = limits?.remaining_seconds ?? 0;
+  const affectedOperations = limits
+    ? Object.keys({ ...limits.operations, ...limits.blocked_operations }).sort()
+    : [];
   const directMode = snapshot.gateway.transport_mode === "direct";
   const state = gatewayState(snapshot);
   const resolverTotals = snapshot.resolver_cache?.totals || {};
@@ -264,6 +288,11 @@ export function AdminEsiGatewayPage() {
           {snapshot.gateway.error && <Alert type="error" content={snapshot.gateway.error} />}
           {staleSnapshot ? <Typography.Text type="warning">上次检查：{state.label}</Typography.Text>
             : savedMetrics && <Typography.Text type="warning">上次成功检查的数据</Typography.Text>}
+          {probe && !staleSnapshot && (
+            <Typography.Text type={cooldown || !["ok", "pending"].includes(probe.status) ? "warning" : "secondary"}>
+              {cooldown ? `限流冷却剩余 ${cooldown} 秒，探测暂停` : `Jita 上次探测 · ${PROBE_LABELS[probe.status] ?? "未知"}`}
+            </Typography.Text>
+          )}
         </header>
         <EsiGatewaySettingsPanel onSaved={() => void load()} />
       </section>
@@ -298,6 +327,12 @@ export function AdminEsiGatewayPage() {
                 ...(relayMode ? [
                   { label: "当前隧道", value: measured(health.relay?.active) },
                   { label: "已建立连接", value: measured(health.relay?.connected) },
+                  { label: "Jita 上次探测", value: probe ? PROBE_LABELS[probe.status] ?? "未知" : "—" },
+                  { label: "探测时间", value: probe?.checked_at ? formatCheckedAt(probe.checked_at) : "—" },
+                  { label: "探测耗时", value: probe?.elapsed_ms == null ? "—" : `${probe.elapsed_ms} ms` },
+                  { label: "探测成功率", value: probe?.attempts
+                    ? `${measuredRate(probe.successes / probe.attempts)}（${probe.successes}/${probe.attempts}）` : "—" },
+                  { label: "共享冷却剩余", value: limits ? `${cooldown} 秒` : "—" },
                 ] : [
                   { label: "服务", value: health.service || "—" },
                   { label: "版本", value: health.version || "—" },
@@ -413,10 +448,14 @@ export function AdminEsiGatewayPage() {
           <TabsContent forceMount value="gateway-errors" hidden={activeSection !== "gateway-errors"} id="gateway-errors" className="gateway-section">
             <Card className="ui-management-card" title={<Space><TriangleAlert size={17} aria-hidden="true" /><span>异常统计</span></Space>}>
               {savedMetrics && <Typography.Text type="warning">上次成功检查的数据</Typography.Text>}
-              {relayMode ? <Descriptions column={{ xs: 1, sm: 2 }} data={[
-                { label: "连接失败", value: measured(health.relay?.connect_errors) },
-                { label: "流传输异常", value: measured(health.relay?.stream_errors) },
-              ]} /> : directMode || !snapshot.gateway.configured
+              {relayMode ? <>
+                <Typography.Text type="secondary">近 5 分钟 / 网关进程累计</Typography.Text>
+                <Descriptions column={{ xs: 1, sm: 2 }} data={RELAY_ERRORS.map(([key, label]) => {
+                  const recent = health.relay?.[`${key}_5m` as const];
+                  const value = `${measured(recent)} / ${measured(health.relay?.[key])}`;
+                  return { label, value: recent && !savedMetrics ? <Typography.Text type="warning">{value}</Typography.Text> : value };
+                })} />
+              </> : directMode || !snapshot.gateway.configured
                 ? <Typography.Text type="secondary">暂无网关异常统计</Typography.Text>
                 : <>
                   <Descriptions column={{ xs: 1, sm: 2 }} data={[
@@ -428,6 +467,22 @@ export function AdminEsiGatewayPage() {
                     columns={[{ title: "端点", dataIndex: "endpoint" }, { title: "错误次数", dataIndex: "count" }]} />}
                 </>}
             </Card>
+            {limits && <Card className="ui-management-card" title="ESI 限流 · Sentry 进程累计">
+              {staleSnapshot && <Typography.Text type="warning">上次检查的数据</Typography.Text>}
+              <Descriptions column={{ xs: 1, sm: 2 }} data={[
+                { label: "HTTP 420", value: measured(limits.http_420) },
+                { label: "HTTP 429", value: measured(limits.http_429) },
+                { label: "冷却拦截", value: measured(limits.cooldown_blocks) },
+                { label: "共享冷却剩余", value: `${cooldown} 秒` },
+                ...affectedOperations.map(name => ({
+                  label: name === "probe" ? "Jita 探测" : name === "other" ? "其他接口" : name,
+                  value: [
+                    limits.operations[name] && `${limits.operations[name]} 次限流`,
+                    limits.blocked_operations?.[name] && `${limits.blocked_operations[name]} 次拦截`,
+                  ].filter(Boolean).join(" · "),
+                })),
+              ]} />
+            </Card>}
           </TabsContent>
         </Tabs>
       </div>

@@ -162,6 +162,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from app.esi.relay_probe import monitor_relay
     from app.server.esi_gateway_settings import EsiGatewaySettings
 
     parser = build_arg_parser()
@@ -284,7 +285,8 @@ def main(argv: list[str] | None = None) -> int:
         started = True
         bot_integrations.start()
         print(f"Intel map: {server.url}")
-        _wait_for_shutdown()
+        with monitor_relay(getattr(resolver, "client", None)):
+            _wait_for_shutdown()
     finally:
         try:
             if bot_integrations is not None:

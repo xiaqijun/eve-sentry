@@ -107,8 +107,11 @@ OAuth2 token 仅服务端保存，不下发客户端、SeAT 或 Gateway。
 新增可选 `transport_mode=direct|relay`。Relay 使用固定私网地址 `/health` 检查服务，
 `configured=true` 表示已配置 relay，`reachable=true` 仅表示健康检查成功，不保证 ESI 上游成功。
 直连返回 `configured=false, reachable=false, transport_mode=direct`，不是网关故障；旧 Gateway 返回保持兼容。
-Relay 的 `health.relay` 提供可选 `requests/attempts/active/connected/connect_errors/stream_errors` 计数，
+Relay 的 `health.relay` 提供可选 `requests/attempts/active/connected/busy/rejected/connect_errors/stream_errors` 计数，
 单位为连接或隧道。经 Relay 发出的 ESI 请求由 Sentry 统计，见下文的 `client_metrics.endpoints`。
+网关 `/health` 的 `relay` 和管理员接口的 `gateway.health.relay` 都提供隧道繁忙、请求拒绝、
+上游连接失败、流传输异常四类累计次数。带 `_5m` 后缀的同名字段按单调时钟统计当前秒和此前
+299 秒内的事件，进程重启后重新累计。旧网关缺失的字段表示未知，不能按零处理。
 探测不携带 ESI/网关令牌、不使用本地代理、不自动重试或切换出口，响应体限 64 KiB，socket 超时 2 秒并检查读取总预算。
 异常仅返回脱敏类别。管理员认证边界、公共 health 和 ESI 请求调度不变。
 
@@ -588,6 +591,21 @@ Relay 另提供顶层 `transport_metrics`，直连客户端在缺少端点明细
 `requests`、`attempts`、`success` 和 `final_errors` 分别是本进程的逻辑请求数、实际尝试数、
 成功数（HTTP 200–399）和最终失败数。`sample_count` 与 `p95_ms` 使用最近 300 秒内最多
 1000 个请求的延迟样本，无样本时分别返回 `0` 和 `null`。旧业务网关省略该字段。
+
+Relay 模式的管理员快照还提供两个可选对象。读取快照不会触发 Jita 探测。
+
+- `gateway.rate_limits` 的 `http_420`、`http_429` 分别统计共享请求池收到的限流响应。
+  `operations` 按固定操作名统计触发限流的次数，包含 `probe` 和 `other`，不记录路径、ID 或参数。
+  `cooldown_blocks` 只统计因冷却超过剩余请求预算而未发出的业务请求，
+  `blocked_operations` 按实际被拦截的操作名拆分。
+  `remaining_seconds` 是快照时的剩余秒数，冷却至少 300 秒，优先遵循更长的 Retry-After。
+- `gateway.probe` 在服务启动后约 10 秒开始探测，每轮结束至少 300 秒后再请求一次。
+  使用现有 Relay、连接池和速率预算读取 Jita（30000142），请求预算 5 秒，无备用线路。
+  冷却时暂停并保留上次结果，资源繁忙时跳过并在 15 秒后再次检查预算。
+  `status` 为 `pending`、`busy`、`ok`、`transport`、`upstream_http`、`rate_limited`、
+  `invalid_response` 或 `internal`。`checked_at` 为最近检查的 UTC 时间，`elapsed_ms` 为耗时。
+  `attempts`、`successes` 按当前配置累计，跳过不计入分母。切换网关后清空探测结果。
+  探测不计入业务请求量或延迟，建立隧道仍计入网关连接统计。探测结果不参与服务就绪判定。
 
 历史报告和观察记录支持显式游标分页。首个请求传 `cursor=start`，后续请求原样传回
 `next_cursor`；`next_cursor` 为 `null` 表示结束。普通列表和分页默认每次最多 100 条，
