@@ -33,6 +33,10 @@ class _RetryDelivery(Exception):
         self.delay = delay
 
 
+class _RateLimited(_RetryDelivery):
+    """The platform explicitly reported a rate limit."""
+
+
 def _plain_label(value: object, limit: int) -> str:
     return " ".join(str(value or "").split())[:limit].replace("<", "＜").replace(">", "＞")
 
@@ -90,6 +94,8 @@ class FeishuWebhook:
                     delay = max(delay, min(60, int(exc.headers.get("Retry-After", "0"))))
                 except (TypeError, ValueError):
                     pass
+                if exc.code == 429:
+                    raise _RateLimited(delay) from None
                 raise _RetryDelivery(delay) from None
             return False
         except (OSError, URLError, ValueError):
@@ -98,7 +104,7 @@ class FeishuWebhook:
             return False
         code = reply.get("code", reply.get("StatusCode"))
         if code == 11232:
-            raise _RetryDelivery(5)
+            raise _RateLimited(5)
         return type(code) is int and code == 0
 
 
@@ -139,14 +145,25 @@ class FeishuNotifications:
     def _save_cursor(self, cursor: int) -> None:
         self.repository.set_setting(CURSOR_KEY, f"{self.revision}:{cursor}", utc_now_iso())
 
-    def _send(self, text: str) -> None:
+    def _send(self, text: str, *, retry: bool = False) -> None:
+        started = time.monotonic()
         success = False
+        error = "rejected"
         try:
             success = self.webhook.send(text)
+        except _RetryDelivery as exc:
+            error = "rate_limited" if isinstance(exc, _RateLimited) else "transport"
+            raise
+        except Exception:
+            error = "send_failed"
+            raise
         finally:
             self.delivery_failed = not success
             try:
-                self.repository.record_bot_delivery("feishu", success)
+                self.repository.record_bot_delivery(
+                    "feishu", success, retry=retry, error=error,
+                    elapsed_ms=round((time.monotonic() - started) * 1000),
+                )
             except Exception:
                 logger.warning("Could not record Feishu delivery count")
 
@@ -161,6 +178,7 @@ class FeishuNotifications:
     def _run(self) -> None:
         cursor = saved = None
         earliest_attempt = 0.0
+        last_attempt_seq = None
         backoff = 1
         unregister = self.server.register_embedded_listener(self._wake.set)
         try:
@@ -182,7 +200,9 @@ class FeishuNotifications:
                                 return
                             if self._fresh(event):
                                 earliest_attempt = time.monotonic() + 0.7
-                                self._send(text)
+                                retry = last_attempt_seq == event["seq"]
+                                last_attempt_seq = event["seq"]
+                                self._send(text, retry=retry)
                         cursor = event["seq"]
                         self._save_cursor(cursor)
                         saved = cursor

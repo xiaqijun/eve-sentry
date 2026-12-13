@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from typing import Any, Callable
 
 from app.server import seat_errors
+from app.server.bot_metrics import delivery_metrics, record_timing
 
 
 logger = logging.getLogger(__name__)
@@ -215,6 +216,27 @@ def migrate_auth_schema(connection: Any) -> None:
         )
         """,
         """
+        CREATE TABLE IF NOT EXISTS bot_delivery_state (
+            platform_id TEXT PRIMARY KEY,
+            started_at BIGINT NOT NULL,
+            last_attempt_at BIGINT NOT NULL,
+            consecutive_failures BIGINT NOT NULL,
+            last_failure_at BIGINT,
+            last_error TEXT
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS bot_delivery_hours (
+            platform_id TEXT NOT NULL,
+            hour BIGINT NOT NULL,
+            success BIGINT NOT NULL,
+            failed BIGINT NOT NULL,
+            elapsed_ms BIGINT NOT NULL,
+            retries BIGINT NOT NULL,
+            PRIMARY KEY (platform_id, hour)
+        )
+        """,
+        """
         CREATE TABLE IF NOT EXISTS bot_delivery_totals (
             platform_id TEXT PRIMARY KEY,
             success BIGINT NOT NULL DEFAULT 0 CHECK (success >= 0),
@@ -297,7 +319,10 @@ class AuthRepository:
             row = connection.execute("SELECT COUNT(*) AS count FROM auth_users").fetchone()
         return int(row["count"] if row is not None else 0)
 
-    def record_bot_delivery(self, platform_id: str, success: bool) -> None:
+    def record_bot_delivery(
+        self, platform_id: str, success: bool, *, elapsed_ms: int | None = None,
+        retry: bool = False, error: str = "",
+    ) -> None:
         with self._connect() as connection:
             connection.execute("""
                 INSERT INTO bot_delivery_totals (platform_id, success, failed)
@@ -306,6 +331,16 @@ class AuthRepository:
                     success = bot_delivery_totals.success + excluded.success,
                     failed = bot_delivery_totals.failed + excluded.failed
             """, (platform_id, int(success), int(not success)))
+
+            if elapsed_ms is not None:
+                record_timing(connection, platform_id, success, elapsed_ms, retry, error)
+
+    def bot_delivery_metrics(self, platform_id: str) -> dict[str, Any] | None:
+        state = self._one("SELECT * FROM bot_delivery_state WHERE platform_id = ?", (platform_id,))
+        if not state:
+            return None
+        rows = self._all("SELECT * FROM bot_delivery_hours WHERE platform_id = ?", (platform_id,))
+        return delivery_metrics(state, {row["hour"]: row for row in rows})
 
     def bot_delivery_stats(self, platform_id: str) -> dict[str, int]:
         row = self._one("SELECT success, failed FROM bot_delivery_totals WHERE platform_id = ?", (platform_id,))

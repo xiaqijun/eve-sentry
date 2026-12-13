@@ -22,6 +22,7 @@ from eve_risk.alerts import (
 )
 from eve_risk.clients.qq import QQOpenAPIClient
 from eve_risk.config import Settings, get_settings
+from eve_risk.delivery_stats import delivery_scope
 from eve_risk.health import app as health_app
 from eve_risk.parser import COMMAND_RE, is_help_command, normalize_command_content
 from eve_risk.query_history import recall_query, remember_query
@@ -472,29 +473,30 @@ class RiskBotClient(botpy.Client):
                 presets = []
                 content += "\n预设暂不可用，以下仅显示基础查询按钮。"
             keyboard_content = query_keyboard_content(presets)
-        try:
-            if msg_id:
-                await self.qq.send_markdown(
-                    group_openid,
-                    msg_id,
-                    content,
-                    1,
-                    keyboard_id=keyboard_id,
-                    keyboard_content=keyboard_content,
-                )
-            else:
-                await self.qq.send_proactive_markdown(
-                    group_openid,
-                    content,
-                    keyboard_id=keyboard_id,
-                    keyboard_content=keyboard_content,
-                )
-        except Exception:
-            logger.warning("QQ query markdown delivery failed; falling back to text")
-            if msg_id:
-                await self.qq.send_text(group_openid, msg_id, content, msg_seq=1)
-            else:
-                await self.qq.send_proactive_text(group_openid, content)
+        with delivery_scope(msg_id or f"menu:{uuid.uuid4()}"):
+            try:
+                if msg_id:
+                    await self.qq.send_markdown(
+                        group_openid,
+                        msg_id,
+                        content,
+                        1,
+                        keyboard_id=keyboard_id,
+                        keyboard_content=keyboard_content,
+                    )
+                else:
+                    await self.qq.send_proactive_markdown(
+                        group_openid,
+                        content,
+                        keyboard_id=keyboard_id,
+                        keyboard_content=keyboard_content,
+                    )
+            except Exception:
+                logger.warning("QQ query markdown delivery failed; falling back to text")
+                if msg_id:
+                    await self.qq.send_text(group_openid, msg_id, content, msg_seq=1)
+                else:
+                    await self.qq.send_proactive_text(group_openid, content)
 
     async def on_interaction_create(self, interaction: object) -> None:
         interaction_id = str(getattr(interaction, "id", "") or "").strip()

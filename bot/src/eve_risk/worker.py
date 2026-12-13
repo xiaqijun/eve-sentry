@@ -30,6 +30,7 @@ from eve_risk.admission import AdmissionController
 from eve_risk.clients.images import EveImageClient
 from eve_risk.clients.qq import QQOpenAPIClient
 from eve_risk.config import get_settings
+from eve_risk.delivery_stats import delivery_scope
 from eve_risk.domain import AnalysisRequest
 from eve_risk.report import ReportAssets, ReportRenderer
 from eve_risk.storage import Repository, create_session_factory
@@ -363,29 +364,31 @@ async def _safe_error_reply(qq: QQOpenAPIClient, request: AnalysisRequest, conte
 async def _send_report_image(
     qq: QQOpenAPIClient, request: AnalysisRequest, image: bytes
 ) -> None:
-    if request.proactive:
-        await qq.send_proactive_image(request.group_openid, image)
-    else:
-        await qq.send_image(
-            request.group_openid,
-            request.msg_id,
-            image,
-            msg_seq=request.reply_seq,
-        )
+    with delivery_scope(f"report:{request.request_id}"):
+        if request.proactive:
+            await qq.send_proactive_image(request.group_openid, image)
+        else:
+            await qq.send_image(
+                request.group_openid,
+                request.msg_id,
+                image,
+                msg_seq=request.reply_seq,
+            )
 
 
 async def _send_report_text(
     qq: QQOpenAPIClient, request: AnalysisRequest, content: str
 ) -> None:
-    if request.proactive:
-        await qq.send_proactive_text(request.group_openid, content)
-    else:
-        await qq.send_text(
-            request.group_openid,
-            request.msg_id,
-            content,
-            msg_seq=request.reply_seq,
-        )
+    with delivery_scope(f"report:{request.request_id}"):
+        if request.proactive:
+            await qq.send_proactive_text(request.group_openid, content)
+        else:
+            await qq.send_text(
+                request.group_openid,
+                request.msg_id,
+                content,
+                msg_seq=request.reply_seq,
+            )
 
 
 def _report_cache_key(character_names: list[str]) -> str:

@@ -407,11 +407,31 @@ QQ 的 `id` 为 `qq`，接入字段为 `app_id`、`app_secret`、`database_url` 
 飞书在 PostgreSQL 持久事件存储下发送来敌、敌对事件和清空。修改配置会从当时的最新事件序号开始，
 服务重启后从此配置已确认的序号继续处理，只尝试投递最近 60 秒内的事件。
 
-QQ 和飞书的平台快照包含 `delivery_stats`，例如 `{"success":128,"failed":3}`。
+QQ 和飞书的平台快照保留 `delivery_stats`，例如 `{"success":128,"failed":3}`。
 每次向单个群实际提交消息后，根据平台响应分别累计成功或失败。重试和格式降级再次提交时分别累计。
 QQ 的群回复及分析报告也计入。QQ 按 App ID 在配置的 Redis 中累计，飞书在 Sentry 数据库中累计。
-采用自定义 Redis ACL 时，机器人账号需要对 `qq:delivery-stats:*` 使用 `HINCRBY` 和 `HMGET`。
-统计从各发送进程升级后开始。统计写入失败时该次不会计入，读取不可用时返回 `null`。
+获取令牌、上传图片、限流拦截和等待重试均不算提交。成功指平台接受请求，不能据此判断群成员是否已读。
+
+`delivery_metrics` 是可选的分时统计对象。旧客户端可忽略，新客户端遇到字段缺失或 `null` 时显示暂无分时记录。
+时间戳均为 Unix 秒，日期按 Asia/Shanghai 划分。
+
+| 字段 | 含义 |
+|---|---|
+| `started_at` | 首次记录分时指标的时间。升级前累计数据不会分摊到历史小时 |
+| `hourly` | 按时间升序排列的 24 个整点桶，含当前未结束的小时。每项包含整点 `at`、`success` 和 `failed`。采集开始前两项计数为 `null`，采集开始后没有记录的小时为 0 |
+| `today` | 北京时间当天零点以来的成功和失败次数之和。刚开始采集时仅覆盖已记录的时段 |
+| `sample_count`、`avg_latency_ms` | 上述 24 个小时内的提交总次数和平均请求耗时（毫秒），含失败请求，不含排队等待。无样本时平均耗时为 `null` |
+| `retries` | 同一窗口内可识别的实际重试提交次数，已包含在提交总数中 |
+| `consecutive_failures` | 最新连续失败次数，跨小时累计，成功后归零 |
+| `last_attempt_at`、`last_failure_at`、`last_error` | 最后提交和最近失败时间、最近错误类别。无失败时后两项为 `null`。错误类别限定为 `rate_limited`、`rejected`、`transport` 或 `send_failed` |
+
+QQ 仅对能关联到同一应用、群和事件或回复的再次提交计重试。失败标识使用摘要，保留一小时，成功后清除。
+飞书按当前消费进程中同一事件序号的再次提交计重试。两者均不因统计写入失败而重新投递。
+QQ 的 `delivery_failed` 反映最后一次已记录的提交失败，`runtime_error` 为脱敏运行异常分类或 `null`。
+飞书的 `delivery_failed` 还可能指示事件读取异常。统计不返回消息、收件人、原始异常或凭据。
+
+QQ 自定义 Redis ACL 需允许对 `qq:delivery-stats:*` 使用 `HINCRBY`、`HMGET`、`HSET`、`HSETNX`、`EXISTS`、`SET`、`DEL`、`EXPIRE` 以及事务命令 `MULTI`、`EXEC`。
+小时键保留 25 小时，飞书按平台保留最近 24 个小时桶。统计写入失败可能导致少计，读取不可用时对应统计为 `null`。
 
 ### Web 管理员配置 ESI 网关
 

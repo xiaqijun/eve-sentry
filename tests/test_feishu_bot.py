@@ -118,7 +118,7 @@ def test_feishu_worker_resumes_recent_transitions_without_delivering_old_events(
             committed.set()
 
     repository = SimpleNamespace(setting=values.get, set_setting=save,
-                                 record_bot_delivery=lambda platform, success: outcomes.append((platform, success)))
+                                 record_bot_delivery=lambda platform, success, **kw: outcomes.append((platform, success)))
     store = SimpleNamespace(list_intel_event_page=lambda *, after_seq, limit: [
         event for event in records if event["seq"] > after_seq
     ][:limit])
@@ -157,13 +157,19 @@ def test_feishu_counts_attempts_including_retries_and_preserves_stats_across_res
         with pytest.raises(_RetryDelivery) as retry:
             worker._send("warning")
         assert retry.value.delay == 5 and worker.delivery_failed
-        worker._send("warning")
+        worker._send("warning", retry=True)
         assert not worker.delivery_failed
         worker._send("another warning")
         assert worker.delivery_failed
         repository.record_bot_delivery("other", True)
         reloaded = EncryptedSettingVault(AuthRepository(store._connect), tmp_path / "bot-plugins.key", "bot_plugin.feishu")
-        assert FeishuBotPlugin(server, reloaded).snapshot()["delivery_stats"] == {"success": 1, "failed": 2}
+        status = FeishuBotPlugin(server, reloaded).snapshot()
+        assert status["delivery_stats"] == {"success": 1, "failed": 2}
+        metrics = status["delivery_metrics"]
+        assert metrics["sample_count"] == 3 and metrics["retries"] == 1
+        assert metrics["last_error"] == "rejected" and metrics["consecutive_failures"] == 1
+        assert len(metrics["hourly"]) == 24
+        assert sum(hour["success"] or 0 for hour in metrics["hourly"]) == 1
     finally:
         store.close()
 

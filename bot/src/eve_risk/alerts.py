@@ -12,6 +12,7 @@ import httpx
 from redis.asyncio import Redis
 
 from eve_risk.clients.qq import QQOpenAPIClient
+from eve_risk.delivery_stats import delivery_scope
 from eve_risk.parser import normalize_command_content
 
 logger = logging.getLogger(__name__)
@@ -360,7 +361,8 @@ class EveSentryAlertRelay:
                     return 0, 0
                 try:
                     async with asyncio.timeout(GROUP_DELIVERY_TIMEOUT_SECONDS):
-                        await deliver_group(group_openid)
+                        with delivery_scope(delivered_key):
+                            await deliver_group(group_openid)
                     await self.redis.set(delivered_key, "1", ex=ALERT_DEDUPE_SECONDS)
                 except TimeoutError:
                     logger.warning(
@@ -437,22 +439,23 @@ class EveSentryAlertRelay:
             [item for item in nodes if isinstance(item, dict)]
         )
         try:
-            send_markdown = getattr(self.qq, "send_proactive_markdown", None)
-            if send_markdown is None:
-                await self.qq.send_proactive_text(
-                    group_openid, _markdown_to_plain_text(message)
-                )
-            else:
-                try:
-                    await send_markdown(group_openid, message)
-                except Exception:
-                    logger.warning(
-                        "QQ cached monitoring-node markdown delivery failed; "
-                        "falling back to text"
-                    )
+            with delivery_scope(delivered_key):
+                send_markdown = getattr(self.qq, "send_proactive_markdown", None)
+                if send_markdown is None:
                     await self.qq.send_proactive_text(
                         group_openid, _markdown_to_plain_text(message)
                     )
+                else:
+                    try:
+                        await send_markdown(group_openid, message)
+                    except Exception:
+                        logger.warning(
+                            "QQ cached monitoring-node markdown delivery failed; "
+                            "falling back to text"
+                        )
+                        await self.qq.send_proactive_text(
+                            group_openid, _markdown_to_plain_text(message)
+                        )
         except Exception:
             logger.exception("QQ cached monitoring node snapshot delivery failed")
             return False
@@ -850,22 +853,23 @@ class EveSentryAlertRelay:
                 async with asyncio.timeout(
                     self.monitoring_node_delivery_timeout_seconds
                 ):
-                    send_markdown = getattr(self.qq, "send_proactive_markdown", None)
-                    if send_markdown is None:
-                        await self.qq.send_proactive_text(
-                            group_openid, _markdown_to_plain_text(message)
-                        )
-                    else:
-                        try:
-                            await send_markdown(group_openid, message)
-                        except Exception:
-                            logger.warning(
-                                "QQ monitoring-node markdown delivery failed; "
-                                "falling back to text"
-                            )
+                    with delivery_scope(delivered_key):
+                        send_markdown = getattr(self.qq, "send_proactive_markdown", None)
+                        if send_markdown is None:
                             await self.qq.send_proactive_text(
                                 group_openid, _markdown_to_plain_text(message)
                             )
+                        else:
+                            try:
+                                await send_markdown(group_openid, message)
+                            except Exception:
+                                logger.warning(
+                                    "QQ monitoring-node markdown delivery failed; "
+                                    "falling back to text"
+                                )
+                                await self.qq.send_proactive_text(
+                                    group_openid, _markdown_to_plain_text(message)
+                                )
             except TimeoutError:
                 logger.warning(
                     "EVE Sentry monitoring node snapshot delivery timed out "

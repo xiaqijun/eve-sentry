@@ -13,6 +13,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from eve_risk.clients.qq import QQOpenAPIClient
+from eve_risk.delivery_stats import delivery_scope
 from eve_risk.parser import normalize_command_content
 from eve_risk.sentry_status import EveSentryStatusClient, SentryStatusError
 from eve_risk.storage import SentryWatchRecord
@@ -414,10 +415,11 @@ class SentryWatchMonitor:
             if not should_notify:
                 continue
             try:
-                await self.qq.send_proactive_markdown(
-                    watch.group_openid,
-                    format_watch_notification(watch, matches),
-                )
+                with delivery_scope(f"watch:{watch.watch_id}"):
+                    await self.qq.send_proactive_markdown(
+                        watch.group_openid,
+                        format_watch_notification(watch, matches),
+                    )
             except Exception:
                 logger.exception("EVE Sentry watch notification failed")
                 await self.repository.retry_notification(watch.watch_id, now)

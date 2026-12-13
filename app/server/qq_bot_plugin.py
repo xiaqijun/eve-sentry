@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from app.server.auth import AuthError
 from app.server.intel_store import utc_now_iso
+from app.server.bot_metrics import delivery_metrics
 from app.server.qq_bot_runtime import EmbeddedEventSource, QQBotRuntime, QQBotRuntimeConfig
 from app.server.seat_token_vault import EncryptedSettingVault
 
@@ -88,12 +89,17 @@ class QQBotPlugin:
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
             config = self.config
+            runtime_error = getattr(self.runtime, "last_error", "") or ""
             status = {
                 "id": self.id,
                 "title": "QQ 机器人",
                 "enabled": self.enabled and not self.storage_error,
                 "credentials_configured": bool(self.config.app_id and self.config.app_secret),
                 "running": bool(self.runtime and self.runtime.running),
+                "runtime_error": (
+                    "source_missing" if runtime_error.startswith("bot source directory not found:")
+                    else "worker_stopped" if runtime_error else None
+                ),
                 "editable": self.vault is not None and not self.storage_error,
                 "configuration_error": self.storage_error,
                 "revision": self.revision,
@@ -108,13 +114,23 @@ class QQBotPlugin:
             }
         # A broken saved configuration has no trustworthy application to look up.
         status["delivery_stats"] = None
+        status["delivery_metrics"] = None
         if not status["configuration_error"] and config.app_id:
             try:
                 from bot.src.eve_risk.delivery_stats import read_delivery_stats
             except ImportError:
                 return status
 
-            status["delivery_stats"] = read_delivery_stats(config.redis_url, config.app_id)
+            counts = read_delivery_stats(config.redis_url, config.app_id, include_metrics=True)
+            if counts is not None:
+                status["delivery_stats"] = {name: counts[name] for name in ("success", "failed")}
+                if timing := counts.get("timing"):
+                    try:
+                        metrics = delivery_metrics(*timing)
+                    except (ValueError, TypeError, KeyError):
+                        metrics = None
+                    status["delivery_metrics"] = metrics
+                    status["delivery_failed"] = bool(metrics and metrics["consecutive_failures"])
         return status
 
     def _validate_connection(self, key: str, value: str, label: str) -> None:

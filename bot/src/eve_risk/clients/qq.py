@@ -197,12 +197,28 @@ class QQOpenAPIClient:
                 await self._record_rate_limit(group_openid, error, shared=False)
                 raise error
         token = await self._access_token()
+        started = time.monotonic()
+        error = ""
+        completed = False
         try:
             message = await self._request_message(group_openid, payload, token, proactive=proactive)
-        except Exception:
-            await record_delivery(self.redis, self.app_id, success=False)
+            completed = True
+        except Exception as exc:
+            error = "transport"
+            if isinstance(exc, QQAPIError):
+                if exc.is_rate_limited:
+                    error = "rate_limited"
+                elif exc.http_status:
+                    error = "rejected"
             raise
-        await record_delivery(self.redis, self.app_id, success=True)
+        finally:
+            if completed or error:
+                await record_delivery(
+                    self.redis, self.app_id, success=completed, error=error,
+                    elapsed_ms=round((time.monotonic() - started) * 1000),
+                    group=group_openid,
+                    reply_id=str(payload.get("msg_id") or payload.get("event_id") or ""),
+                )
         return message
 
     async def _request_message(

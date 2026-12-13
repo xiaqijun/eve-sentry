@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, Bot, CircleAlert, MessageCircle, Send, Settings2 } from "lucide-react";
+import { Activity, Bot, CircleAlert, CircleCheck, CircleX, Clock3, Eye, KeyRound, MessageCircle, Power, RefreshCw, Send, Settings2 } from "lucide-react";
 
 import { ManagementError, ManagementPageHeader } from "@/components/ManagementPage";
 import { useOperationFeedback } from "@/components/operationFeedback";
-import { Button, Empty, Field, FormDialog, Input, Spin, Switch, Tag } from "@/components/ui";
+import { Button, Empty, Field, FormDialog, Input, MetricValue, Modal, Spin, Switch, Tag } from "@/components/ui";
 import { ApiError, apiRequest } from "./api";
+import { BotDeliveryInsights, LastDeliveryError, overviewMetrics, type DeliveryMetrics } from "./BotDeliveryInsights";
 import "./bot-integrations.css";
 
 const path = "/api/v1/admin/bot-integrations";
@@ -28,6 +29,8 @@ interface BotPlatform {
   credentials_configured: boolean;
   running: boolean;
   delivery_failed?: boolean;
+  delivery_metrics?: DeliveryMetrics | null;
+  runtime_error?: string | null;
   delivery_stats?: { success: number; failed: number } | null;
   editable: boolean;
   configuration_error: boolean;
@@ -100,58 +103,123 @@ function BotSettingsDialog({ platform, close }: { platform: BotPlatform; close: 
   );
 }
 
-function BotPlatformCard({ platform }: { platform: BotPlatform }) {
-  const [editing, setEditing] = useState<BotPlatform | null>(null);
-  const Icon = platform.id === "qq" ? MessageCircle : platform.id === "feishu" ? Send : Bot;
+function PlatformArt({ id }: { id: string }) {
+  if (id !== "qq" && id !== "feishu") return <Bot className="bot-art" aria-hidden="true" />;
 
   return (
-    <li className="bot-platform-row">
-      <span className="bot-platform-icon" aria-hidden="true"><Icon /></span>
-      <div className="bot-platform-identity">
-        <div className="bot-platform-title">
-          <h3>{platform.title}</h3>
-          <Tag color={platform.running ? "green" : platform.enabled ? "orange" : "gray"}>
-            {platform.running ? "运行中" : "未运行"}
-          </Tag>
+    <svg className="bot-art" viewBox="0 0 240 170" fill="none" aria-hidden="true">
+      <circle cx="132" cy="86" r="75" fill="currentColor" opacity=".06" />
+      <circle cx="132" cy="86" r="61" fill="currentColor" opacity=".09" />
+      <g stroke="currentColor" strokeLinecap="round" strokeWidth="2" opacity=".65">
+        <path d="M46 42h10m-5-5v10m149 77h12m-6-6v12M181 14h6m-3-3v6" />
+        <circle cx="212" cy="66" r="3" />
+        <circle cx="77" cy="139" r="2" />
+      </g>
+      {id === "qq" ? <>
+        <ellipse cx="126" cy="88" rx="109" ry="38" transform="rotate(-22 126 88)"
+          stroke="currentColor" strokeDasharray="3 5" opacity=".45" />
+        <g transform="rotate(9 150 98)">
+          <path fill="currentColor" opacity=".3" d="M130 68h39a29 29 0 0 1 13 55l4 13-21-10h-35a29 29 0 0 1 0-58" />
+          <path stroke="var(--pane-surface)" strokeWidth="5" strokeLinecap="round" d="M141 93h36m-36 12h24" />
+        </g>
+        <g transform="rotate(-8 112 78)">
+          <path fill="currentColor" d="M101 37h25a37 37 0 0 1 0 74h-21l-25 13 5-17a37 37 0 0 1 16-70" />
+          <g fill="var(--pane-surface)">
+            <circle cx="94" cy="74" r="5" /><circle cx="114" cy="74" r="5" /><circle cx="134" cy="74" r="5" />
+          </g>
+        </g>
+      </> : <>
+        <path d="M12 115c43 20 79-24 53-32-28-9-33 53 25 41 14-3 22-9 32-19"
+          stroke="currentColor" strokeDasharray="5 5" strokeWidth="2" strokeLinecap="round" opacity=".65" />
+        <path d="m68 69 124-42-30 108-37-30-15 18-6-39Z" fill="currentColor" opacity=".3" />
+        <path d="M68 69 192 27l-88 57Z" fill="currentColor" opacity=".7" />
+        <path d="M110 123 119 91 192 27Z" fill="currentColor" opacity=".55" />
+        <path d="M110 123 119 91l14 10Z" fill="currentColor" />
+        <path d="M119 91 192 27l-30 108Z" fill="currentColor" />
+      </>}
+    </svg>
+  );
+}
+
+function DeliveryStats({ platform }: { platform: BotPlatform }) {
+  const stats = platform.delivery_stats;
+  const total = stats ? stats.success + stats.failed : 0;
+  const rate = stats && total ? (stats.success / total) * 100 : null;
+  let label = "—";
+  if (rate !== null) {
+    if (rate > 0 && rate < 0.1) label = "<0.1%";
+    else if (rate < 100 && rate > 99.9) label = ">99.9%";
+    else label = `${Number(rate.toFixed(1))}%`;
+  }
+
+  return (
+    <section className="bot-delivery" aria-label="发送统计">
+      <div className="bot-rate">
+        <div>
+          <span>{!stats ? "暂无统计" : total ? "发送成功率" : "暂无发送"}</span>
+          <strong>{label}</strong>
+          {stats && <span className="bot-total">共 {total.toLocaleString("zh-CN")} 次</span>}
         </div>
-        <div className="bot-platform-details">
-          {platform.configuration_error ? "配置状态未知" : <>
-            <span>{platform.enabled ? "已启用" : "未启用"}</span>
-            <span>凭据{platform.credentials_configured ? "已配置" : "未配置"}</span>
-          </>}
+        <PlatformArt id={platform.id} />
+      </div>
+      <div className="bot-results">
+        <div className="workspace-stat-strip bot-delivery-counts">
+          <MetricValue icon={<CircleCheck />} label="成功" value={stats?.success.toLocaleString("zh-CN") ?? "—"} />
+          <MetricValue icon={<CircleX />} label="失败" value={stats?.failed.toLocaleString("zh-CN") ?? "—"}
+            tone={stats?.failed ? "danger" : undefined} />
         </div>
       </div>
-      {platform.editable
-        ? <Button size="sm" icon={<Settings2 />} aria-label={`配置${platform.title}`}
-            aria-haspopup="dialog" onClick={() => setEditing(platform)}>配置</Button>
-        : <Tag>只读</Tag>}
-      <div className="bot-platform-body">
-        <section aria-label="发送统计">
-          <h4>发送统计</h4>
-          {platform.delivery_stats ? (
-            <dl className="bot-delivery-counts workspace-stat-values">
-              <div><dt>成功</dt><dd>{platform.delivery_stats.success.toLocaleString("zh-CN")}</dd></div>
-              <div><dt>失败</dt><dd className={platform.delivery_stats.failed > 0 ? "bot-count-failed" : undefined}>
-                {platform.delivery_stats.failed.toLocaleString("zh-CN")}
-              </dd></div>
-            </dl>
-          ) : <p className="bot-stats-empty">暂无统计</p>}
-        </section>
-        {platform.fields.length > 0 && !platform.configuration_error && (
-          <section aria-label="配置明细">
-            <h4>配置明细</h4>
-            <dl className="bot-config-facts">
-              {platform.fields.map(field => (
-                <div key={field.key}>
-                  <dt>{field.label}</dt>
-                  <dd>{field.configured ? (!field.secret && field.value) || "已配置" : "未配置"}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        )}
-      </div>
-      {editing && <BotSettingsDialog platform={editing} close={() => setEditing(null)} />}
+      <BotDeliveryInsights metrics={platform.delivery_metrics} />
+    </section>
+  );
+}
+
+function BotPlatformCard({ platform, issues }: { platform: BotPlatform; issues: string[] }) {
+  const [editing, setEditing] = useState<BotPlatform | null>(null);
+  const Icon = platform.id === "qq" ? MessageCircle : platform.id === "feishu" ? Send : Bot;
+  const action = platform.editable ? `配置${platform.title}` : `查看${platform.title}配置`;
+  const canView = !platform.configuration_error && platform.fields.length > 0;
+
+  return (
+    <li className="workspace-panel bot-platform-row" data-platform={platform.id}>
+      <header className="workspace-panel-heading bot-platform-title">
+        <span className="bot-platform-icon" aria-hidden="true"><Icon /></span>
+        <h2>{platform.title}</h2>
+        <Tag color={platform.running ? "green" : platform.enabled ? "orange" : "gray"}>
+          {platform.running ? "运行中" : "未运行"}
+        </Tag>
+        {platform.editable || canView ? (
+          <Button size="icon" variant="ghost" aria-label={action} title={action}
+            aria-haspopup="dialog" onClick={() => setEditing(platform)}>
+            {platform.editable ? <Settings2 aria-hidden="true" /> : <Eye aria-hidden="true" />}
+          </Button>
+        ) : <Tag>只读</Tag>}
+      </header>
+      {issues.length > 0 && (
+        <div className="bot-platform-alert" role="status">
+          <CircleAlert aria-hidden="true" />{issues.join("、")}
+        </div>
+      )}
+      <DeliveryStats platform={platform} />
+      <footer className="bot-platform-details">
+        {platform.configuration_error ? "配置状态未知" : <>
+          <span><Power aria-hidden="true" />{platform.enabled ? "已启用" : "未启用"}</span>
+          <span><KeyRound aria-hidden="true" />凭据{platform.credentials_configured ? "已配置" : "未配置"}</span>
+        </>}
+        <LastDeliveryError metrics={platform.delivery_metrics} />
+      </footer>
+      {editing && (editing.editable ? <BotSettingsDialog platform={editing} close={() => setEditing(null)} /> : (
+        <Modal title={`${editing.title}配置（只读）`} close={() => setEditing(null)}>
+          <dl className="bot-config-facts" aria-label="配置明细">
+            {editing.fields.map(field => (
+              <div key={field.key}>
+                <dt>{field.label}</dt>
+                <dd>{field.configured ? (!field.secret && field.value) || "已配置" : "未配置"}</dd>
+              </div>
+            ))}
+          </dl>
+        </Modal>
+      ))}
     </li>
   );
 }
@@ -160,6 +228,7 @@ function platformIssues(platform: BotPlatform) {
   const reasons: string[] = [];
   if (platform.configuration_error) reasons.push("配置读取失败");
   if (platform.delivery_failed) reasons.push("最近投递失败");
+  if (platform.runtime_error) reasons.push(platform.runtime_error === "source_missing" ? "机器人目录缺失" : "最近运行异常");
   if (!platform.configuration_error && platform.enabled && !platform.running) reasons.push("已启用，进程未运行");
   return reasons;
 }
@@ -169,46 +238,39 @@ export function AdminBotIntegrationsPage() {
     queryKey,
     queryFn: ({ signal }) => apiRequest<BotIntegrations>(path, { signal }),
     retry: false,
+    refetchInterval: 60_000,
   });
 
   const platforms = data?.platforms;
-  const issues = (platforms ?? []).flatMap(platform => {
-    const reasons = platformIssues(platform);
-    return reasons.length ? [{ platform, reasons }] : [];
-  });
+  const overview = overviewMetrics(platforms?.map(p => p.delivery_metrics) ?? []);
+  const cards = platforms?.map(platform => ({ platform, issues: platformIssues(platform) }));
+  const affected = cards?.filter(card => card.issues.length > 0).length;
 
   return (
     <section className="content-page account-page ui-management-page bot-integrations-page">
-      <ManagementPageHeader title="BOT 接入" loading={isFetching} refreshLabel="刷新状态" onRefresh={() => void refetch()} />
+      <ManagementPageHeader title="BOT 接入" extra={
+        <Button className="bot-refresh" variant="ghost" size="icon" title="刷新状态" aria-label="刷新状态"
+          loading={isFetching} icon={<RefreshCw aria-hidden="true" />} onClick={() => void refetch()}>
+          <span className="sr-only">刷新状态</span>
+        </Button>
+      } />
       {isError && <ManagementError error={platforms ? "刷新失败，当前显示上次读取的状态。" : "读取 BOT 接入状态失败，请刷新重试。"} />}
-      <div className="bot-panels">
-        <section className="workspace-panel bot-panel bot-overview" aria-label="接入概况">
-          <div className="bot-overview-primary">
-            <span className="bot-overview-icon" aria-hidden="true"><Bot /></span>
-            <div><h2>运行中</h2><strong>{platforms ? platforms.filter(platform => platform.running).length : "—"}</strong></div>
-          </div>
-          <dl className="bot-overview-facts">
-            <div><dt>通知平台</dt><dd>{platforms?.length ?? "—"}</dd></div>
-            <div><dt>异常平台</dt><dd>{platforms ? issues.length : "—"}</dd></div>
-          </dl>
-        </section>
-        <section className="workspace-panel bot-panel bot-issues" aria-labelledby="bot-issues-title">
-          <h2 className="workspace-panel-heading bot-panel-heading" id="bot-issues-title"><Activity aria-hidden="true" />当前异常</h2>
-          {issues.length > 0 ? <ul className="bot-issue-list">{issues.map(({ platform, reasons }) => (
-            <li key={platform.id}>
-              <CircleAlert aria-hidden="true" />
-              <strong>{platform.title}</strong>
-              <span>{reasons.join("、")}</span>
-            </li>
-          ))}</ul> : <Empty description={isPending ? "正在读取状态" : platforms ? "暂无异常" : "暂无状态数据"} />}
-        </section>
-        <section className="workspace-panel bot-panel bot-platforms" aria-labelledby="bot-platforms-title">
-          <h2 className="workspace-panel-heading bot-panel-heading" id="bot-platforms-title"><Settings2 aria-hidden="true" />平台配置</h2>
-          {isPending ? <Spin tip="正在读取接入状态" /> : platforms?.length
-            ? <ul className="bot-platform-list">{platforms.map(platform => <BotPlatformCard key={platform.id} platform={platform} />)}</ul>
-            : <Empty description={platforms ? "暂无通知平台" : "暂无平台数据"} />}
-        </section>
-      </div>
+      <section className="workspace-panel bot-overview" aria-label="接入概况">
+        <MetricValue icon={<Activity />} label="运行中" value={platforms?.filter(p => p.running).length ?? "—"} />
+        <MetricValue icon={<Bot />} label="通知平台" value={platforms?.length ?? "—"} />
+        <MetricValue icon={<Send />} label="今日发送" value={overview.today} />
+        <MetricValue icon={<Clock3 />} label="平均延迟" value={overview.average} />
+        <MetricValue icon={<CircleAlert />} label="异常平台" value={affected ?? "—"} tone={affected ? "danger" : undefined} />
+      </section>
+      {cards?.length ? (
+        <ul className="bot-platform-list" aria-label="通知平台">
+          {cards.map(({ platform, issues }) => <BotPlatformCard key={platform.id} platform={platform} issues={issues} />)}
+        </ul>
+      ) : (
+        <div className="workspace-panel workspace-panel-state bot-platform-state">
+          {isPending ? <Spin tip="正在读取接入状态" /> : <Empty description={platforms ? "暂无通知平台" : "暂无平台数据"} />}
+        </div>
+      )}
     </section>
   );
 }
