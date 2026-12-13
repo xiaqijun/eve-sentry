@@ -39,7 +39,8 @@ def test_plugin_reuses_existing_credentials_and_reloads_only_its_worker(tmp_path
     monkeypatch.setattr("app.server.qq_bot_plugin.QQBotRuntime", Worker)
     reads = []
 
-    def read_stats(redis_url, app_id):
+    def read_stats(redis_url, app_id, *, include_metrics):
+        assert include_metrics
         reads.append((redis_url, app_id))
         return {"success": 3, "failed": 1}
 

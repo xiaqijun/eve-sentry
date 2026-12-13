@@ -18,6 +18,7 @@ from eve_risk.alerts import (
     ALERT_GROUPS_KEY,
 )
 from eve_risk.clients.qq import QQAPIError, QQOpenAPIClient
+from eve_risk.delivery_stats import delivery_scope
 
 logger = logging.getLogger(__name__)
 
@@ -174,22 +175,23 @@ class EveServerStartupMonitor:
                     return 0, 0
                 try:
                     async with asyncio.timeout(STARTUP_DELIVERY_TIMEOUT_SECONDS):
-                        try:
-                            await self.qq.send_proactive_text(
-                                group_openid, f"<qqbot-at-everyone />\n{message_body}"
-                            )
-                        except QQAPIError as exc:
-                            # An explicit rejection can mean missing group admin
-                            # rights or the daily mention quota has been used.
-                            # Do not retry immediately on rate or network errors.
-                            rejected = getattr(exc, "http_status", None) in (400, 403) or (
-                                getattr(exc, "http_status", None) == 200
-                                and getattr(exc, "code", None) not in (None, 0)
-                            )
-                            if not rejected or getattr(exc, "is_rate_limited", False):
-                                raise
-                            logger.warning("QQ startup mention rejected; sending without mention")
-                            await self.qq.send_proactive_text(group_openid, message_body)
+                        with delivery_scope(delivered_key):
+                            try:
+                                await self.qq.send_proactive_text(
+                                    group_openid, f"<qqbot-at-everyone />\n{message_body}"
+                                )
+                            except QQAPIError as exc:
+                                # An explicit rejection can mean missing group admin
+                                # rights or the daily mention quota has been used.
+                                # Do not retry immediately on rate or network errors.
+                                rejected = getattr(exc, "http_status", None) in (400, 403) or (
+                                    getattr(exc, "http_status", None) == 200
+                                    and getattr(exc, "code", None) not in (None, 0)
+                                )
+                                if not rejected or getattr(exc, "is_rate_limited", False):
+                                    raise
+                                logger.warning("QQ startup mention rejected; sending without mention")
+                                await self.qq.send_proactive_text(group_openid, message_body)
                         await self.redis.set(
                             delivered_key,
                             "1",

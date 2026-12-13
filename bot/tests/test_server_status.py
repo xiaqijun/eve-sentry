@@ -124,13 +124,18 @@ async def test_startup_delivery_fans_out_groups_concurrently() -> None:
     qq = AsyncMock()
     active = 0
     peak = 0
+    both_sending = asyncio.Event()
 
     async def send(group: str, message: str) -> None:
         nonlocal active, peak
         active += 1
         peak = max(peak, active)
-        await asyncio.sleep(0.01)
-        active -= 1
+        if active == 2:
+            both_sending.set()
+        try:
+            await asyncio.wait_for(both_sending.wait(), timeout=2)
+        finally:
+            active -= 1
 
     qq.send_proactive_text.side_effect = send
     monitor = EveServerStartupMonitor(

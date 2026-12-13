@@ -134,3 +134,30 @@ def test_stalled_reader_returns_unknown_before_redis_recovers(monkeypatch):
         assert read_delivery_stats("redis://localhost", "app") is None
     finally:
         recover.set()
+
+
+async def test_hourly_metrics_track_retry_per_event_group_and_application(store):
+    from eve_risk.delivery_stats import delivery_scope, record_delivery
+
+    with delivery_scope("private-event"):
+        await record_delivery(store, "app-a", group="private-group", success=False,
+                              error="rate_limited", elapsed_ms=10)
+        await record_delivery(store, "app-a", group="other-group", success=True, elapsed_ms=80)
+        await record_delivery(store, "app-b", group="private-group", success=True, elapsed_ms=55)
+        await record_delivery(store, "app-a", group="private-group", success=True, elapsed_ms=30)
+        await record_delivery(store, "app-a", group="private-group", success=True, elapsed_ms=20)
+    data = read_delivery_stats("redis://localhost", "app-a", include_metrics=True)
+    state, buckets = data["timing"]
+    assert (data["success"], data["failed"]) == (3, 1)
+    assert state["last_error"] == "rate_limited" and int(state["consecutive_failures"]) == 0
+    assert len(buckets) == 24
+    assert sum(h["retries"] for h in buckets.values()) == 1
+    assert sum(h["elapsed_ms"] for h in buckets.values()) == 140
+    assert sum(h["failed"] for h in buckets.values()) == 1
+    other = read_delivery_stats("redis://localhost", "app-b", include_metrics=True)
+    assert sum(h["retries"] for h in other["timing"][1].values()) == 0
+    assert all(b"private" not in key for key in await store.keys("qq:delivery-stats:*"))
+    assert "private" not in str(data)
+    for key in await store.keys("qq:delivery-stats:*:hour:*"):
+        assert 0 < await store.ttl(key) <= 25 * 3600
+    await store.aclose()

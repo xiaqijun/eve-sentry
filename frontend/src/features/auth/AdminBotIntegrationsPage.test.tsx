@@ -131,43 +131,103 @@ it("summarizes running processes and groups only reported problems by platform",
   await waitForContent("暂停平台");
   const overview = container.querySelector('[aria-label="接入概况"]');
   expect(overview).toHaveTextContent(/运行中\s*1/);
-  const issues = container.querySelector('[aria-labelledby="bot-issues-title"]');
-  const groups = issues!.querySelectorAll("li");
-  expect(groups).toHaveLength(2);
-  expect(groups[0]).toHaveTextContent("QQ 机器人");
-  expect(groups[0]).toHaveTextContent("配置读取失败");
-  expect(groups[0]).toHaveTextContent("最近投递失败");
-  expect(groups[1]).toHaveTextContent("待启动平台");
-  expect(groups[1]).toHaveTextContent("已启用，进程未运行");
-  expect(issues).not.toHaveTextContent("暂停平台");
-  expect(container.querySelector('[aria-label="配置QQ 机器人"]')).not.toBeInTheDocument();
+  expect(overview).toHaveTextContent(/通知平台\s*3/);
+  expect(overview).toHaveTextContent(/异常平台\s*2/);
+  const [first, paused, offline] = container.querySelectorAll(".bot-platform-row");
+  expect(first.querySelector('[role="status"]')).toHaveTextContent("配置读取失败、最近投递失败");
+  expect(paused.querySelector('[role="status"]')).toBeNull();
+  expect(offline.querySelector('[role="status"]')).toHaveTextContent("已启用，进程未运行");
+  expect(first.querySelector("button")).toBeNull();
 });
 
-it("shows a healthy state for a configured running plugin without assuming successful deliveries", async () => {
+it("does not show a problem panel or imply successful deliveries without statistics", async () => {
   vi.mocked(apiRequest).mockResolvedValue({ platforms: [qq] });
   await openPage();
   await waitForContent("QQ 机器人");
-  expect(container.querySelector('[aria-labelledby="bot-issues-title"]')).toHaveTextContent("暂无异常");
-  expect(container).not.toHaveTextContent("投递成功");
+  expect(container.querySelector('[aria-label="接入概况"]')).toHaveTextContent(/异常平台\s*0/);
+  expect(container).not.toHaveTextContent("当前异常");
+  expect(container).toHaveTextContent("暂无统计");
+  expect(container).not.toHaveTextContent("%");
 });
 
-it("shows counts separately by platform and reveals only public configuration values", async () => {
+it("separates delivery rates, zero attempts and missing statistics without exposing configuration", async () => {
   vi.mocked(apiRequest).mockResolvedValue({ platforms: [
-    { ...qq, delivery_stats: { success: 1256, failed: 3 }, fields: [
-      qq.fields[0], { ...qq.fields[1], value: "private-value" },
-    ] },
-    { ...qq, id: "feishu", title: "飞书群机器人", delivery_stats: { success: 0, failed: 0 },
-      fields: [{ key: "signing_secret", label: "签名密钥（可选）", secret: true, configured: false }] },
-    { ...qq, id: "other", title: "其他平台", delivery_stats: null, configuration_error: true },
+    { ...qq, delivery_stats: { success: 1256, failed: 3 } },
+    { ...qq, id: "feishu", title: "飞书群机器人", delivery_stats: { success: 0, failed: 0 } },
+    { ...qq, id: "other", title: "其他平台", delivery_stats: null },
   ] });
   await openPage();
   await waitForContent("飞书群机器人");
-  const [qqRow, feishuRow, otherRow] = container.querySelectorAll(".bot-platform-row");
-  expect(qqRow.querySelector('[aria-label="发送统计"]')).toHaveTextContent(/成功1,256失败3/);
-  expect(feishuRow.querySelector('[aria-label="发送统计"]')).toHaveTextContent(/成功0失败0/);
-  expect(otherRow.querySelector('[aria-label="发送统计"]')).toHaveTextContent("暂无统计");
-  expect(qqRow.querySelector('[aria-label="配置明细"]')).toHaveTextContent("App ID12345App Secret已配置");
-  expect(feishuRow.querySelector('[aria-label="配置明细"]')).toHaveTextContent("签名密钥（可选）未配置");
-  expect(otherRow).not.toHaveTextContent("12345");
-  expect(container.innerHTML).not.toContain("private-value");
+  const [sent, idle, unknown] = container.querySelectorAll('[aria-label="发送统计"]');
+  expect(sent).toHaveTextContent("99.8%");
+  expect(sent).toHaveTextContent("共 1,259 次");
+  expect(sent).toHaveTextContent("成功1,256失败3");
+  expect(idle).toHaveTextContent("暂无发送");
+  expect(idle).toHaveTextContent("共 0 次");
+  expect(idle).toHaveTextContent("成功0失败0");
+  expect(idle).not.toHaveTextContent("%");
+  expect(unknown).toHaveTextContent("暂无统计");
+  expect(unknown).not.toHaveTextContent("共 0 次");
+  expect(unknown).toHaveTextContent("成功—失败—");
+  expect(container).not.toHaveTextContent("App ID");
+  expect(container).not.toHaveTextContent("12345");
+  expect(container.querySelector('[aria-label="接入概况"]')).toHaveTextContent(/异常平台\s*0/);
+});
+
+it("distinguishes all successes and failures from rounded partial rates", async () => {
+  vi.mocked(apiRequest).mockResolvedValue({ platforms: [
+    [1, 0], [0, 1], [9999, 1], [1, 9999],
+  ].map(([success, failed], i) => ({ ...qq, id: String(i), delivery_stats: { success, failed } })) });
+  await openPage();
+  await waitForContent("QQ 机器人");
+  const rates = container.querySelectorAll('[aria-label="发送统计"] strong');
+  expect(Array.from(rates, item => item.textContent)).toEqual(["100%", "0%", ">99.9%", "<0.1%"]);
+});
+
+it("shows read-only public details on demand and never renders a saved secret", async () => {
+  vi.mocked(apiRequest).mockResolvedValue({ platforms: [
+    { ...qq, editable: false, fields: [qq.fields[0], { ...qq.fields[1], value: "private-value" }] },
+  ] });
+  await openPage();
+  await waitForContent("QQ 机器人");
+  expect(container).not.toHaveTextContent("12345");
+  await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="查看QQ 机器人配置"]')!.click());
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(dialog).toHaveAccessibleName("QQ 机器人配置（只读）");
+  expect(dialog).toHaveTextContent("App ID12345App Secret已配置");
+  expect(dialog.innerHTML).not.toContain("private-value");
+  expect(dialog.querySelector("input")).toBeNull();
+  expect(dialog).not.toHaveTextContent("保存");
+});
+
+it("shows weighted latency, retries, runtime failures and interactive hourly counts", async () => {
+  const at = Date.UTC(2026, 11, 13, 8) / 1000;
+  const hourly = Array.from({ length: 24 }, (_, index) => ({
+    at: at + index * 3600, success: index === 0 ? null : index, failed: index === 0 ? null : 0,
+  }));
+  const metrics = {
+    today: 7, sample_count: 3, avg_latency_ms: 100, retries: 2, consecutive_failures: 1,
+    last_attempt_at: at, last_failure_at: at, last_error: "rate_limited", hourly,
+  };
+  vi.mocked(apiRequest).mockResolvedValue({ platforms: [
+    { ...qq, delivery_metrics: metrics, runtime_error: "worker_stopped" },
+    { ...qq, id: "feishu", title: "飞书群机器人",
+      delivery_metrics: { ...metrics, today: 5, sample_count: 1, avg_latency_ms: 700 } },
+  ] });
+  await openPage();
+  await waitForContent("QQ 机器人");
+  const overview = container.querySelector('[aria-label="接入概况"]');
+  expect(overview).toHaveTextContent("今日发送12");
+  expect(overview).toHaveTextContent("平均延迟250 ms");
+  const first = container.querySelector(".bot-platform-row")!;
+  expect(first).toHaveTextContent("最近运行异常");
+  expect(first).toHaveTextContent("平台限流 12/13 16:00");
+  expect(first).toHaveTextContent("重试2连续失败1最后发送16:00");
+  const chart = first.querySelector<HTMLElement>('[role="slider"]')!;
+  expect(chart.children).toHaveLength(24);
+  await act(async () => chart.focus());
+  await act(async () => { chart.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true })); });
+  expect(chart).toHaveAttribute("aria-valuetext", "16:00 未采集");
+  await act(async () => { chart.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); });
+  expect(chart).toHaveAttribute("aria-valuetext", "17:00 成功 1 · 失败 0");
 });
