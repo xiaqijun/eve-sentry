@@ -30,24 +30,56 @@ describe("PersonnelSettingsPanel", () => {
   });
   const render = async () => { await act(async () => { root.render(<ToastProvider><PersonnelSettingsPanel /></ToastProvider>); }); };
   const button = (text: string) => Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes(text))!;
-  const mode = (value: string) => container.querySelector<HTMLInputElement>(`input[type=radio][value="${value}"]`)!;
   const click = async (element: HTMLElement) => { await act(async () => element.click()); };
 
-  it("shows real mode and disables save until changed", async () => {
+  it("keeps active rules in details and removes both selectors and comparison statistics", async () => {
+    const values = { ...initial.values, mode: "on" as const, organization_mode: "on" as const };
+    mocks.fetch.mockResolvedValue({ ...initial, values, effective: values, organization_shadow: { compared: 12, different: 2 } });
+    await render();
+    const help = container.querySelector("details")!;
+    expect(help.open).toBe(false);
+    expect(container.querySelector('[aria-label="人员档案模式"]')).toBeNull();
+    expect(container).not.toHaveTextContent(/档案模式|影子运行|影子验证|启用档案/);
+    expect(container.querySelector('[aria-label="组织关系分类"]')).toBeNull();
+    expect(container).not.toHaveTextContent(/旧规则|仅比较|已比较|启用军团/);
+    expect(help).toHaveTextContent("组织关系：军团 / 联盟");
+    expect(help).toHaveTextContent("来源：启动默认值");
+    expect(container.querySelector(".personnel-settings-actions [role=status]")).toBeEmptyDOMElement();
+    await click(help.querySelector("summary")!);
+    expect(help.open).toBe(true);
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it("offers only explicit activation for inactive archives and waits for save", async () => {
     await render();
     expect(container).toHaveTextContent("当前运行：关闭");
+    expect(container.querySelector('[aria-label="人员档案模式"]')).toBeNull();
     expect(button("保存配置")).toBeDisabled();
-    await click(mode("shadow"));
+    await click(button("启用档案"));
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(container).toHaveTextContent("当前运行：关闭");
+    expect(container).toHaveTextContent("待保存：正式启用");
     expect(button("保存配置")).not.toBeDisabled();
     expect(container).toHaveTextContent("有未保存修改");
   });
+  it.each(["off", "shadow", "on"] as const)("preserves %s when saving scheduling changes", async (mode) => {
+    const values = { ...initial.values, mode };
+    const updated = { ...values, history_backfill: false };
+    mocks.fetch.mockResolvedValue({ ...initial, values, effective: values });
+    mocks.update.mockResolvedValue({ ...initial, values: updated, effective: updated });
+    await render();
+    expect(container.querySelector('[aria-label="人员档案模式"]')).toBeNull();
+    await click(container.querySelector<HTMLElement>('[aria-label="历史回填"]')!);
+    await click(button("保存配置"));
+    expect(mocks.update).toHaveBeenCalledWith(updated, "environment");
+  });
   it("shows a mode as effective only after the server confirms hot activation", async () => {
-    mocks.update.mockResolvedValue({ ...initial, values: { ...initial.values, mode: "shadow" },
-      effective: { ...initial.values, mode: "shadow" }, revision: "v2", source: "database" });
-    await render(); await click(mode("shadow")); await click(button("保存配置"));
-    expect(mocks.update).toHaveBeenCalledWith({ ...initial.values, mode: "shadow" }, "environment");
-    expect(container).toHaveTextContent("当前运行：影子运行");
-    expect(container).toHaveTextContent("已保存：影子运行");
+    const values = { ...initial.values, mode: "on" as const };
+    mocks.update.mockResolvedValue({ ...initial, values, effective: values, revision: "v2", source: "database" });
+    await render(); await click(button("启用档案")); await click(button("保存配置"));
+    expect(mocks.update).toHaveBeenCalledWith(values, "environment");
+    expect(container).toHaveTextContent("当前运行：正式启用");
+    expect(button("启用档案")).toBeUndefined();
     expect(document.querySelector('.toast-success[role="status"]')).toHaveTextContent("配置已保存并生效");
     expect(container.querySelector(".personnel-settings-panel")).not.toHaveTextContent("配置已保存并生效");
     expect(button("保存配置")).toBeDisabled();
@@ -59,27 +91,30 @@ describe("PersonnelSettingsPanel", () => {
     await render();
     expect(button("重试应用")).not.toBeDisabled();
     expect(container).toHaveTextContent("当前运行：关闭");
+    expect(container).toHaveTextContent("已保存：正式启用");
+    expect(button("启用档案")).toBeUndefined();
     await click(button("重试应用"));
     expect(container).toHaveTextContent("当前运行：正式启用");
     expect(button("保存配置")).toBeDisabled();
   });
   it("retains a failed draft and permits discard and reload after a conflict", async () => {
     mocks.update.mockRejectedValue(new Error("配置已被其他管理员修改，请重新读取后保存"));
-    await render(); await click(mode("on")); await click(button("保存配置"));
-    expect(mode("on")).toBeChecked();
+    await render(); await click(button("启用档案")); await click(button("保存配置"));
+    expect(container).toHaveTextContent("待保存：正式启用");
     expect(document.querySelector('.toast-error[role="alert"]')).toHaveTextContent("其他管理员");
     expect(container.querySelector(".personnel-settings-panel")).not.toHaveTextContent("其他管理员");
     expect(button("重新读取配置")).toBeDisabled();
     await click(button("撤销未保存修改"));
-    expect(mode("off")).toBeChecked();
+    expect(button("启用档案")).not.toBeDisabled();
+    expect(container).not.toHaveTextContent("待保存：正式启用");
     await click(button("重新读取配置"));
     expect(mocks.fetch).toHaveBeenCalledTimes(2);
   });
   it("locks controls during save and does not duplicate submissions", async () => {
     let finish!: (value: PersonnelSettingsSnapshot) => void;
     mocks.update.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
-    await render(); await click(mode("shadow")); await click(button("保存配置"));
-    expect(mode("on")).toBeDisabled();
+    await render(); await click(button("启用档案")); await click(button("保存配置"));
+    expect(container.querySelector('[aria-label="历史回填"]')).toBeDisabled();
     await act(async () => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
     expect(mocks.update).toHaveBeenCalledTimes(1);
     await act(async () => finish(initial));
@@ -91,56 +126,79 @@ describe("PersonnelSettingsPanel", () => {
     mocks.fetch.mockResolvedValue(initial); await click(button("重新读取配置"));
     expect(container).toHaveTextContent("当前运行：关闭");
   });
-  it("disables unavailable modes and switches background settings explicitly", async () => {
+  it("hides unavailable activation and switches background settings explicitly", async () => {
     mocks.fetch.mockResolvedValue({ ...initial, available: false, unavailable_reason: "需要 PostgreSQL 存储并启用 ESI" });
-    await render(); expect(mode("on")).toBeDisabled(); expect(mode("shadow")).toBeDisabled();
-    await click(container.querySelector('[aria-label="闲时资料刷新"]')!);
+    await render();
+    expect(button("启用档案")).toBeUndefined();
+    expect(container).toHaveTextContent("需要 PostgreSQL 存储并启用 ESI");
+    await click(container.querySelector('[aria-label="档案后台刷新"]')!);
     expect(container.querySelector('input[type=radio][value="1"]')).toBeDisabled();
     await click(button("撤销未保存修改"));
     expect(container.querySelector('input[type=radio][value="1"]')).not.toBeDisabled();
   });
-  it("keeps organization comparison separate from archive mode and saves online", async () => {
-    const values = { ...initial.values, mode: "on" as const, organization_mode: "off" as const };
-    mocks.fetch.mockResolvedValue({ ...initial, values, effective: values,
-      organization_shadow: { compared: 12, different: 2 } });
-    const updated = { ...values, organization_mode: "shadow" as const };
-    mocks.update.mockResolvedValue({ ...initial, values: updated, effective: updated });
-    await render();
-    expect(container).toHaveTextContent("已比较 12 次，差异 2 次");
-    const organization = container.querySelector('[aria-label="组织关系分类"]')!;
-    await click(organization.querySelector('input[value="shadow"]')!);
-    await click(button("保存配置"));
-    expect(mocks.update).toHaveBeenCalledWith(updated, "environment");
-    expect(container).toHaveTextContent("当前组织模式：影子运行");
-    expect(container).toHaveTextContent("无需重启");
-  });
-  it("disables organization controls while archive is inactive", async () => {
-    const values = { ...initial.values, organization_mode: "on" as const };
-    mocks.fetch.mockResolvedValue({ ...initial, values });
-    await render();
-    const organization = container.querySelector('[aria-label="组织关系分类"]')!;
-    expect(organization.querySelector('input[value="on"]')).toBeDisabled();
-    expect(container).toHaveTextContent("关闭档案时保留配置但不执行");
-  });
-
-  it("separates all pending calls from valid comparisons without inventing a rate", async () => {
-    const values = { ...initial.values, mode: "on" as const, organization_mode: "shadow" as const };
-    mocks.fetch.mockResolvedValue({ ...initial, values, effective: values,
-      organization_shadow: { compared: 2288, different: 2288, comparable: 0, pending: 2288, decision_different: 0 } });
-    await render();
-    expect(container).toHaveTextContent("有效比较 0 次");
-    expect(container).toHaveTextContent("待确认 2288 次");
-    expect(container).toHaveTextContent("敌我差异 0 次");
-    expect(container).toHaveTextContent("暂无（无有效样本）");
-    expect(container).not.toHaveTextContent("100.0%");
-  });
-
-  it("uses only known decisions as the rate denominator", async () => {
-    const values = { ...initial.values, mode: "on" as const, organization_mode: "shadow" as const };
+  it.each(["off", "shadow"] as const)("offers only explicit activation from %s", async (organization_mode) => {
+    const values = { ...initial.values, mode: "on" as const, organization_mode };
     mocks.fetch.mockResolvedValue({ ...initial, values, effective: values,
       organization_shadow: { compared: 10, different: 8, comparable: 4, pending: 6, decision_different: 2 } });
+    const updated = { ...values, organization_mode: "on" as const };
+    mocks.update.mockResolvedValue({ ...initial, values: updated, effective: updated });
     await render();
-    expect(container).toHaveTextContent("差异率 50.0%");
-    expect(container).toHaveTextContent("非去重人数");
+    expect(container.querySelector('[aria-label="组织关系分类"]')).toBeNull();
+    expect(container).not.toHaveTextContent(/旧规则|仅比较|差异率|有效比较/);
+    expect(container).toHaveTextContent("个人声望例外不再生效");
+    expect(button("保存配置")).toBeDisabled();
+    await click(button("启用军团 / 联盟"));
+    expect(container).toHaveTextContent("待保存：军团 / 联盟");
+    expect(container).not.toHaveTextContent("组织关系：军团 / 联盟");
+    expect(mocks.update).not.toHaveBeenCalled();
+    await click(button("撤销未保存修改"));
+    expect(button("保存配置")).toBeDisabled();
+    await click(button("启用军团 / 联盟"));
+    await click(button("保存配置"));
+    expect(mocks.update).toHaveBeenCalledWith(updated, "environment");
+    expect(container).toHaveTextContent("组织关系：军团 / 联盟");
+    expect(button("启用军团 / 联盟")).toBeUndefined();
+  });
+  it("offers organization activation only after archive activation", async () => {
+    const values = { ...initial.values, organization_mode: "off" as const };
+    mocks.fetch.mockResolvedValue({ ...initial, values, effective: values });
+    await render();
+    expect(button("启用军团 / 联盟")).toBeUndefined();
+    await click(button("启用档案"));
+    expect(button("启用军团 / 联盟")).not.toBeDisabled();
+    await click(button("撤销未保存修改"));
+    expect(button("启用军团 / 联盟")).toBeUndefined();
+  });
+
+  it.each(["off", "shadow", "on"] as const)("preserves organization mode %s for scheduling edits", async (organization_mode) => {
+    const values = { ...initial.values, mode: "on" as const, organization_mode };
+    const updated = { ...values, background_max: 2 };
+    mocks.fetch.mockResolvedValue({ ...initial, values, effective: values });
+    mocks.update.mockResolvedValue({ ...initial, values: updated, effective: updated });
+    await render();
+    await click(container.querySelector<HTMLInputElement>('input[type=radio][value="2"]')!);
+    await click(button("保存配置"));
+    expect(mocks.update).toHaveBeenCalledWith(updated, "environment");
+  });
+
+  it("prevents activation when the server is read-only", async () => {
+    const values = { ...initial.values, mode: "on" as const, organization_mode: "shadow" as const };
+    mocks.fetch.mockResolvedValue({ ...initial, values, effective: values, writable: false });
+    await render();
+    expect(button("启用军团 / 联盟")).toBeDisabled();
+    expect(button("保存配置")).toBeDisabled();
+  });
+
+  it("waits for confirmation before displaying saved organization rules as active", async () => {
+    const values = { ...initial.values, mode: "on" as const, organization_mode: "on" as const };
+    mocks.fetch.mockResolvedValue({ ...initial, values, effective: { ...values, organization_mode: "shadow" }, apply_required: true });
+    mocks.update.mockResolvedValue({ ...initial, values, effective: values });
+    await render();
+    expect(container).toHaveTextContent("军团 / 联盟尚未生效");
+    expect(container).not.toHaveTextContent("组织关系：军团 / 联盟");
+    await click(button("重试应用"));
+    expect(mocks.update).toHaveBeenCalledWith(values, "environment");
+    expect(container).toHaveTextContent("组织关系：军团 / 联盟");
+    expect(container).not.toHaveTextContent("军团 / 联盟尚未生效");
   });
 });

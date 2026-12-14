@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from app.esi.personnel_policy import ACTIVITY_WINDOWS
+from app.esi.personnel_policy import ACTIVITY_WINDOWS, AFFILIATION_TTL
 
 PAGE_SIZE = 50
 
@@ -35,20 +35,34 @@ class ActivitySample:
         return (f"(character_id IN (SELECT character_id FROM personnel_profiles WHERE {by_id}"
                 f" UNION SELECT character_id FROM personnel_names WHERE active = 1 AND {by_name}))", params)
 
-    def counts(self, connection, *, postgres: bool) -> list[int]:
+    def counts(self, connection, *, postgres: bool) -> tuple[list[int], dict[str, Any]]:
+        """Count activity and affiliation freshness in the same scan, once per character."""
         present, params = self._present(postgres)
         cases = [f"WHEN {present} THEN 1"]
         for tier, age in enumerate(ACTIVITY_WINDOWS, 2):
             cases.append(f"WHEN last_seen_at >= %s THEN {tier}")
             params.append(self.now - age)
+        # Match PersonnelRuntime.profile: an earlier upstream expiry wins over the one-hour cap.
         rows = connection.execute(
-            "SELECT CASE " + " ".join(cases) + " ELSE 5 END AS tier, COUNT(*) AS total "
-            "FROM personnel_profiles GROUP BY 1", tuple(params),
+            "SELECT CASE " + " ".join(cases) + " ELSE 5 END AS tier, COUNT(*) AS total, "
+            "COUNT(*) FILTER (WHERE affiliation_fetched_at > %s AND affiliation_fetched_at <= %s "
+            "AND (affiliation_expires_at IS NULL OR affiliation_expires_at > %s)) AS fresh, "
+            "COUNT(*) FILTER (WHERE affiliation_fetched_at > %s AND affiliation_fetched_at <= %s) AS recent, "
+            "MAX(affiliation_fetched_at) FILTER (WHERE affiliation_fetched_at > 0 "
+            "AND affiliation_fetched_at <= %s) AS latest "
+            "FROM personnel_profiles GROUP BY 1",
+            (*params, max(0, self.now - AFFILIATION_TTL), self.now, self.now,
+             max(0, self.now - 60), self.now, self.now),
         ).fetchall()
         result = [0] * 5
         for row in rows:
             result[row["tier"] - 1] = int(row["total"])
-        return result
+        return result, {
+            "sampled_at": self.now,
+            "pending": sum(row["total"] - row["fresh"] for row in rows),
+            "last_minute": sum(row["recent"] for row in rows),
+            "last_at": max((row["latest"] for row in rows if row["latest"] is not None), default=None),
+        }
 
     def page(self, connection, tier: int, before: tuple[float, int] | None, *, postgres: bool) -> dict[str, Any]:
         if tier not in range(1, 6):

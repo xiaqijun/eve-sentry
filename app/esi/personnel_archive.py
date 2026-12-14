@@ -477,11 +477,15 @@ class PersonnelArchive:
 
     def statistics(self, now: float, *, sample: ActivitySample | None = None) -> dict[str, Any]:
         with self._connection() as connection:
-            counts = (sample or ActivitySample(now)).counts(connection, postgres=self._postgres)
+            counts, refresh = (sample or ActivitySample(now)).counts(connection, postgres=self._postgres)
+            refresh["next_due_at"] = connection.execute(
+                "SELECT MIN(next_due_at) AS due FROM personnel_refresh_jobs WHERE kind = 'affiliation'"
+            ).fetchone()["due"]
             jobs = connection.execute(
                 "SELECT priority, kind, COUNT(*) AS count, MIN(next_due_at) AS oldest_due_at "
                 "FROM personnel_refresh_jobs WHERE next_due_at <= %s AND lease_until <= %s GROUP BY priority, kind",
                 (timestamp(now), timestamp(now)),
             ).fetchall()
         return {"profiles": sum(counts), "activity_counts": counts,
+                "affiliation_refresh": refresh,
                 "due_by_priority": [dict(row) for row in jobs]}

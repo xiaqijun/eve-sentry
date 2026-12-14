@@ -24,8 +24,9 @@
   border-radius: 16px 16px 0 0;
   padding-bottom: env(safe-area-inset-bottom);
 }
-[data-slot="sheet-overlay"] { background: rgb(0 0 0 / 33%); backdrop-filter: none; }
-.system-inspector-sheet [data-slot="sheet-header"] { flex: none; padding: 12px 56px 10px 16px; }
+[data-slot="sheet-overlay"]:not(.ui-dialog-overlay) { background: var(--overlay); }
+.system-inspector-sheet [data-slot="sheet-header"] { flex: none; padding: 12px 56px 10px 16px; background: var(--dialog-chrome); border-bottom: 1px solid var(--border); }
+.system-inspector-sheet .system-title strong { font-size: var(--dialog-heading-size); }
 .system-inspector-sheet [data-slot="sheet-close"] { top: 8px; right: 8px; }
 .system-roster-tabs .system-roster-switch {
   display: grid; flex: none; grid-template-columns: 1fr 1fr; gap: 4px; width: 100%; height: auto;

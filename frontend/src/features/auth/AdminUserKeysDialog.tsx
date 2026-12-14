@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Button, Field, Input, Modal } from "@/components/ui";
 import { KeyStatusTag } from "@/components/ManagementPage";
 import { useOperationFeedback } from "@/components/operationFeedback";
@@ -29,6 +29,7 @@ export function AdminUserKeysDialog({ user, close, reload, returnFocusRef }: {
   const feedback = useOperationFeedback();
   const [issuance, setIssuance] = useState<"loading" | "enabled" | "disabled" | "unavailable">("loading");
   const [replacement, setReplacement] = useState<{ previous: ApiKeyRecord; secret?: string }>();
+  const restoreKey = useRef<string | null>(null);
   const visibleKeys = user.keys.filter((key) => key.status === "active" && (key.key_type === "local_client" || key.key_type === "seat"));
   const hasLocalKeys = visibleKeys.some((key) => key.key_type === "local_client");
   const localIssuance = issuance === "enabled";
@@ -66,10 +67,14 @@ export function AdminUserKeysDialog({ user, close, reload, returnFocusRef }: {
 
   if (replacement) {
     const { previous, secret } = replacement;
-    const back = () => { dialog.setError(""); setReplacement(undefined); };
+    const back = () => {
+      restoreKey.current = previous.key_id;
+      dialog.setError("");
+      setReplacement(undefined);
+    };
     return <Modal title="更新密钥" size="compact" layout="record" className="admin-key-dialog" busy={dialog.busy} close={back}
       returnFocusRef={returnFocusRef} footer={<>
-        <Button type="button" variant="secondary" data-dialog-action="secondary" onClick={back} disabled={dialog.busy}>返回</Button>
+        <Button type="button" variant="secondary" data-dialog-action="secondary" autoFocus onClick={back} disabled={dialog.busy}>返回</Button>
         {!secret && <Button type="button" variant="destructive" data-dialog-action="destructive" disabled={dialog.busy} onClick={() => void issueReplacement()}>更新密钥</Button>}
       </>}>
       <div className="admin-key-replacement">
@@ -104,6 +109,12 @@ export function AdminUserKeysDialog({ user, close, reload, returnFocusRef }: {
               <small>{issuanceStatus}</small>
             ) : (
               <Button type="button" aria-label={`更新 ${key.name}`} variant="secondary" size="sm" data-dialog-action="secondary" disabled={dialog.busy}
+                ref={node => {
+                  if (node && restoreKey.current === key.key_id) {
+                    restoreKey.current = null;
+                    node.focus();
+                  }
+                }}
                 onClick={() => { dialog.setError(""); setReplacement({ previous: key }); }}>更新</Button>
             )}
           </div>

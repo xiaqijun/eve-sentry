@@ -1,18 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Divider, Radio, Space, Switch, Tag, Typography } from "@/components/ui";
+import { ChevronDown, Gauge, History, Info, Network, RefreshCw } from "lucide-react";
+import { Alert, Button, Radio, Space, Switch, Tag, Typography } from "@/components/ui";
 import { useOperationFeedback } from "../../components/operationFeedback";
-import { OrganizationShadowSummary } from "./OrganizationShadowSummary";
 import {
   fetchPersonnelSettings, updatePersonnelSettings,
   type PersonnelMode, type PersonnelSettingsSnapshot, type PersonnelValues,
 } from "./personnelSettingsApi";
 
 const MODE_LABELS: Record<PersonnelMode, string> = { off: "关闭", shadow: "影子运行", on: "正式启用" };
-const MODE_HELP: Record<PersonnelMode, string> = {
-  off: "不启动档案任务，使用原解析链路；已有档案和回填进度保留。",
-  shadow: "后台建档、回填和刷新，实际识别仍使用原解析链路。",
-  on: "识别优先读取档案，资料过期时后台刷新，并更正仍在场人员的名单。",
-};
 
 export function PersonnelSettingsPanel() {
   const feedback = useOperationFeedback();
@@ -76,6 +71,8 @@ export function PersonnelSettingsPanel() {
   const dirty = !!draft && !!snapshot && JSON.stringify(draft) !== JSON.stringify(snapshot.values);
   const disabled = loading || saving || !snapshot?.writable;
   const pending = !!snapshot && (snapshot.apply_required || snapshot.restart_required);
+  const showModeStatus = snapshot && (pending || snapshot.effective.mode !== "on" || snapshot.values.mode !== "on");
+  const organizationActive = snapshot?.effective.mode === "on" && snapshot.effective.organization_mode === "on";
 
   return (
     <section aria-label="人员档案配置" className="personnel-settings-panel">
@@ -87,80 +84,87 @@ export function PersonnelSettingsPanel() {
         </Space>
       ) : (
         <form onSubmit={(event) => void save(event)}>
-          <Space wrap style={{ marginBottom: 16 }}>
-            <Tag>当前运行：{MODE_LABELS[snapshot.effective.mode]}</Tag>
-            <Tag color={pending ? "orange" : "gray"}>已保存：{MODE_LABELS[snapshot.values.mode]}</Tag>
-            <Typography.Text type="secondary">来源：{snapshot.source === "database" ? "后台持久配置" : "启动默认值"}</Typography.Text>
-          </Space>
-          {pending ? <Alert type="warning" content="保存配置与实际运行不一致，请重新读取确认后重试应用；无需重启服务端。" /> : null}
-          {!snapshot.available ? <Alert type="warning" content={snapshot.unavailable_reason} /> : null}
-          <div className="personnel-settings-grid">
-            <div>
-              <Typography.Title heading={6}>人员档案模式</Typography.Title>
-              <Radio.Group aria-label="人员档案模式" direction="vertical" value={draft.mode}
-                disabled={disabled} onChange={(mode: PersonnelMode) => change({ mode })}>
-                {Object.entries(MODE_LABELS).map(([mode, label]) => (
-                  <Radio key={mode} value={mode} disabled={disabled || (!snapshot.available && mode !== "off")}>{label}</Radio>
-                ))}
-              </Radio.Group>
-              <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>{MODE_HELP[draft.mode]}</Typography.Paragraph>
-              <Typography.Paragraph type="secondary">模式保存后在线切换，无需重启或断开监控；推荐先影子验证，再正式启用。</Typography.Paragraph>
-              {snapshot.values.organization_mode !== undefined ? <>
-                <Typography.Title heading={6}>组织关系分类</Typography.Title>
-                <Radio.Group aria-label="组织关系分类" direction="vertical" value={draft.organization_mode ?? "off"}
-                  disabled={disabled || draft.mode !== "on"}
-                  onChange={(organization_mode: PersonnelMode) => change({ organization_mode })}>
-                  <Radio value="off">旧规则（回滚）</Radio>
-                  <Radio value="shadow">仅比较，不改变预警</Radio>
-                  <Radio value="on">军团 / 联盟规则</Radio>
-                </Radio.Group>
-                <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>
-                  需先正式启用人员档案。新规则不保留个人声望例外；同军团或同联盟优先友好，同一目标己方军团来源优先。
-                  保存后在线生效；关闭档案时保留配置但不执行。
-                </Typography.Paragraph>
-                <Typography.Paragraph type="secondary">
-                  当前组织模式：{MODE_LABELS[snapshot.effective.organization_mode ?? "off"]}；
-                </Typography.Paragraph>
-                <OrganizationShadowSummary counts={snapshot.organization_shadow} />
-              </> : null}
-            </div>
-            <div>
-              <Typography.Title heading={6}>后台调度</Typography.Title>
-              <Space direction="vertical" size={16} style={{ width: "100%" }}>
-                <div>
-                  <Space><Switch aria-label="闲时资料刷新" checked={draft.background_refresh} disabled={disabled}
-                    onChange={(background_refresh) => change({ background_refresh })} /><Typography.Text>闲时资料刷新</Typography.Text><Typography.Text type="secondary">{draft.background_refresh ? "开启" : "暂停"}</Typography.Text></Space>
-                  <Typography.Paragraph type="secondary">暂停非实时资料刷新；当前人员的实时识别、归属刷新和联系人校验仍继续。</Typography.Paragraph>
-                </div>
-                <div>
-                  <Space><Switch aria-label="历史回填" checked={draft.history_backfill} disabled={disabled}
-                    onChange={(history_backfill) => change({ history_backfill })} /><Typography.Text>历史回填</Typography.Text><Typography.Text type="secondary">{draft.history_backfill ? "开启" : "暂停"}</Typography.Text></Space>
-                  <Typography.Paragraph type="secondary">导入旧缓存及可信历史，暂停不删除进度；与闲时资料刷新独立控制。</Typography.Paragraph>
-                </div>
-                <div>
-                  <Typography.Paragraph>后台并发上限</Typography.Paragraph>
-                  <Radio.Group aria-label="后台并发上限" type="button" value={draft.background_max}
-                    disabled={disabled || !draft.background_refresh} onChange={(background_max: number) => change({ background_max })}>
-                    {[1, 2, 3, 4].map((n) => <Radio key={n} value={n}>{n}</Radio>)}
-                  </Radio.Group>
-                  <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>设置上限而非固定并发，实际调度会按负载降速，不挤占两个实时识别槽。</Typography.Paragraph>
-                </div>
+          <div className="personnel-settings-fields">
+            {pending && <Alert type="warning" content="配置尚未生效，请重新读取并重试应用。" />}
+            {!snapshot.available && <Alert type="warning" content={snapshot.unavailable_reason} />}
+            {showModeStatus && (
+              <Space wrap>
+                <Tag>当前运行：{MODE_LABELS[snapshot.effective.mode]}</Tag>
+                {snapshot.values.mode !== snapshot.effective.mode &&
+                  <Tag color="orange">已保存：{MODE_LABELS[snapshot.values.mode]}</Tag>}
+                {draft.mode !== snapshot.values.mode && <Tag>待保存：正式启用</Tag>}
+                {draft.mode !== "on" && snapshot.available && snapshot.writable && (
+                  <Button type="button" variant="outline" disabled={disabled} onClick={() => change({ mode: "on" })}>
+                    启用档案
+                  </Button>
+                )}
               </Space>
+            )}
+
+            {draft.mode === "on" && draft.organization_mode !== undefined &&
+              (draft.organization_mode !== "on" || !organizationActive) && (
+              <div className="personnel-choice">
+                {draft.organization_mode !== "on" ? (
+                  <Button type="button" variant="outline" disabled={disabled || !snapshot.available}
+                    onClick={() => change({ organization_mode: "on" })}>
+                    <Network size={16} aria-hidden="true" />启用军团 / 联盟
+                  </Button>
+                ) : (
+                  <Tag>{snapshot.values.mode === "on" && snapshot.values.organization_mode === "on"
+                    ? "军团 / 联盟尚未生效" : "待保存：军团 / 联盟"}</Tag>
+                )}
+                <p>启用后，个人声望例外不再生效。</p>
+              </div>
+            )}
+
+            <div className="personnel-switches">
+              <label><RefreshCw aria-hidden="true" />档案后台刷新
+                <Switch aria-label="档案后台刷新" checked={draft.background_refresh} disabled={disabled}
+                  onChange={(background_refresh) => change({ background_refresh })} />
+              </label>
+              <label><History aria-hidden="true" />历史回填
+                <Switch aria-label="历史回填" checked={draft.history_backfill} disabled={disabled}
+                  onChange={(history_backfill) => change({ history_backfill })} />
+              </label>
             </div>
+            <div className="personnel-choice">
+              <h3><Gauge aria-hidden="true" />后台并发上限</h3>
+              <Radio.Group aria-label="后台并发上限" type="button" value={draft.background_max}
+                disabled={disabled || !draft.background_refresh} onChange={(background_max: number) => change({ background_max })}>
+                {[1, 2, 3, 4].map((n) => <Radio key={n} value={n}>{n}</Radio>)}
+              </Radio.Group>
+            </div>
+
+            <details className="personnel-help">
+              <summary><Info aria-hidden="true" />运行详情与说明<ChevronDown aria-hidden="true" /></summary>
+              <div>
+                {!showModeStatus && <p>当前运行：{MODE_LABELS[snapshot.effective.mode]}</p>}
+                <p>来源：{snapshot.source === "database" ? "后台持久配置" : "启动默认值"}</p>
+                {!pending && <p>保存后生效，无需重启。</p>}
+                {organizationActive && <>
+                  <h4>组织关系：军团 / 联盟</h4>
+                  <p>同军团或同联盟优先友好，冲突时采用己方军团的判断。个人声望例外不生效。</p>
+                </>}
+                <h4>后台调度</h4>
+                <p>暂停后台刷新仍会处理在场人员和校验联系人。系统预留两个实时识别槽。</p>
+                <p>历史回填独立导入旧缓存和可信历史，暂停保留进度。</p>
+              </div>
+            </details>
           </div>
-          <Divider />
-          <Space wrap>
-            <Button variant="default" type="submit" loading={saving} disabled={disabled || (!dirty && !pending)}>
+          <footer className="ui-dialog-footer personnel-settings-actions">
+            <Button type="button" variant="ghost" title="重新读取配置" aria-label="重新读取配置"
+              disabled={loading || saving || dirty} loading={loading} onClick={() => void load()}>
+              <RefreshCw size={16} aria-hidden="true" /><span className="sr-only">重新读取配置</span>
+            </Button>
+            <span role="status">{saving ? "正在应用…" : dirty ? "有未保存修改" : ""}</span>
+            <Button type="button" variant="outline" aria-label="撤销未保存修改" data-dialog-action="secondary" disabled={loading || saving || !dirty}
+              onClick={() => { setDraft({ ...snapshot.values }); setError(""); }}>撤销<span className="sr-only">未保存修改</span></Button>
+            <Button variant="default" type="submit" data-dialog-action="primary" loading={saving} disabled={disabled || (!dirty && !pending)}>
               {pending && !dirty ? "重试应用" : "保存配置"}
             </Button>
-            <Button disabled={loading || saving} onClick={() => { setDraft({ ...snapshot.values }); setError(""); }}>撤销未保存修改</Button>
-            <Button disabled={loading || saving || dirty} loading={loading} onClick={() => void load()}>重新读取配置</Button>
-            <Typography.Text type="secondary">{dirty ? "有未保存修改" : "无未保存修改"}</Typography.Text>
-          </Space>
-          {saving ? <div role="status" style={{ marginTop: 12 }}>正在准备并应用配置，监控保持连接…</div> : null}
+          </footer>
         </form>
       )}
-      <Divider />
     </section>
   );
 }

@@ -90,8 +90,6 @@ body[data-theme] .ui-tag[data-tone] {
 .ui-card-header { flex-direction: row; }
 .ui-card-extra { min-width: 0; }
 .ui-select-trigger, .ui-select-content, .ui-menu-content, .ui-modal, .ui-input { border-radius: 8px; }
-.ui-dialog-surface:not(.ui-drawer) { border-radius: 14px; }
-.ui-dialog-surface { box-shadow: 0 16px 56px rgb(0 0 0 / 22%); }
 .toast-viewport .toast { border-radius: 12px; }
 @media (any-pointer: coarse) {
   .sentry-sidebar .workspace-nav-link,

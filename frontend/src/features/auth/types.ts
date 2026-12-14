@@ -174,6 +174,14 @@ export interface EsiGatewaySnapshot {
       profiles?: number;
       hot_profiles?: number;
       activity_counts?: number[];
+      scheduling?: { background_refresh?: boolean };
+      affiliation_refresh?: {
+        sampled_at: number;
+        pending: number;
+        last_minute: number;
+        last_at: number | null;
+        next_due_at: number | null;
+      };
       pending_names?: number;
       background_slots?: number;
       degraded?: boolean;

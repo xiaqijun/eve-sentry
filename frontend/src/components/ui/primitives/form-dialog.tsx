@@ -52,7 +52,7 @@ export function FormDialog({
           <Button
             type="button"
             variant="outline"
-            data-dialog-action={layout === "record" ? "secondary" : undefined}
+            data-dialog-action="secondary"
             disabled={busy}
             autoFocus={destructive}
             onClick={close}
@@ -64,7 +64,7 @@ export function FormDialog({
               type="submit"
               form={id}
               variant={destructive ? "destructive" : "default"}
-              data-dialog-action={layout === "record" ? (destructive ? "destructive" : "primary") : undefined}
+              data-dialog-action={destructive ? "destructive" : "primary"}
               disabled={busy || disabled}
               aria-busy={busy}
             >
