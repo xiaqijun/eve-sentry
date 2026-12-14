@@ -439,6 +439,78 @@ describe("AdminEsiGatewayPage", () => {
     expect(fetchEsiGatewayMock).toHaveBeenCalledTimes(2);
   });
 
+  it("updates affiliation coverage on the gateway poll without resetting unsaved switches", async () => {
+    vi.useFakeTimers();
+    const now = Date.parse(snapshot.gateway.checked_at!) / 1000;
+    const values = { mode: "on", organization_mode: "on", background_refresh: true, history_backfill: true, background_max: 4 };
+    apiRequestMock.mockImplementation(async () => ({ settings: {
+      revision: "test", values, effective: values, available: true, writable: true,
+    } }));
+    const sample = { sampled_at: now, pending: 25, last_minute: 12, last_at: now - 6, next_due_at: now - 30 };
+    const archive = { profiles: 100, hot_profiles: 8, mode: "on", pending_names: 45, refresh_success: 300,
+      scheduling: { background_refresh: true }, affiliation_refresh: sample };
+    fetchEsiGatewayMock.mockResolvedValue({ ...snapshot, resolver_cache: { archive } });
+    await renderPage();
+    const summary = container.querySelector('#gateway-personnel [aria-label="军团归属刷新"]')!;
+    expect(summary).toBeVisible();
+    expect(apiRequestMock.mock.calls.filter(([path]) => path.endsWith("/personnel-settings"))).toHaveLength(0);
+    expect(summary).toHaveTextContent("75%");
+    const heading = container.querySelector("#gateway-personnel h2");
+    expect(heading).toHaveTextContent("100 人");
+    expect(heading).not.toHaveTextContent("内存缓存");
+    expect(heading).toHaveTextContent("自动刷新");
+    expect(summary).toHaveTextContent("归属有效");
+    expect(summary.querySelector('[role="progressbar"]')).toHaveAccessibleName("军团归属有效占比");
+    expect(summary).toHaveTextContent("75 人");
+    expect(summary).toHaveTextContent("待刷新25");
+    expect(summary).toHaveTextContent("刷新/分12");
+    expect(summary).toHaveTextContent(new Date((now - 6) * 1000).toLocaleTimeString("zh-CN", { hour12: false }));
+    const drawer = await openDrawer("人员档案配置");
+    expect(drawer.querySelector('[aria-label="军团归属刷新"]')).toBeNull();
+    const toggle = drawer.querySelector<HTMLButtonElement>('[aria-label="档案后台刷新"]')!;
+    await act(async () => toggle.click());
+    expect(drawer).toHaveTextContent("有未保存修改");
+    expect(summary).not.toHaveTextContent("后台已暂停");
+    fetchEsiGatewayMock.mockResolvedValue({ ...snapshot, resolver_cache: { archive: {
+      ...archive, affiliation_refresh: { ...sample, pending: 0, last_minute: 0, next_due_at: now + 900 },
+    } } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
+    expect(summary.querySelector('[role="progressbar"]')).toHaveAttribute("aria-valuenow", "100");
+    expect(summary).toHaveTextContent("待刷新0");
+    expect(summary).toHaveTextContent("刷新/分0");
+    expect(summary).not.toHaveTextContent("等待刷新");
+    expect(summary).toHaveTextContent("到期");
+    expect(drawer).toHaveTextContent("有未保存修改");
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(apiRequestMock.mock.calls.filter(([path]) => path.endsWith("/personnel-settings"))).toHaveLength(1);
+  });
+
+  it("distinguishes empty, paused, backoff and stale affiliation observations", async () => {
+    vi.useFakeTimers();
+    const now = Date.parse(snapshot.gateway.checked_at!) / 1000;
+    const sample = { sampled_at: now, pending: 0, last_minute: 0, last_at: null, next_due_at: null };
+    const archive = { profiles: 0, affiliation_refresh: sample, scheduling: { background_refresh: false } };
+    fetchEsiGatewayMock.mockResolvedValue({ ...snapshot, resolver_cache: { archive } });
+    await renderPage();
+    const panel = container.querySelector('#gateway-personnel [aria-label="军团归属刷新"]')!;
+    expect(container.querySelector("#gateway-personnel h2")).toHaveTextContent("后台已暂停");
+    expect(panel).toHaveTextContent("暂无档案");
+    expect(panel.querySelector('[role="progressbar"]')).not.toHaveAttribute("aria-valuenow");
+    expect(panel.querySelector('[role="progressbar"]')).toHaveTextContent(/^0$/);
+    expect(panel).toHaveTextContent("上次刷新—");
+    fetchEsiGatewayMock.mockResolvedValue({ ...snapshot, resolver_cache: { archive: {
+      ...archive, scheduling: { background_refresh: true }, degraded: true,
+    } } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
+    expect(container.querySelector("#gateway-personnel h2")).toHaveTextContent("刷新退避中");
+    expect(panel).not.toHaveTextContent("100%");
+    fetchEsiGatewayMock.mockResolvedValue({ ...snapshot, resolver_cache: { archive: {
+      ...archive, affiliation_refresh: { ...sample, sampled_at: now - 91 },
+    } } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
+    expect(panel).toHaveTextContent("统计已过期");
+  });
+
   it("renders gateway status, metrics and endpoint latency", async () => {
     fetchEsiGatewayMock.mockResolvedValue(snapshot);
     await renderPage();
@@ -637,6 +709,27 @@ describe("AdminEsiGatewayPage", () => {
       expect(settings).not.toHaveTextContent("编辑设置");
       expect(settings).not.toHaveTextContent("测试连接");
     });
+  });
+
+  it("uses health for missing transport mode but respects explicit modes on refresh", async () => {
+    vi.useFakeTimers();
+    const gateway = {
+      ...snapshot.gateway,
+      health: { ...snapshot.gateway.health, transport_mode: "relay", relay: { connected: 25, active: 2 } },
+    };
+    fetchEsiGatewayMock
+      .mockResolvedValueOnce({ ...snapshot, gateway })
+      .mockResolvedValueOnce({ ...snapshot, gateway: { ...gateway, transport_mode: "legacy" } })
+      .mockResolvedValueOnce({ ...snapshot, gateway: { ...gateway, transport_mode: "direct" } });
+    await renderPage();
+    expect(container).toHaveTextContent("Relay 网关在线");
+    expect(container).toHaveTextContent("当前隧道2");
+    await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
+    expect(container).not.toHaveTextContent("Relay 网关在线");
+    expect(container).not.toHaveTextContent("当前隧道");
+    await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
+    expect(container).toHaveTextContent("ESI 直连模式");
+    expect(container).not.toHaveTextContent("当前隧道");
   });
 
   it("recognizes relay and does not display legacy zero cache or latency", async () => {
@@ -840,6 +933,7 @@ describe("AdminEsiGatewayPage", () => {
     await showDetails("gateway-personnel");
     expect(container).toHaveTextContent("影子模式");
     expect(container.querySelector("#gateway-personnel")).toHaveTextContent("120");
+    expect(container.querySelector('#gateway-personnel [aria-label="军团归属刷新"]')).toBeNull();
     expect(await openDrawer("档案统计")).toHaveTextContent("暂无到期刷新任务");
   });
 
@@ -973,6 +1067,9 @@ describe("AdminEsiGatewayPage", () => {
     fetchEsiGatewayMock.mockResolvedValue({ ...snapshot, resolver_cache: { archive } });
     await renderPage();
     const buttons = container.querySelectorAll<HTMLButtonElement>(".esi-activity button");
+    expect(container.querySelector(".esi-activity")).toHaveAccessibleName("按最后出现时间统计人数");
+    expect(Array.from(buttons, button => button.querySelector("strong")?.textContent)).toEqual(["2", "0", "5", "73", "120"]);
+    expect(buttons[1]).toHaveTextContent("24小时内");
     expect(buttons).toHaveLength(5);
     expect(buttons[0]).toHaveAccessibleName("当前在场 · 2 人 · 1%");
     expect(buttons[1]).toHaveAccessibleName(/0 人 · 0%/);
@@ -1000,6 +1097,8 @@ describe("AdminEsiGatewayPage", () => {
     fetchEsiGatewayMock.mockResolvedValue({ ...snapshot, resolver_cache: { archive } });
     await renderPage();
     const button = container.querySelector<HTMLButtonElement>(".esi-activity button")!;
+    expect(Array.from(container.querySelectorAll(".esi-activity button strong"), el => el.textContent))
+      .toEqual(["0", "0", "0", "0", "0"]);
     expect(button).toHaveAccessibleName("当前在场 · 0 人 · 0%");
     apiRequestMock.mockRejectedValueOnce(new Error("offline"));
     await act(async () => button.click());

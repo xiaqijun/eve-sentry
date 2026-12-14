@@ -472,7 +472,20 @@ body[data-theme] .sentry-settings-sheet > .ui-management-card + .ui-management-c
 .sentry-account-heading > div { display: grid; min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .sentry-account-heading small { color: var(--muted); }
 .sentry-account-form .ui-form-item { margin: 0; }
-.sentry-account-form .ui-descriptions { border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+
+/* Keep short account forms and their actions together on laptop displays. */
+.ui-modal-body > .sentry-account-form { gap: 12px; }
+.sentry-account-form .ui-descriptions { border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+.sentry-account-form .sentry-password-fields { padding-top: 0; gap: 8px; }
+.sentry-account-form .sentry-password-fields legend { margin-bottom: 6px; }
+@media (min-width: 480px) {
+  .sentry-account-form .ui-descriptions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sentry-account-form .ui-descriptions-item { grid-template-columns: max-content minmax(0, 1fr); gap: 10px; }
+}
+@media (max-height: 760px) {
+  .ui-modal-body > .sentry-account-form { gap: 10px; }
+  .sentry-account-form .ui-form-item { gap: 3px; }
+}
 .sentry-password-fields { display: grid; gap: 10px; min-width: 0; }
 .sentry-password-fields legend { margin-bottom: 8px; color: var(--foreground); font-size: 14px; font-weight: 600; }
 

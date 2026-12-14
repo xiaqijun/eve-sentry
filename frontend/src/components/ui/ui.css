@@ -1,7 +1,5 @@
 .ui-btn-icon { display: inline-flex; line-height: 0; }
 .ui-btn-icon > svg { width: 16px; height: 16px; }
-.ui-dialog-overlay { z-index: 1000; }
-.ui-dialog-surface { z-index: 1010; }
 .ui-select-content, .ui-multi-select, .ui-menu-content { z-index: 1150; }
 .ui-modal.map-settings-modal[data-size="form"] { --dialog-width: 720px; }
 .ui-modal .management-dialog-form .ui-form-item { margin-bottom: 0; }

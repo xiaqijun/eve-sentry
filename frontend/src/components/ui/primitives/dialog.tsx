@@ -105,7 +105,7 @@ export function ConfirmDialog({
       }}
     >
       <AlertDialog.Portal>
-        <AlertDialog.Overlay className="ui-dialog-overlay" />
+        <AlertDialog.Overlay className="ui-dialog-overlay ui-confirm-overlay" />
         <AlertDialog.Content
           className="ui-dialog-surface ui-confirm"
           onCloseAutoFocus={restoreFocus}
@@ -115,22 +115,21 @@ export function ConfirmDialog({
           }}
         >
           <AlertDialog.Title>{title}</AlertDialog.Title>
-          <AlertDialog.Description className="ui-dialog-description">
-            {description}
-          </AlertDialog.Description>
-          {error && (
-            <p role="alert" className="ui-dialog-error">
-              {error}
-            </p>
-          )}
+          <div className="ui-confirm-body">
+            <AlertDialog.Description className="ui-dialog-description">
+              {description}
+            </AlertDialog.Description>
+            {error && <p role="alert" className="ui-dialog-error">{error}</p>}
+          </div>
           <div className="ui-dialog-actions">
             <AlertDialog.Cancel asChild>
-              <Button variant="outline" disabled={busy}>
+              <Button variant="outline" data-dialog-action="secondary" disabled={busy}>
                 {msg("取消")}
               </Button>
             </AlertDialog.Cancel>
             <Button
               variant="destructive"
+              data-dialog-action="destructive"
               disabled={busy}
               aria-busy={busy}
               onClick={onConfirm}

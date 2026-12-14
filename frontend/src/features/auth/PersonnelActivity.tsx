@@ -5,10 +5,10 @@ import { apiRequest } from "./api";
 
 const GROUPS = [
   ["在场", "当前在场"],
-  ["24 小时", "离场 · 24 小时内"],
-  ["1–7 天", "1 至 7 天"],
-  ["7–30 天", "7 至 30 天"],
-  ["30 天+", "超过 30 天"],
+  ["24小时内", "离场 · 24 小时内"],
+  ["1–7天", "1 至 7 天"],
+  ["7–30天", "7 至 30 天"],
+  ["30天+", "超过 30 天"],
 ] as const;
 
 type ActivityPage = {
@@ -77,7 +77,7 @@ export function PersonnelActivity({ counts }: { counts: number[] }) {
   });
 
   return <>
-    <div className="esi-activity" role="group" aria-label="人员活跃分布">
+    <div className="esi-activity" role="group" aria-label="按最后出现时间统计人数">
       {GROUPS.map(([short], index) => {
         const start = counts.slice(0, index).reduce((sum, n) => sum + n, 0);
         const style = {
@@ -89,6 +89,7 @@ export function PersonnelActivity({ counts }: { counts: number[] }) {
             onClick={() => setSelected(index)}>
             <span className="esi-activity-slice" aria-hidden="true" />
             <span className="esi-activity-key">{short}</span>
+            <strong>{counts[index].toLocaleString("zh-CN")}</strong>
           </button>
         </Tooltip>;
       })}

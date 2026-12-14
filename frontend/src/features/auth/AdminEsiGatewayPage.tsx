@@ -12,6 +12,7 @@ import {
 import { fetchEsiGateway } from "./api";
 import type { EsiGatewayHealth, EsiGatewaySnapshot } from "./types";
 import { PersonnelActivity } from "./PersonnelActivity";
+import { AffiliationRefresh } from "./AffiliationRefresh";
 import { PersonnelSettingsPanel } from "./PersonnelSettingsPanel";
 import { EsiAuthPanel } from "./EsiAuthPanel";
 import { EsiGatewaySettingsPanel } from "./EsiGatewaySettingsPanel";
@@ -199,7 +200,11 @@ export function AdminEsiGatewayPage() {
     requestInFlight.current = true;
     if (!background) setLoading(true);
     try {
-      const next = await fetchEsiGateway();
+      const result = await fetchEsiGateway();
+      // Older responses can identify the relay only in the health snapshot.
+      const next: EsiGatewaySnapshot = !result.gateway.transport_mode && result.gateway.health?.transport_mode === "relay"
+        ? { ...result, gateway: { ...result.gateway, transport_mode: "relay" } }
+        : result;
       if (request !== latestRequest.current) return;
       setError("");
       setSnapshot((current) => {
@@ -255,6 +260,10 @@ export function AdminEsiGatewayPage() {
     return () => window.removeEventListener("hashchange", followFragment);
   }, [hasSnapshot]);
 
+  useEffect(() => {
+    if (trafficOpen) document.getElementById("gateway-traffic")?.scrollIntoView?.({ block: "nearest" });
+  }, [trafficOpen]);
+
   const health = healthOf(snapshot);
   const relayMode = snapshot.gateway.transport_mode === "relay";
   const maxErrors = Math.max(1, ...RELAY_ERRORS.flatMap(([key]) => [
@@ -283,6 +292,8 @@ export function AdminEsiGatewayPage() {
   const resolverTotals = snapshot.resolver_cache?.totals || {};
   const personnelCache = snapshot.resolver_cache?.personnel;
   const archive = snapshot.resolver_cache?.archive;
+  const showAffiliations = archive?.affiliation_refresh != null && archive.profiles != null;
+  const backgroundPaused = archive?.scheduling?.background_refresh === false;
   const unknownArchiveMetric = archive ? "未知" : "—";
   const missingRefreshCount = archive ? 0 : "—";
   const nameNamespaceCache = snapshot.resolver_cache?.namespaces?.name;
@@ -530,11 +541,15 @@ export function AdminEsiGatewayPage() {
             <div className="esi-service-body">
               <h2>
                 <Archive aria-hidden="true" />人员档案
-                {archive ? <Tag color={archive.degraded ? "orange" : "green"}>
-                  {archive.degraded ? "刷新退避中" : archive.mode === "shadow" ? "影子模式" : "运行中"}
+                {showAffiliations && <small className="esi-profile-count" title="档案总人数">
+                  {archive.profiles?.toLocaleString("zh-CN")} 人
+                </small>}
+                {archive ? <Tag color={archive.degraded || backgroundPaused ? "orange" : "green"}>
+                  {archive.degraded ? "刷新退避中" : archive.mode === "shadow" ? "影子模式" :
+                    backgroundPaused ? "后台已暂停" : archive.scheduling?.background_refresh ? "自动刷新" : "已启用"}
                 </Tag> : <span className="esi-muted">暂无指标</span>}
               </h2>
-              {archive && <div className="esi-caption">
+              {archive && !showAffiliations && <div className="esi-caption">
                 <span title="长期人员档案"><UsersRound aria-hidden="true" /><span className="esi-metric-label">档案</span><strong>{archive.profiles?.toLocaleString("zh-CN") ?? "统计中"}</strong></span>
                 <span title="内存热点"><Flame aria-hidden="true" /><span className="esi-metric-label">热点</span><strong>{archive.hot_profiles?.toLocaleString("zh-CN") ?? "—"}</strong></span>
                 <span title="待处理姓名"><Hourglass aria-hidden="true" /><span className="esi-metric-label">待处理</span><strong>{archive.pending_names ?? "—"}</strong></span>
@@ -548,6 +563,7 @@ export function AdminEsiGatewayPage() {
               <button type="button" className="esi-tool" title="人员档案配置" aria-label="人员档案配置"
                 aria-haspopup="dialog" onClick={() => setPersonnelView("settings")}><Settings2 aria-hidden="true" /></button>
             </div>
+            {showAffiliations && <AffiliationRefresh archive={archive} checkedAt={snapshot.gateway.checked_at} failed={!!error} />}
             {archive?.activity_counts && <PersonnelActivity counts={archive.activity_counts} />}
           </section>
         </div>
@@ -597,7 +613,7 @@ export function AdminEsiGatewayPage() {
           </div>
           <Descriptions border column={{ xs: 1, sm: 2, lg: 3 }} data={[
             { label: "长期人员档案", value: archive ? archive.profiles ?? "统计中" : "—" },
-            { label: "内存热点", value: archive?.hot_profiles ?? unknownArchiveMetric },
+            { label: "内存缓存人数", value: archive?.hot_profiles ?? unknownArchiveMetric },
             { label: "待处理姓名", value: archive?.pending_names ?? unknownArchiveMetric },
             { label: "后台执行槽", value: archive?.background_slots ?? unknownArchiveMetric },
             { label: "成功刷新", value: archive?.refresh_success ?? missingRefreshCount },
@@ -614,7 +630,7 @@ export function AdminEsiGatewayPage() {
             ]} />
         </div>
       </Drawer>
-      <Drawer title="人员档案配置" className="esi-drawer esi-personnel-settings" width="min(760px, 100vw)"
+      <Drawer title="人员档案配置" className="esi-drawer esi-personnel-settings"
         open={personnelView === "settings"} onClose={() => setPersonnelView(null)}>
         <PersonnelSettingsPanel />
       </Drawer>

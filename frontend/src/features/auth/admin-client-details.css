@@ -150,7 +150,7 @@ body[data-theme] .client-detail-sheet[data-side="right"] {
 }
 body[data-theme] .client-detail-sheet[data-side="bottom"] {
   inset: auto 0 0;
-  block-size: 52dvh;
+  block-size: clamp(min(26rem, 88dvh), 62dvh, 36rem);
   padding-block-end: env(safe-area-inset-bottom);
   border-block-end: 0;
   border-radius: 16px 16px 0 0;
@@ -166,7 +166,8 @@ body[data-theme] .client-detail-overlay {
   flex-direction: row;
   align-items: center;
   gap: 12px;
-  padding: 15px 62px 15px var(--client-detail-inset);
+  padding: 12px 58px 12px var(--client-detail-inset);
+  background: var(--dialog-chrome);
   border-block-end: 1px solid var(--border);
 }
 .client-detail-icon {
@@ -180,7 +181,7 @@ body[data-theme] .client-detail-overlay {
   color: var(--primary-hover);
 }
 .client-detail-heading { display: grid; gap: 5px; min-width: 0; }
-.client-detail-heading h2 { margin: 0; font-size: 18px; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
+.client-detail-heading h2 { margin: 0; font-size: var(--dialog-heading-size); font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
 .client-detail-badges { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .client-detail-sheet [data-slot="sheet-close"] { inset-block-start: 12px; inset-inline-end: 12px; }
 .client-detail-body {
@@ -283,3 +284,9 @@ body[data-theme] .client-detail-overlay {
 .client-detail-technical[open] { padding-block-end: 12px; }
 .client-detail-technical dt { color: var(--text-secondary); }
 .client-detail-technical dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-height: 540px) {
+  body[data-theme] .client-detail-sheet[data-side="bottom"] {
+    block-size: calc(100dvh - 16px);
+  }
+  .client-detail-sheet .client-detail-header { padding-block: 8px; }
+}

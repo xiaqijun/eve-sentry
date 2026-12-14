@@ -103,6 +103,19 @@ OAuth2 token 仅服务端保存，不下发客户端、SeAT 或 Gateway。
 批次耗时/每条数据库处理耗时，不是 P95。计数器进程内累计，未出现的计数项可缺省。
 功能关闭时不返回 archive，不能解释为档案数为零；没有新增公开人员枚举接口。
 
+`GET /api/v1/admin/esi-gateway` 的 `resolver_cache.archive.affiliation_refresh` 为可选的军团归属统计。
+服务端与 `activity_counts` 一起约每 30 秒采样，时间戳均为 Unix 秒。旧版本或首次采样前可缺省，不能推断数值为零。
+
+| 字段 | 含义 |
+| --- | --- |
+| `sampled_at` | 统计采样时间 |
+| `pending` | 缺失、已过期或获取时间异常的归属档案人数。有效期取上游到期时间和获取后 1 小时的较早者。进度为有效人数除以同次采样的 `profiles`，没有档案时无百分比 |
+| `last_minute` | 最新归属获取时间在 `(sampled_at - 60, sampled_at]` 内的档案人数，包含实时和后台获取，同一角色只计一次 |
+| `last_at` | 已写入档案、未超过采样时间的最近一次归属获取时间。无记录时为 `null` |
+| `next_due_at` | 归属队列中最早的计划到期时间，可能已到期。无任务时为 `null`。受限流、负载和实时任务影响，实际执行可能更晚 |
+
+此统计排除姓名解析和组织名称任务。设置接口的读写字段保持不变，`background_refresh` 对应「档案后台刷新」。
+
 管理员 `/api/v1/admin/esi-gateway` 的 `gateway`
 新增可选 `transport_mode=direct|relay`。Relay 使用固定私网地址 `/health` 检查服务，
 `configured=true` 表示已配置 relay，`reachable=true` 仅表示健康检查成功，不保证 ESI 上游成功。
