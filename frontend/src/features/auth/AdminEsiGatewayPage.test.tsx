@@ -119,11 +119,6 @@ describe("AdminEsiGatewayPage", () => {
   async function showDetails(section = "gateway-runtime") {
     const panel = container.querySelector<HTMLElement>(`#${section}`)!;
     expect(panel).toBeVisible();
-    if (section === "gateway-traffic") {
-      const toggle = panel.querySelector<HTMLButtonElement>('[aria-controls="esi-traffic-details"]')!;
-      if (toggle.getAttribute("aria-expanded") === "false") await act(async () => toggle.click());
-      expect(panel.querySelector("#esi-traffic-details")).toBeVisible();
-    }
     return panel;
   }
 
@@ -145,37 +140,31 @@ describe("AdminEsiGatewayPage", () => {
     return stats;
   }
 
-  it("keeps requests and cache in a single summary until requested", async () => {
+  it("keeps the summary read-only and marks a failed refresh", async () => {
     vi.useFakeTimers();
     fetchEsiGatewayMock.mockResolvedValueOnce(snapshot).mockRejectedValueOnce(new Error("暂时不可用"));
     await renderPage();
-    const toggle = container.querySelector<HTMLButtonElement>('[aria-controls="esi-traffic-details"]')!;
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(toggle).toHaveTextContent("160 ms");
-    expect(toggle).toHaveTextContent("75%");
+    const summary = await showDetails("gateway-traffic");
+    expect(summary.querySelector("button, table, [aria-expanded]")).toBeNull();
+    expect(summary).toHaveTextContent("160 ms");
+    expect(summary).toHaveTextContent("75%");
     expect(container.querySelector("#gateway-traffic table")).toBeNull();
     expect(container.querySelector("#gateway-connection")).toBeVisible();
     expect(container.querySelector("#gateway-personnel")).toBeVisible();
     await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
-    expect(toggle).toHaveTextContent("上次");
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await act(async () => toggle.click());
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(container.querySelectorAll("#gateway-traffic table")).toHaveLength(2);
-    await act(async () => toggle.click());
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(container.querySelector("#esi-traffic-details")).not.toBeVisible();
+    expect(summary).toHaveTextContent("上次");
+    expect(container.querySelector("#esi-traffic-details")).toBeNull();
   });
 
-  it("opens diagnostics directly from the traffic link", async () => {
+  it("keeps the traffic fragment linked to the read-only summary", async () => {
     window.history.replaceState(null, "", "#gateway-traffic");
     fetchEsiGatewayMock.mockResolvedValue(snapshot);
     await renderPage();
-    expect(container.querySelector("#esi-traffic-details")).toBeVisible();
-    expect(container.querySelectorAll("#gateway-traffic table")).toHaveLength(2);
+    expect(container.querySelector("#gateway-traffic")).toBeVisible();
+    expect(container.querySelector("#gateway-traffic button, #gateway-traffic table, #esi-traffic-details")).toBeNull();
   });
 
-  it("shows gateway KPIs and interactive request and cache metrics together", async () => {
+  it("shows gateway KPIs and a measured endpoint latency together", async () => {
     fetchEsiGatewayMock.mockResolvedValue({
       ...snapshot,
       gateway: { ...snapshot.gateway, health: { ...snapshot.gateway.health, total_requests: 429, upstream_requests: 30 } },
@@ -185,16 +174,7 @@ describe("AdminEsiGatewayPage", () => {
     await renderPage();
     const values = { "网关请求总数": "429", "网关缓存命中率": "67%", "平均上游延迟": "94 ms", "网关错误": "1" };
     expectKpis(values);
-    await showDetails("gateway-traffic");
-    const endpoints = container.querySelector('[aria-label="端点请求"]')!;
-    const cache = container.querySelector('[aria-label="业务缓存"]')!;
-    expect(endpoints).toBeVisible();
-    const rows = (panel: Element) => Array.from(panel.querySelectorAll("tbody tr"), row =>
-      Array.from(row.querySelectorAll("th,td"), cell => cell.textContent?.trim()));
-    expect(rows(endpoints)).toEqual([["get_character", "73", "219"], ["get_system", "0", "—"]]);
-    expect(cache).toBeVisible();
-    expect(rows(cache)).toEqual([["人员名称", "54", "22%"], ["联盟资料", "0", "—"]]);
-    expect(container.querySelectorAll("#gateway-traffic table")).toHaveLength(2);
+    expect(await showDetails("gateway-traffic")).toHaveTextContent(/端点最高 P95\s*219 ms/);
   });
 
   it("shows foreground archive usage without double counting memory misses that hit PostgreSQL", async () => {
@@ -212,16 +192,9 @@ describe("AdminEsiGatewayPage", () => {
       },
     });
     await renderPage();
-    await showDetails("gateway-traffic");
-    const panel = container.querySelector('[aria-label="业务缓存"]')!;
-    expect(container.querySelector(".esi-traffic-stat:nth-child(2) strong")).toHaveTextContent("80%");
-    expect(panel.querySelector(".esi-legend")).toHaveTextContent(/命中\s*56\s*未命中\s*14/);
-    const rows = Array.from(panel.querySelectorAll("tbody tr"), row =>
-      Array.from(row.querySelectorAll("th,td"), cell => cell.textContent?.trim()));
-    expect(rows).toEqual([["人员名称", "50", "90%"], ["角色资料", "20", "55%"]]);
-    const traffic = await openDrawer("档案命中统计");
-    expect(traffic).toHaveTextContent(/名称查询\s*50/);
-    expect(traffic).toHaveTextContent(/名称命中率\s*90%/);
+    expect(container.querySelector(".esi-traffic-stats")).toHaveTextContent(/缓存命中率\s*80%/);
+    expect(container.querySelector(".esi-traffic-stats")).toHaveTextContent(/请求延迟 P95\s*—/);
+    expect(container.querySelector(".esi-traffic-stats")).toHaveTextContent(/请求总量\s*—/);
   });
 
   it("distinguishes archive cold start from real lookups with zero hits", async () => {
@@ -233,14 +206,13 @@ describe("AdminEsiGatewayPage", () => {
       ...empty, resolver_cache: { ...empty.resolver_cache, archive: { ...empty.resolver_cache.archive, hot_misses: 2 } },
     });
     await renderPage();
-    await showDetails("gateway-traffic");
-    const panel = container.querySelector('[aria-label="业务缓存"]')!;
-    expect(container.querySelector(".esi-traffic-stat:nth-child(2) strong")).toHaveTextContent("—");
-    expect(container.querySelector(".esi-traffic-stat:nth-child(2)")).not.toHaveTextContent("0%");
+    const summary = container.querySelector(".esi-traffic-stats")!;
+    expect(summary).toHaveTextContent("160 ms");
+    expect(summary).not.toHaveTextContent("缓存命中率");
+    expect(summary).not.toHaveTextContent("0%");
     const refresh = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "刷新观测")!;
     await act(async () => refresh.click());
-    expect(container.querySelector(".esi-traffic-stat:nth-child(2) strong")).toHaveTextContent("0%");
-    expect(panel.querySelector(".esi-legend")).toHaveTextContent(/命中\s*0\s*未命中\s*2/);
+    expect(summary).toHaveTextContent(/缓存命中率\s*0%/);
   });
 
   it("keeps measured zeros and unavailable gateway values distinct", async () => {
@@ -259,15 +231,13 @@ describe("AdminEsiGatewayPage", () => {
       transport_metrics: { requests: 812, attempts: 804, success: 790, final_errors: 22, sample_count: 14, p95_ms: 577 },
     });
     await renderPage();
-    await showDetails("gateway-traffic");
-    const transport = container.querySelector('[aria-label="传输请求"]');
-    expect(transport).toBeVisible();
-    expect(transport).toHaveTextContent("812");
-    expect(container.querySelector(".esi-traffic-toggle")).toHaveTextContent("577 ms");
-    expect(container.querySelector('[aria-label="端点请求"]')).toBeNull();
+    const summary = await showDetails("gateway-traffic");
+    expect(summary).toHaveTextContent("812");
+    expect(summary).toHaveTextContent("577 ms");
+    expect(summary.querySelector("table")).toBeNull();
   });
 
-  it("shows measured relay endpoint calls and windowed P95 without substituting transport totals", async () => {
+  it("uses overall latency instead of endpoint samples and preserves fresh transport counts", async () => {
     const gateway = { ...snapshot.gateway, transport_mode: "relay" as const };
     fetchEsiGatewayMock.mockResolvedValueOnce({
       ...snapshot, gateway,
@@ -280,23 +250,17 @@ describe("AdminEsiGatewayPage", () => {
       transport_metrics: { requests: 812, sample_count: 14, p95_ms: 577 },
     });
     await renderPage();
-    await showDetails("gateway-traffic");
-    const panel = container.querySelector('[aria-label="端点请求"]');
-    expect(panel).toBeVisible();
-    expect(panel).toHaveTextContent("调用次数");
-    expect(panel).toHaveTextContent("近 5 分钟");
-    const rows = Array.from(panel!.querySelectorAll("tbody tr"), row =>
-      Array.from(row.querySelectorAll("th,td"), cell => cell.textContent?.trim()));
-    expect(rows).toEqual([["get_character", "21", "0"], ["get_system", "9", "—"]]);
-    expect(panel).not.toHaveTextContent("812");
+    const summary = container.querySelector(".esi-traffic-stats")!;
+    expect(summary).toHaveTextContent(/请求延迟 P95\s*577 ms/);
+    expect(summary).toHaveTextContent(/请求总量\s*812/);
+    expect(summary).not.toHaveTextContent("0 ms");
     const refresh = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "刷新观测")!;
     await act(async () => refresh.click());
-    expect(panel).toHaveTextContent("暂无端点统计");
-    expect(panel).not.toHaveTextContent("get_character");
-    expect(container.querySelector('[aria-label="传输请求"]')).toBeNull();
+    expect(summary).toHaveTextContent("577 ms");
+    expect(summary).toHaveTextContent("812");
   });
 
-  it("ranks measured P95 above missing samples and preserves the selected metric on refresh", async () => {
+  it("updates the highest endpoint P95 after a refresh without exposing endpoint tables", async () => {
     const gateway = { ...snapshot.gateway, transport_mode: "relay" as const };
     const endpoints = {
       unknown: { requests: 40, p95_ms: null }, fast: { requests: 20, p95_ms: 0 },
@@ -307,56 +271,92 @@ describe("AdminEsiGatewayPage", () => {
         ...endpoints, normal: { requests: 13, p95_ms: 200 },
       } } });
     await renderPage();
-    await showDetails("gateway-traffic");
-    const panel = container.querySelector('[aria-label="端点请求"]')!;
-    const names = () => Array.from(panel.querySelectorAll("tbody button"), row => row.textContent);
-    const latency = panel.querySelector<HTMLButtonElement>('button[aria-label="按 P95 延迟降序"]')!;
-    const count = panel.querySelector<HTMLButtonElement>('button[aria-label="按调用次数降序"]')!;
-    expect(names()).toEqual(["unknown", "fast", "normal", "slow"]);
-    expect(count).toHaveAttribute("aria-pressed", "true");
-    await act(async () => latency.click());
-    expect(names()).toEqual(["slow", "normal", "fast", "unknown"]);
-    expect(panel.querySelectorAll(".esi-latency .esi-data-bar")).toHaveLength(3);
-    expect(panel.querySelector("tbody tr:nth-child(2) .esi-data-bar span")).toHaveStyle({ width: "50%" });
-    expect(panel.querySelector("tbody tr:nth-child(3) .esi-data-bar span")).toHaveStyle({ width: "0%" });
+    const summary = await showDetails("gateway-traffic");
+    expect(summary).toHaveTextContent(/端点最高 P95\s*100 ms/);
     const refresh = container.querySelector<HTMLButtonElement>('button[aria-label="刷新观测"]')!;
     await act(async () => refresh.click());
-    expect(container.querySelector("#esi-traffic-details")).toBeVisible();
-    expect(latency).toHaveAttribute("aria-pressed", "true");
-    expect(names()).toEqual(["normal", "slow", "fast", "unknown"]);
-    await act(async () => count.click());
-    expect(names()).toEqual(["unknown", "fast", "normal", "slow"]);
+    expect(summary).toHaveTextContent(/端点最高 P95\s*200 ms/);
+    expect(summary.querySelector("button,table")).toBeNull();
   });
 
-  it("keeps the relay endpoint panel empty before the first observed call", async () => {
+  it("uses sampled transport latency only in the summary and derives rates from actual hits", async () => {
+    fetchEsiGatewayMock.mockResolvedValue({
+      ...snapshot, gateway: { ...snapshot.gateway, transport_mode: "relay" },
+      client_metrics: { endpoints: { a: { requests: 8, p95_ms: null }, b: { requests: 3 } } },
+      transport_metrics: { requests: 11, sample_count: 2, p95_ms: 57 },
+      resolver_cache: { totals: { lookups: 8, hits: 5 }, namespaces: { name: { lookups: 8, hits: 5 } } },
+    });
+    await renderPage();
+    const summary = container.querySelector(".esi-traffic-stats")!;
+    expect(summary).toHaveTextContent(/请求延迟 P95\s*57 ms/);
+    expect(summary).toHaveTextContent(/缓存命中率\s*62\.5%/);
+  });
+
+  it("keeps overall hit rate independent of a partial namespace snapshot", async () => {
+    fetchEsiGatewayMock.mockResolvedValue({
+      ...snapshot, gateway: { ...snapshot.gateway, transport_mode: "relay" },
+      resolver_cache: {
+        totals: { lookups: 100, hits: 80, hit_rate: 0.8 },
+        namespaces: { name: { lookups: 8, hits: 3 } },
+      },
+    });
+    await renderPage();
+    expect(container.querySelector(".esi-traffic-stats")).toHaveTextContent("80%");
+  });
+
+  it("keeps the three headings without confusing a Jita probe with request latency", async () => {
+    fetchEsiGatewayMock.mockResolvedValue({
+      ...snapshot, gateway: { ...snapshot.gateway, transport_mode: "relay", probe: { elapsed_ms: 146, status: "ok" } },
+      client_metrics: {}, transport_metrics: { requests: 19, sample_count: 0, p95_ms: 91 },
+      resolver_cache: { totals: { hits: 0, misses: 0, lookups: 0, hit_rate: 0 } },
+    });
+    await renderPage();
+    const summary = container.querySelector(".esi-traffic-stats")!;
+    expect(summary).toHaveTextContent(/请求延迟 P95\s*—/);
+    expect(summary).toHaveTextContent(/缓存命中率\s*—/);
+    expect(summary).toHaveTextContent(/请求总量\s*19/);
+    expect(summary).not.toHaveTextContent(/%|ms/);
+  });
+
+  it("keeps measured zeros at the top and never treats tunnel counts as request totals", async () => {
+    const relay = { ...snapshot, gateway: { ...snapshot.gateway, transport_mode: "relay",
+      health: { relay: { requests: 98, connected: 42 } } },
+      resolver_cache: { totals: { lookups: 3, hits: 0 } },
+      client_metrics: { endpoints: { get_character: { requests: 31, p95_ms: 92 } } },
+    };
+    fetchEsiGatewayMock.mockResolvedValueOnce({
+      ...relay, transport_metrics: { requests: 0, sample_count: 1, p95_ms: 0 },
+    }).mockResolvedValueOnce(relay);
+    await renderPage();
+    const summary = container.querySelector(".esi-summary > #gateway-traffic .esi-traffic-stats")!;
+    expect(summary).toHaveTextContent(/请求延迟 P95\s*0 ms/);
+    expect(summary).toHaveTextContent(/缓存命中率\s*0%/);
+    expect(summary).toHaveTextContent(/请求总量\s*0/);
+    expect(container.querySelector(".esi-dashboard .esi-traffic-stats")).toBeNull();
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="刷新观测"]')!.click());
+    expect(summary).toHaveTextContent(/端点最高 P95\s*92 ms/);
+    expect(summary).toHaveTextContent(/请求总量\s*—/);
+  });
+
+  it("keeps the request total before the first latency sample", async () => {
     fetchEsiGatewayMock.mockResolvedValue({
       ...snapshot, gateway: { ...snapshot.gateway, transport_mode: "relay" },
       client_metrics: { endpoints: {} },
       transport_metrics: { requests: 17, sample_count: 0, p95_ms: null },
     });
     await renderPage();
-    await showDetails("gateway-traffic");
-    const panel = container.querySelector('[aria-label="端点请求"]');
-    expect(panel).toBeVisible();
-    expect(panel).toHaveTextContent("暂无端点统计");
-    expect(panel?.querySelector("tbody")).toBeNull();
-    expect(container.querySelector('[aria-label="传输请求"]')).toBeNull();
+    const summary = await showDetails("gateway-traffic");
+    expect(summary).toHaveTextContent(/请求延迟 P95\s*—/);
+    expect(summary).toHaveTextContent(/请求总量\s*17/);
   });
 
-  it("labels legacy endpoint duration counts as samples, even with an empty endpoint map", async () => {
+  it("keeps legacy endpoint latency even with an empty endpoint map", async () => {
     fetchEsiGatewayMock.mockResolvedValue({
       ...snapshot,
       client_metrics: { endpoints: {}, durations_ms: { get_system: { count: 13, p95: 74 } } },
     });
     await renderPage();
-    await showDetails("gateway-traffic");
-    const endpoints = container.querySelector('[aria-label="端点请求"]');
-    expect(endpoints).toBeVisible();
-    expect(endpoints).toHaveTextContent("样本数");
-    expect(endpoints).toHaveTextContent("get_system");
-    expect(endpoints).toHaveTextContent("13");
-    expect(endpoints).toHaveTextContent("74");
-    expect(container.querySelector('[aria-label="传输请求"]')).toBeNull();
+    expect(await showDetails("gateway-traffic")).toHaveTextContent(/端点最高 P95\s*74 ms/);
   });
 
   it("uses the Sentry cache for direct or local transport", async () => {
@@ -365,7 +365,8 @@ describe("AdminEsiGatewayPage", () => {
       .mockResolvedValueOnce({ ...direct, gateway: { configured: false, reachable: false },
         resolver_cache: { totals: { lookups: 0, hit_rate: 0 }, entries: { active: 0 } } });
     await renderPage();
-    expectKpis({ "缓存查询": "20", "缓存命中率": "75%", "有效条目": "28", "过期条目": "2" });
+    expectKpis({ "缓存查询": "20", "缓存命中": "15", "有效条目": "28", "过期条目": "2" });
+    expect(container.querySelector(".esi-summary .esi-traffic-stats")).toHaveTextContent(/缓存命中率\s*75%/);
     const refresh = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "刷新观测")!;
     await act(async () => refresh.click());
     expectKpis({ "缓存查询": "0", "缓存命中率": "—", "有效条目": "0", "过期条目": "—" });
@@ -406,7 +407,7 @@ describe("AdminEsiGatewayPage", () => {
     expect(container.querySelector('[role="tablist"]')).toBeNull();
     expect(container.querySelector("#gateway-runtime")).toHaveAccessibleName("运行状态");
     for (const selector of ["#gateway-runtime", "#gateway-errors", '[aria-label="运行统计"]',
-      '[aria-controls="esi-traffic-details"]']) {
+      '#gateway-traffic']) {
       expect(container.querySelector(selector)).toBeVisible();
     }
     for (const id of ["gateway-connection", "gateway-personnel"]) {
@@ -417,6 +418,29 @@ describe("AdminEsiGatewayPage", () => {
     }
   });
 
+  it("summarizes setup without displaying the callback URL on the dashboard", async () => {
+    fetchEsiGatewayMock.mockResolvedValue(snapshot);
+    fetchEsiStatusMock.mockResolvedValue({ enabled: false, authenticated: false,
+      config: { client_id_configured: false, redirect_uri: "https://example.org/callback" } });
+    await renderPage();
+    const auth = container.querySelector("#gateway-connection")!;
+    expect(auth).toHaveTextContent("应用 ID未配置");
+    expect(auth).toHaveTextContent("回调地址已配置");
+    expect(auth).not.toHaveTextContent("example.org");
+    expect(auth.querySelector(".ui-btn")).toBeDisabled();
+    expect(await openDrawer("授权详情")).toHaveTextContent("https://example.org/callback");
+  });
+
+  it("does not promise renewal for an expired token with no refresh token", async () => {
+    fetchEsiGatewayMock.mockResolvedValue(snapshot);
+    fetchEsiStatusMock.mockResolvedValue({ enabled: true, authenticated: true, expired: true,
+      refreshable: false, character_id: 456, config: { client_id_configured: true } });
+    await renderPage();
+    const auth = container.querySelector("#gateway-connection")!;
+    expect(auth).toHaveTextContent("令牌过期");
+    expect(auth).toHaveTextContent("不可续期");
+    expect(await openDrawer("授权详情")).toHaveTextContent("令牌已过期，请重新授权");
+  });
   it("shows the authorization action and keeps personnel settings open on refresh", async () => {
     vi.useFakeTimers();
     fetchEsiGatewayMock.mockResolvedValue(snapshot);
@@ -522,35 +546,8 @@ describe("AdminEsiGatewayPage", () => {
     expect(runtime).toHaveTextContent("67%");
     const traffic = await showDetails("gateway-traffic");
     expect(container).toHaveTextContent("12");
-    expect(await openDrawer("名单缓存统计")).toHaveTextContent("名单命中率");
-    expect(traffic).toHaveTextContent("人员名称");
     expect(traffic).toHaveTextContent("75%");
-    expect(traffic).toHaveTextContent("get_system");
-    expect(traffic).toHaveTextContent("P95 (ms)");
-  });
-
-  it("keeps three columns per traffic table and opens the rest of each record in its details", async () => {
-    fetchEsiGatewayMock.mockResolvedValue(snapshot);
-    await renderPage();
-    await showDetails("gateway-traffic");
-    const tables = container.querySelectorAll("#gateway-traffic table");
-    expect(Array.from(tables, (table) => Array.from(table.querySelectorAll("th"), (th) => th.textContent))).toEqual([
-      ["端点", "样本数", "P95 (ms)"], ["缓存类型", "查询次数", "命中率"],
-    ]);
-    for (const [index, label, metric, value] of [[1, "人员名称", "过期条目", "1"], [0, "get_system", "P50 (ms)", "40"]] as const) {
-      const trigger = tables[index].querySelector<HTMLButtonElement>("tbody button")!;
-      expect(trigger).toHaveAccessibleName(`查看 ${label} 详情`);
-      await act(async () => trigger.click());
-      const detail = document.querySelector<HTMLElement>('[role="dialog"]')!;
-      expect(detail).toHaveAccessibleName(label);
-      const field = Array.from(detail.querySelectorAll("dt")).find((item) => item.textContent === metric);
-      expect(field?.nextElementSibling).toHaveTextContent(value);
-      if (label === "get_system") {
-        const cacheHits = Array.from(detail.querySelectorAll("dt")).find((item) => item.textContent === "命中");
-        expect(cacheHits?.nextElementSibling).toHaveTextContent("—");
-      }
-      await act(async () => detail.querySelector<HTMLButtonElement>('button[aria-label="关闭"]')!.click());
-    }
+    expect(traffic).toHaveTextContent("160 ms");
   });
 
   it("navigates to linked settings and keeps the rest of the page visible across refreshes", async () => {
@@ -743,8 +740,7 @@ describe("AdminEsiGatewayPage", () => {
     await showDetails();
     expect(container).toHaveTextContent("当前隧道");
     expect(container).toHaveTextContent("632");
-    await showDetails("gateway-traffic");
-    expect(container.querySelector('[aria-label="业务缓存"]')).toHaveTextContent("Sentry");
+    expect(await showDetails("gateway-traffic")).toHaveTextContent(/缓存命中率\s*75%/);
     expect(container).not.toHaveTextContent("未启用远端网关");
     expect(container).not.toHaveTextContent("最近上游延迟");
   });
@@ -919,6 +915,8 @@ describe("AdminEsiGatewayPage", () => {
     await renderPage();
     await showDetails("gateway-personnel");
     expect(container.querySelector("#gateway-personnel")).toHaveTextContent("暂无指标");
+    const missing = container.querySelectorAll("#gateway-personnel .esi-caption strong");
+    expect(Array.from(missing, node => node.textContent)).toEqual(Array(5).fill("—"));
     const activity = await openDrawer("档案统计");
     expect(activity).toHaveTextContent("未启用人员档案");
     expect(activity?.querySelectorAll("dd")).toHaveLength(7);

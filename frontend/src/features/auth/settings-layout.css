@@ -119,22 +119,6 @@ body[data-theme] .management-content .seat-integration-page .sentry-settings-she
 }
 
 .admin-esi-gateway-page .ui-descriptions-item-value { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.gateway-metric-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-inline-size: 100%;
-  min-height: 32px;
-  padding: 0 4px;
-  border-radius: 5px;
-  color: var(--foreground);
-  font-weight: 560;
-  text-align: start;
-}
-.gateway-metric-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gateway-metric-name svg { flex: none; color: var(--text-secondary); }
-.gateway-metric-name:hover { background: var(--pane-well); }
-.gateway-metric-name:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .archive-activity .archive-state { display: flex; align-items: center; min-height: 2lh; }
 .archive-activity .ui-table-container { padding-inline: 0; }
 
@@ -164,7 +148,6 @@ body[data-theme] .management-content .seat-integration-page .sentry-settings-she
   body[data-theme] .management-content .seat-integration-page .sentry-settings-sheet > .ui-management-card { grid-template-columns: minmax(0, 1fr); }
   .seat-integration-page .connection-identity { grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
   .seat-auth-facts { gap: 28px; }
-  .gateway-metric-name { min-height: 44px; }
 }
 @container console (max-width: 360px) {
   .seat-integration-page .connection-token-actions { display: grid; grid-template-columns: repeat(2, max-content); }

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Alert, Button, Descriptions, Drawer, Table, Tag, Tooltip, Typography } from "@/components/ui";
 import {
-  Activity, Archive, ChartNoAxesColumn, ChartPie, CircleCheck, CircleX, Flame, Gauge,
+  Activity, Archive, ChartNoAxesColumn, CircleCheck, CircleX, Flame, Gauge,
   Hourglass, ListFilter, Network, RefreshCw, Settings2, Timer, TriangleAlert, UsersRound,
 } from "lucide-react";
 
@@ -44,14 +44,6 @@ const RELAY_ERRORS = [
   ["stream_errors", "流传输异常", "传输"],
 ] as const;
 
-const CACHE_NAMESPACE_LABELS: Record<string, string> = {
-  name: "人员名称",
-  character: "角色资料",
-  corporation: "军团资料",
-  alliance: "联盟资料",
-  system: "星系资料",
-};
-
 function numberValue(value: unknown): number {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
@@ -63,9 +55,11 @@ function measured(value: unknown): number | "—" {
   return Number.isFinite(parsed) ? parsed : "—";
 }
 
+const cachePercent = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 2 });
+
 function measuredRate(value: unknown): string {
   const rate = measured(value);
-  return rate === "—" ? rate : `${Math.round(rate * 100)}%`;
+  return rate === "—" ? rate : cachePercent.format(rate);
 }
 
 function TunnelUsage({ active, limit }: { active?: number; limit?: number }) {
@@ -145,6 +139,12 @@ function GatewayRatio({ label, successes, total }: {
   </span>;
 }
 
+function cacheRate({ lookups, hits, hit_rate }: { lookups?: number; hits?: number; hit_rate?: number }) {
+  if (lookups === 0) return undefined;
+  if (hit_rate != null && hit_rate >= 0 && hit_rate <= 1) return hit_rate;
+  return lookups != null && lookups > 0 && hits != null && hits >= 0 && hits <= lookups ? hits / lookups : undefined;
+}
+
 function cacheUsage(lookups: number, hits: number) {
   return { lookups, hits, misses: lookups - hits, hit_rate: lookups ? hits / lookups : undefined };
 }
@@ -187,8 +187,6 @@ export function AdminEsiGatewayPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [operationsOpen, setOperationsOpen] = useState(false);
-  const [trafficOpen, setTrafficOpen] = useState(false);
-  const [cacheOpen, setCacheOpen] = useState(false);
   const [personnelView, setPersonnelView] = useState<"activity" | "settings" | null>(null);
   const latestRequest = useRef(0);
   const requestInFlight = useRef(false);
@@ -250,7 +248,6 @@ export function AdminEsiGatewayPage() {
     const followFragment = () => {
       const id = window.location.hash.slice(1);
       if (!id.startsWith("gateway-")) return;
-      if (id === "gateway-traffic") setTrafficOpen(true);
       const section = document.getElementById(id);
       const target = section?.querySelector(".esi-readings") ?? section;
       target?.scrollIntoView?.({ block: "nearest" });
@@ -259,10 +256,6 @@ export function AdminEsiGatewayPage() {
     window.addEventListener("hashchange", followFragment);
     return () => window.removeEventListener("hashchange", followFragment);
   }, [hasSnapshot]);
-
-  useEffect(() => {
-    if (trafficOpen) document.getElementById("gateway-traffic")?.scrollIntoView?.({ block: "nearest" });
-  }, [trafficOpen]);
 
   const health = healthOf(snapshot);
   const relayMode = snapshot.gateway.transport_mode === "relay";
@@ -290,61 +283,17 @@ export function AdminEsiGatewayPage() {
   const directMode = snapshot.gateway.transport_mode === "direct";
   const state = gatewayState(snapshot);
   const resolverTotals = snapshot.resolver_cache?.totals || {};
-  const personnelCache = snapshot.resolver_cache?.personnel;
   const archive = snapshot.resolver_cache?.archive;
   const showAffiliations = archive?.affiliation_refresh != null && archive.profiles != null;
   const backgroundPaused = archive?.scheduling?.background_refresh === false;
   const unknownArchiveMetric = archive ? "未知" : "—";
   const missingRefreshCount = archive ? 0 : "—";
-  const nameNamespaceCache = snapshot.resolver_cache?.namespaces?.name;
-  const archiveNamespaces = useMemo(() => {
-    if (archive?.mode !== "on") return null;
-    const nameHotHits = archive.hot_hits ?? 0;
-    const profileHotHits = archive.hot_profile_hits ?? 0;
-    // Each lookup visits memory first. An archive hit is the result of a memory miss.
-    return {
-      name: cacheUsage(nameHotHits + (archive.hot_misses ?? 0), nameHotHits + (archive.archive_hits ?? 0)),
-      character: cacheUsage(profileHotHits + (archive.hot_profile_misses ?? 0), profileHotHits + (archive.archive_profile_hits ?? 0)),
-    };
-  }, [archive]);
-  const businessTotals = archiveNamespaces
-    ? cacheUsage(archiveNamespaces.name.lookups + archiveNamespaces.character.lookups,
-        archiveNamespaces.name.hits + archiveNamespaces.character.hits)
-    : snapshot.resolver_cache?.totals;
-  const businessNamespaces: NonNullable<EsiGatewaySnapshot["resolver_cache"]>["namespaces"] =
-    archiveNamespaces ?? snapshot.resolver_cache?.namespaces;
-  const resolverCacheRows = useMemo(() => Object.entries(businessNamespaces || {})
-    .map(([namespace, values]) => ({
-      key: namespace,
-      namespace: CACHE_NAMESPACE_LABELS[namespace] || namespace,
-      lookups: measured(values.lookups),
-      hits: measured(values.hits),
-      misses: measured(values.misses),
-      staleHits: measured(values.stale_hits),
-      hitRate: measuredRate(values.lookups === 0 ? undefined : values.hit_rate),
-      hitFraction: values.lookups === 0 ? undefined : values.hit_rate,
-      activeEntries: measured(values.active_entries),
-      staleEntries: measured(values.stale_entries),
-    }))
-    .sort((a, b) => numberValue(b.lookups) - numberValue(a.lookups)), [businessNamespaces]);
-  const hasEndpointCounts = !!Object.keys(snapshot.client_metrics.endpoints || {}).length;
-  const legacyDurations = relayMode ? undefined : snapshot.client_metrics.durations_ms;
-  const latencyRows = useMemo(() => Object.entries(
-    (hasEndpointCounts ? snapshot.client_metrics.endpoints : legacyDurations) || {},
-  )
-    .map(([endpoint, values]) => ({
-      key: endpoint,
-      endpoint,
-      count: measured("requests" in values ? values.requests : values.count),
-      hits: measured("cache_hits" in values ? values.cache_hits : undefined),
-      misses: measured("cache_misses" in values ? values.cache_misses : undefined),
-      last: measured("last_ms" in values
-        ? values.last_ms
-        : "last_latency_ms" in values ? values.last_latency_ms : values.last),
-      p50: measured("p50_ms" in values ? values.p50_ms : values.p50),
-      p95: measured("p95_ms" in values ? values.p95_ms : values.p95),
-    }))
-    .sort((a, b) => numberValue(b.count) - numberValue(a.count)), [hasEndpointCounts, snapshot.client_metrics.endpoints, legacyDurations]);
+  // A database hit follows a memory miss, so count each foreground lookup once.
+  const hotHits = (archive?.hot_hits ?? 0) + (archive?.hot_profile_hits ?? 0);
+  const businessTotals = archive?.mode === "on"
+    ? cacheUsage(hotHits + (archive.hot_misses ?? 0) + (archive.hot_profile_misses ?? 0),
+        hotHits + (archive.archive_hits ?? 0) + (archive.archive_profile_hits ?? 0))
+    : snapshot.resolver_cache?.totals && { ...resolverTotals, hit_rate: cacheRate(resolverTotals) };
   const cacheMisses = measured(health.cache_misses ?? health.upstream_requests ?? health.requests);
   const staleSnapshot = hasSnapshot && Boolean(error);
   const savedMetrics = Boolean(snapshot.gateway.health) && (staleSnapshot || !snapshot.gateway.reachable);
@@ -352,16 +301,15 @@ export function AdminEsiGatewayPage() {
     .map(([endpoint, value]) => ({ endpoint, count: value.errors ?? 0 }))
     .filter(row => row.count > 0)
     .sort((a, b) => b.count - a.count || a.endpoint.localeCompare(b.endpoint));
-  const nameCache = archiveNamespaces?.name ?? {
-    lookups: personnelCache?.lookups ?? nameNamespaceCache?.lookups ?? resolverTotals.lookups,
-    hits: personnelCache?.hits ?? nameNamespaceCache?.hits ?? resolverTotals.hits,
-    misses: personnelCache?.misses ?? nameNamespaceCache?.misses ?? resolverTotals.misses,
-    hit_rate: personnelCache?.hit_rate ?? nameNamespaceCache?.hit_rate ?? resolverTotals.hit_rate,
-  };
-  const resolverEntries = snapshot.resolver_cache?.entries || {};
+
+  const trafficAtTop = relayMode || directMode;
+  const trafficPanel = (
+    <EsiGatewayBreakdowns snapshot={snapshot} hitRate={measuredRate(businessTotals?.hit_rate)}
+      stale={staleSnapshot} retainedEndpoints={!!snapshot.retainedClientMetrics} loading={!hasSnapshot && loading} />
+  );
 
   return (
-    <section className="content-page account-page admin-shell ui-management-page admin-esi-gateway-page" data-view={trafficOpen ? "details" : "overview"}>
+    <section className="content-page account-page admin-shell ui-management-page admin-esi-gateway-page" data-view="overview">
       <ManagementPageHeader title="ESI 网关" extra={
         <div className="esi-refresh">
           {snapshot.gateway.checked_at && <time title="最后检查" dateTime={snapshot.gateway.checked_at}>
@@ -388,6 +336,7 @@ export function AdminEsiGatewayPage() {
           </header>
           <EsiGatewaySettingsPanel onSaved={() => void load()} />
         </section>
+        {trafficAtTop && trafficPanel}
         {relayMode ? (
           <section id="gateway-runtime" className="esi-watch" aria-label="运行状态">
             {(savedMetrics || staleSnapshot) && <p className="esi-freshness">上次观测数据</p>}
@@ -483,12 +432,13 @@ export function AdminEsiGatewayPage() {
                         </dd>
                       </div>
                     ))}
+                    <div className="esi-cooldown">
+                      <dt><Hourglass aria-hidden="true" />冷却剩余</dt>
+                      <dd className={cooldown > 0 && !staleSnapshot ? "esi-paused" : undefined}>
+                        {limits ? `${cooldown} 秒` : "—"}
+                      </dd>
+                    </div>
                   </dl>
-                  <div className="esi-caption">
-                    <span className={cooldown > 0 && !staleSnapshot ? "esi-paused" : undefined} title="冷却剩余">
-                      <Hourglass aria-hidden="true" /><span className="esi-metric-label">冷却剩余</span>{limits ? `${cooldown} 秒` : "—"}
-                    </span>
-                  </div>
                 </section>
                 <Drawer title="受限接口" className="esi-drawer" open={operationsOpen} onClose={() => setOperationsOpen(false)}>
                   {limits && affectedOperations.length ? <Descriptions column={1} data={affectedOperations.map(name => ({
@@ -549,13 +499,13 @@ export function AdminEsiGatewayPage() {
                     backgroundPaused ? "后台已暂停" : archive.scheduling?.background_refresh ? "自动刷新" : "已启用"}
                 </Tag> : <span className="esi-muted">暂无指标</span>}
               </h2>
-              {archive && !showAffiliations && <div className="esi-caption">
-                <span title="长期人员档案"><UsersRound aria-hidden="true" /><span className="esi-metric-label">档案</span><strong>{archive.profiles?.toLocaleString("zh-CN") ?? "统计中"}</strong></span>
-                <span title="内存热点"><Flame aria-hidden="true" /><span className="esi-metric-label">热点</span><strong>{archive.hot_profiles?.toLocaleString("zh-CN") ?? "—"}</strong></span>
-                <span title="待处理姓名"><Hourglass aria-hidden="true" /><span className="esi-metric-label">待处理</span><strong>{archive.pending_names ?? "—"}</strong></span>
-                <span title="成功刷新"><CircleCheck aria-hidden="true" className="esi-ok" /><span className="esi-metric-label">刷新成功</span><strong>{archive.refresh_success ?? 0}</strong></span>
-                <span title="刷新失败"><CircleX aria-hidden="true" className={archive.refresh_errors ? "esi-failed" : undefined} /><span className="esi-metric-label">刷新失败</span><strong>{archive.refresh_errors ?? 0}</strong></span>
-              </div>}
+              <div className={showAffiliations ? "esi-caption esi-archive-counters" : "esi-caption"} data-unavailable={!archive}>
+                {!showAffiliations && <span title="长期人员档案"><UsersRound aria-hidden="true" /><span className="esi-metric-label">档案</span><strong>{archive?.profiles?.toLocaleString("zh-CN") ?? (archive ? "统计中" : "—")}</strong></span>}
+                <span title="内存热点"><Flame aria-hidden="true" /><span className="esi-metric-label">热点</span><strong>{archive?.hot_profiles?.toLocaleString("zh-CN") ?? "—"}</strong></span>
+                <span title="待处理姓名"><Hourglass aria-hidden="true" /><span className="esi-metric-label">{showAffiliations ? "姓名队列" : "待处理"}</span><strong>{archive?.pending_names?.toLocaleString("zh-CN") ?? "—"}</strong></span>
+                <span title="成功刷新"><CircleCheck aria-hidden="true" className="esi-ok" /><span className="esi-metric-label">刷新成功</span><strong>{archive?.refresh_success?.toLocaleString("zh-CN") ?? missingRefreshCount}</strong></span>
+                <span title="刷新失败"><CircleX aria-hidden="true" className={archive?.refresh_errors ? "esi-failed" : undefined} /><span className="esi-metric-label">刷新失败</span><strong>{archive?.refresh_errors?.toLocaleString("zh-CN") ?? missingRefreshCount}</strong></span>
+              </div>
             </div>
             <div className="esi-service-tools">
               <button type="button" className="esi-tool" title="档案统计" aria-label="档案统计"
@@ -567,42 +517,7 @@ export function AdminEsiGatewayPage() {
             {archive?.activity_counts && <PersonnelActivity counts={archive.activity_counts} />}
           </section>
         </div>
-        <section id="gateway-traffic" aria-label="请求与缓存">
-          <EsiGatewayBreakdowns expanded={trafficOpen} onToggle={() => setTrafficOpen(open => !open)}
-            endpoints={latencyRows} caches={resolverCacheRows}
-            totals={businessTotals} transport={snapshot.transport_metrics}
-            transportMode={snapshot.gateway.transport_mode}
-            samplesOnly={!hasEndpointCounts} archiveEnabled={!!archiveNamespaces}
-            stale={staleSnapshot} retainedEndpoints={Boolean(snapshot.retainedClientMetrics)} loading={!hasSnapshot && loading}>
-            <button type="button" className="esi-tool" aria-haspopup="dialog" onClick={() => setCacheOpen(true)}
-              title={archiveNamespaces ? "档案命中统计" : "名单缓存统计"} aria-label={archiveNamespaces ? "档案命中统计" : "名单缓存统计"}>
-              <ChartPie aria-hidden="true" />
-            </button>
-            <Drawer title={archiveNamespaces ? "档案命中统计" : "名单缓存统计"} className="esi-drawer"
-              open={cacheOpen} onClose={() => setCacheOpen(false)}>
-              <Descriptions column={{ xs: 1, sm: 2 }} data={[
-                { label: archiveNamespaces ? "名称查询" : "名单查询", value: measured(nameCache.lookups) },
-                { label: archiveNamespaces ? "名称缓存命中" : "名单缓存命中", value: measured(nameCache.hits) },
-                { label: archiveNamespaces ? "名称缓存未命中" : "名单缓存未命中", value: measured(nameCache.misses) },
-                { label: archiveNamespaces ? "名称命中率" : "名单命中率", value: measuredRate(nameCache.lookups === 0 ? undefined : nameCache.hit_rate) },
-                ...(archiveNamespaces ? [
-                  { label: "名称内存命中", value: archive?.hot_hits ?? 0 },
-                  { label: "名称档案命中", value: archive?.archive_hits ?? 0 },
-                  { label: "资料内存命中", value: archive?.hot_profile_hits ?? 0 },
-                  { label: "资料档案命中", value: archive?.archive_profile_hits ?? 0 },
-                ] : [
-                  { label: "名单新鲜命中", value: measured(personnelCache?.fresh_hits) },
-                  { label: "名单过期命中", value: measured(personnelCache?.stale_hits) },
-                  { label: "名单负缓存命中", value: measured(personnelCache?.negative_hits) },
-                  { label: "近 60 秒名单查询率", value: personnelCache?.lookup_rate_per_second == null
-                    ? "—" : `${personnelCache.lookup_rate_per_second.toFixed(2)} req/s` },
-                  { label: "有效缓存条目", value: measured(resolverEntries.active) },
-                  { label: "过期缓存条目", value: measured(resolverEntries.stale) },
-                ]),
-              ]} />
-            </Drawer>
-          </EsiGatewayBreakdowns>
-        </section>
+        {!trafficAtTop && trafficPanel}
       </div>
       <Drawer title="档案统计" className="esi-drawer" open={personnelView === "activity"} onClose={() => setPersonnelView(null)}>
         <div className="archive-activity">
