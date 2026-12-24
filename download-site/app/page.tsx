@@ -20,12 +20,12 @@ export const metadata = pageMetadata("home");
 const alertFlow = [
   {
     title: "监控本地频道",
-    detail: "每个游戏窗口单独框选成员列表，支持多开。",
+    detail: "多开时逐个框选成员列表，识别红色敌对图标。",
     icon: ScanLine,
   },
   {
-    title: "汇总星系敌情",
-    detail: "星图先显示敌对人数，识别后补上名单。",
+    title: "共享零安敌情",
+    detail: "军团星图先显示敌对人数，识别后补上名单。",
     icon: Waypoints,
   },
   {

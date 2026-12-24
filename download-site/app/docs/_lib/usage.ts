@@ -1,5 +1,5 @@
 export const productSummary =
-  "EVE Sentry 是 EVE Online 的第三方开源预警工具。Windows 客户端识别本地频道成员，团队可通过自建服务端共享零安敌情。";
+  "EVE Sentry 是《星战前夜》（EVE Online）的第三方开源预警软件。Windows 客户端监控本地频道，军团可自建零安预警网，在星图上共享敌情。";
 
 export const usageModes = [
   {

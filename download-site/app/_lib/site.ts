@@ -19,22 +19,22 @@ export const sitePages = {
   home: {
     path: "/",
     title: "EVE Sentry｜EVE Online 本地频道监控与零安预警",
-    description: "EVE Sentry 是开源的 EVE Online 零安预警工具。Windows 客户端支持多开监控本地频道，接入自建服务端后，可通过星图、浮窗、QQ 和飞书共享敌情。",
+    description: "EVE Sentry 是《星战前夜》（EVE Online）的开源预警软件。Windows 客户端支持多开监控本地频道，识别敌对人数和名单。军团可自建零安预警网，通过星图、浮窗、QQ 和飞书共享敌情。",
   },
   docs: {
     path: "/docs",
-    title: "EVE Sentry 使用手册｜本地监控与团队预警常见问题",
-    description: "了解 EVE Sentry 本地识别和团队预警的区别，查看多开监控、预警跳数、敌情上报、SeAT 和 QQ、飞书通知的设置方法。",
+    title: "EVE 本地预警设置与常见问题｜EVE Sentry 使用手册",
+    description: "刷怪、挖矿时怎么接收附近星系的预警？本地有红名却没声音怎么办？比较本地监控、团队上报和只收预警三种用法，设置预警跳数和声音提醒。",
   },
   server: {
     path: "/docs/server",
-    title: "自建 EVE Online 预警服务器｜EVE Sentry 部署指南",
-    description: "使用 Docker Compose 或 Linux 二进制包部署 EVE Sentry，为队友签发设备密钥，配置 Web 星图、SeAT 和机器人通知。",
+    title: "自建 EVE 军团零安预警网｜EVE Sentry 服务端部署",
+    description: "在 Linux 上用 Docker Compose 或二进制包搭建 EVE Online 预警服务器。为军团成员签发设备密钥，在 Web 星图核对敌情上报，按需接入 SeAT、QQ 或飞书。",
   },
   client: {
     path: "/docs/client",
-    title: "EVE 本地频道多开监控与预警设置｜EVE Sentry Windows 客户端",
-    description: "下载并安装 EVE Sentry Windows 客户端，逐个框选 EVE 本地频道成员列表，设置星图浮窗的预警范围，排查识别和声音问题。",
+    title: "EVE 本地频道多开监控教程｜EVE Sentry Windows 客户端",
+    description: "下载 EVE Sentry Windows 客户端，为每个角色框选本地频道成员列表，监控敌对人数。连接服务端后，选择预警角色和星门跳数，设置浮窗与声音提醒。",
   },
 };
 
