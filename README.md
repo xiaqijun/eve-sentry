@@ -1,10 +1,10 @@
 # EVE Sentry
 
-**EVE Online 预警监控网**
+**EVE Online 本地频道监控与零安预警**
 
 监控多个角色的本地频道，把敌情汇到一张星图。发现敌对时先上报人数，识别后补上名单。队友可在 Web 星图、Windows 浮窗、QQ 和飞书查看预警。
 
-[自建服务器](#服务器端) · [下载 Windows 客户端](https://evesentrydownload.kisectool.com/download/latest) · [使用手册](docs/README.md)
+[官网](https://evesentrydownload.kisectool.com/) · [下载 Windows 客户端](https://evesentrydownload.kisectool.com/download/latest) · [在线手册](https://evesentrydownload.kisectool.com/docs) · [自建服务器](#服务器端) · [项目文档](docs/README.md)
 
 [![Web 星图演示，显示敌对星系、监控节点和人员名单](docs/images/web-starmap.png)](docs/images/web-starmap.png)
 

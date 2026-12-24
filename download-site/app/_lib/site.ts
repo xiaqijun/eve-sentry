@@ -18,23 +18,23 @@ const shareImage = {
 export const sitePages = {
   home: {
     path: "/",
-    title: "EVE Sentry · EVE Online 开源预警监控网",
-    description: "EVE Sentry 是可自建的 EVE Online 零安预警监控网。多个监控节点共享敌情，Windows 客户端按范围实时提醒，也可通过 Web 星图、QQ 和飞书查看敌情。",
+    title: "EVE Sentry｜EVE Online 本地频道监控与零安预警",
+    description: "EVE Sentry 是开源的 EVE Online 零安预警工具。Windows 客户端支持多开监控本地频道，接入自建服务端后，可通过星图、浮窗、QQ 和飞书共享敌情。",
   },
   docs: {
     path: "/docs",
-    title: "安装与使用手册 · EVE Sentry",
-    description: "从部署 Linux 服务端到连接 Windows 客户端，查看设备密钥、零安本地频道监控和实时预警的设置方法。",
+    title: "EVE Sentry 使用手册｜本地监控与团队预警常见问题",
+    description: "了解 EVE Sentry 本地识别和团队预警的区别，查看多开监控、预警跳数、敌情上报、SeAT 和 QQ、飞书通知的设置方法。",
   },
   server: {
     path: "/docs/server",
-    title: "自建 Linux 预警服务器 · EVE Sentry",
-    description: "通过 Docker Compose 或 Linux amd64、arm64 二进制包部署 EVE Sentry。查看首次登录、设备密钥、SeAT 和通知配置。",
+    title: "自建 EVE Online 预警服务器｜EVE Sentry 部署指南",
+    description: "使用 Docker Compose 或 Linux 二进制包部署 EVE Sentry，为队友签发设备密钥，配置 Web 星图、SeAT 和机器人通知。",
   },
   client: {
     path: "/docs/client",
-    title: "Windows 客户端安装与预警配置 · EVE Sentry",
-    description: "下载 EVE Sentry Windows 10/11 客户端，连接自建服务端，设置本地频道监控、角色和预警范围。",
+    title: "EVE 本地频道多开监控与预警设置｜EVE Sentry Windows 客户端",
+    description: "下载并安装 EVE Sentry Windows 客户端，逐个框选 EVE 本地频道成员列表，设置星图浮窗的预警范围，排查识别和声音问题。",
   },
 };
 
@@ -81,6 +81,16 @@ export const siteStructuredData = {
       description: sitePages.home.description,
       applicationCategory: "UtilitiesApplication",
       operatingSystem: "Windows 10, Windows 11 (x64)",
+      inLanguage: "zh-CN",
+      screenshot: SITE_URL + shareImage.url,
+      softwareHelp: { "@type": "CreativeWork", url: SITE_URL + sitePages.client.path },
+      offers: {
+        "@type": "Offer",
+        name: "Windows 客户端免费下载",
+        price: 0,
+        priceCurrency: "CNY",
+        url: DOWNLOAD_URL,
+      },
       downloadUrl: DOWNLOAD_URL,
       license: LICENSE_URL,
       sameAs: REPOSITORY_URL,

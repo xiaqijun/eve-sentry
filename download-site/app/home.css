@@ -619,6 +619,17 @@
   }
 }
 
+@media (max-width: 385px), (min-width: 801px) and (max-width: 1000px) {
+  .home-actions .home-button {
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+
+  .home-actions .home-button svg {
+    display: none;
+  }
+}
+
 @media (max-width: 360px) {
   .home-preview-tabs button svg {
     display: none;

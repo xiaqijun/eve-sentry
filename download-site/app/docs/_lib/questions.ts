@@ -1,0 +1,58 @@
+export const questions = [
+  {
+    id: "local",
+    question: "不搭服务器，能监控 EVE 本地频道吗？",
+    answer: "可以。在 Windows 客户端留空服务端地址，框选成员列表后开始监控。与队友共享敌情或接收远端预警时，才需要连接服务端。",
+    href: "/docs/client#开始监控",
+    link: "框选成员列表",
+  },
+  {
+    id: "receive",
+    question: "只接收队友的预警，需要框选窗口吗？",
+    answer: "不用。填好服务端地址和设备密钥，点「开启预警」，再在星图浮窗里选择角色和预警范围。",
+    href: "/docs/client#开启预警",
+    link: "设置预警浮窗",
+  },
+  {
+    id: "multibox",
+    question: "EVE 多开时怎样同时监控多个角色？",
+    answer: "在「监控窗口」勾选多个角色，逐个切换「目标窗口」，分别框选并预览本地频道成员列表。窗口布局改变后要重新检查选区。",
+    href: "/docs/client#开始监控",
+    link: "多窗口设置",
+  },
+  {
+    id: "range",
+    question: "预警范围的跳数怎么算？",
+    answer: "以所选角色所在星系为中心，按星门跳数计算。0 跳只提醒本星系，2 跳还包括一跳和两跳内的星系。",
+    href: "/docs/client#开启预警",
+    link: "调整跳数",
+  },
+  {
+    id: "reports",
+    question: "哪些敌情会同步到团队星图？",
+    answer: "服务端监控范围内的零安角色会上报敌对人数和识别到的名单。高安、低安和范围外的窗口仍可本地识别。多开时逐个窗口判断。",
+    href: "/docs/server#上线顺序",
+    link: "检查监控节点",
+  },
+  {
+    id: "names",
+    question: "为什么看到了敌对人数，却没有名字？",
+    answer: "客户端先统计可见的红色敌对图标，再按需识别名字。若名单一直为空，检查选区是否包含完整角色名，并确认已开启 OCR 姓名识别。",
+    href: "/docs/client#常见问题",
+    link: "排查识别问题",
+  },
+  {
+    id: "seat",
+    question: "军团自建 EVE Sentry 必须用 SeAT 吗？",
+    answer: "不需要。服务端默认使用独立模式，管理员在「用户管理」新建用户后即可复制设备密钥。已有 SeAT 平台的团队可按需接入。",
+    href: "/docs/server#可选接入",
+    link: "了解 SeAT 接入",
+  },
+  {
+    id: "notifications",
+    question: "怎样用 QQ 或飞书接收敌情通知？",
+    answer: "管理员在 Web 管理台打开「设置 → BOT 接入」，配置 QQ 或飞书机器人。接入 QQ 还需要为机器人准备 PostgreSQL 和 Redis。",
+    href: "/docs/server#通知",
+    link: "配置机器人",
+  },
+];

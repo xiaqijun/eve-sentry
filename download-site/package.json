@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "node scripts/stage-handbook-images.mjs && next dev --hostname 127.0.0.1 --port 4174",
     "build": "node scripts/stage-handbook-images.mjs && next build",
+    "postbuild": "node scripts/stage-site-verification.mjs",
+    "test": "node --test tests/*.test.mjs",
     "start": "node scripts/stage-handbook-images.mjs && next dev --hostname 127.0.0.1 --port 4174"
   },
   "dependencies": {

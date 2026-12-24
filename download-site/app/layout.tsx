@@ -12,6 +12,12 @@ import "./globals.css";
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   applicationName: SITE_NAME,
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "64x64" },
+      { url: "/favicon.svg", type: "image/svg+xml", sizes: "any" },
+    ],
+  },
   robots: {
     index: true,
     follow: true,
