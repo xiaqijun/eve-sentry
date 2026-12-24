@@ -43,7 +43,10 @@ export function pageMetadata(page: keyof typeof sitePages): Metadata {
   return {
     title,
     description,
-    alternates: { canonical: path },
+    alternates: {
+      canonical: path,
+      types: { "text/markdown": path === "/" ? "/index.md" : path + ".md" },
+    },
     openGraph: {
       type: "website",
       siteName: SITE_NAME,
