@@ -1,4 +1,4 @@
-# Windows 客户端操作指南
+# EVE 本地频道监控与预警设置（Windows）
 
 [下载最新版](https://evesentrydownload.kisectool.com/download/latest) · [GitHub Releases](https://github.com/xiaqijun/eve-sentry/releases/latest)
 
