@@ -6,3 +6,22 @@
 
 /docs/*
   Cache-Control: no-cache, no-store, must-revalidate
+
+/llms.txt
+  Content-Type: text/plain; charset=utf-8
+
+/index.md
+  Content-Type: text/markdown; charset=utf-8
+  Link: </>; rel="canonical"
+
+/docs.md
+  Content-Type: text/markdown; charset=utf-8
+  Link: </docs>; rel="canonical"
+
+/docs/client.md
+  Content-Type: text/markdown; charset=utf-8
+  Link: </docs/client>; rel="canonical"
+
+/docs/server.md
+  Content-Type: text/markdown; charset=utf-8
+  Link: </docs/server>; rel="canonical"
