@@ -43,7 +43,9 @@ export function EsiGatewayStatistics({ snapshot, cacheTotals, stale, retainedHea
     const archive = cache?.archive?.mode === "on" ? cache.archive : undefined;
     metrics = [
       { label: "缓存查询", icon: Search, value: cacheTotals?.lookups },
-      { label: "缓存命中率", icon: Gauge, value: cacheTotals?.lookups === 0 ? undefined : cacheTotals?.hit_rate, unit: "percent" },
+      gateway.transport_mode === "direct"
+        ? { label: "缓存命中", icon: Gauge, value: cacheTotals?.hits }
+        : { label: "缓存命中率", icon: Gauge, value: cacheTotals?.lookups === 0 ? undefined : cacheTotals?.hit_rate, unit: "percent" },
       { label: archive ? "人员档案" : "有效条目", icon: Database, value: archive ? archive.profiles : cache?.entries?.active },
       { label: archive ? "内存热点" : "过期条目", icon: History, value: archive ? archive.hot_profiles : cache?.entries?.stale },
     ];

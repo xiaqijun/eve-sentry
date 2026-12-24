@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Descriptions, Drawer, Tag } from "@/components/ui";
-import { Clock3, Info, KeyRound, ShieldCheck, UserRound } from "lucide-react";
+import { AppWindow, Clock3, Info, KeyRound, Link2, RefreshCw, ShieldCheck, UserRound, UsersRound } from "lucide-react";
 import { useOperationFeedback } from "../../components/operationFeedback";
 import { fetchEsiLoginStatus, fetchEsiStatus, startEsiLogin } from "./api";
 import type { EsiAuthStatus, EsiLoginSnapshot } from "./types";
+
+function configurationState(value?: boolean | string): string {
+  if (value == null) return "—";
+  return value ? "已配置" : "未配置";
+}
 
 function formatExpiry(value?: number): string {
   if (!value) return "未知";
@@ -74,6 +79,17 @@ export function EsiAuthPanel() {
   const pending = login?.status === "pending";
   const state = error ? "读取失败" : loading ? "加载中" : pending ? "等待授权"
     : status?.expired ? "令牌过期" : authenticated ? "已连接" : "未连接";
+  const config = status?.config;
+  const callback = config?.redirect_uri?.trim();
+  const renewal = status?.refreshable == null ? "—" : status.refreshable ? "可续期" : "不可续期";
+  const facts = authenticated ? [
+    { icon: UserRound, label: "角色 ID", value: status?.character_id ?? "—" },
+    { icon: Clock3, label: "令牌到期", value: formatExpiry(status?.expires_at) },
+    { icon: RefreshCw, label: "令牌续期", value: renewal },
+  ] : [
+    { icon: AppWindow, label: "应用 ID", value: configurationState(config?.client_id_configured) },
+    { icon: Link2, label: "回调地址", value: configurationState(callback) },
+  ];
 
   return (
     <section id="gateway-connection" className="esi-service" aria-label="ESI 授权">
@@ -84,14 +100,20 @@ export function EsiAuthPanel() {
           <button type="button" className="esi-tool" title="授权详情" aria-label="授权详情"
             aria-haspopup="dialog" onClick={() => setInfoOpen(true)}><Info aria-hidden="true" /></button>
         </h2>
-        {error ? <Alert type="error" content={error} /> :
-          <div className="esi-caption">
-            {authenticated && <>
-              <span title="角色 ID"><UserRound aria-hidden="true" /><span className="esi-metric-label">角色 ID</span><strong>{status?.character_id ?? "—"}</strong></span>
-              <span title="令牌到期"><Clock3 aria-hidden="true" /><span className="esi-metric-label">令牌到期</span><strong>{formatExpiry(status?.expires_at)}</strong></span>
-            </>}
-            {!authenticated && status && <span>{status.config?.client_id_configured ? "组织声望" : "未配置 OAuth Client ID"}</span>}
-          </div>}
+        {error ? <Alert type="error" content={error} /> : status && (
+          <dl className="esi-auth-facts" data-connected={authenticated}>
+            {facts.map(({ icon: Icon, label, value }) => (
+              <div key={label}>
+                <dt><Icon aria-hidden="true" /><span>{label}</span></dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+            <div className="esi-auth-purpose">
+              <dt><UsersRound aria-hidden="true" /><span>授权用途</span></dt>
+              <dd>组织声望</dd>
+            </div>
+          </dl>
+        )}
       </div>
       <Button variant="outline" icon={<KeyRound />} loading={starting} disabled={disabled}
         onClick={() => void beginLogin()}>{authenticated ? "重新授权" : "连接 EVE"}</Button>
@@ -99,10 +121,12 @@ export function EsiAuthPanel() {
         <Descriptions column={1} data={[
           { label: "用途", value: "读取组织联系人声望" },
           { label: "令牌存储", value: status?.config?.token_storage || "服务端配置" },
-          { label: "回调地址", value: status?.config?.redirect_uri || "未配置" },
+          { label: "回调地址", value: callback || configurationState(callback) },
+          ...(authenticated ? [{ label: "令牌续期", value: renewal }] : []),
         ]} />
-        {status?.expired && <Alert type="warning" content="访问令牌已过期，将自动续期。" />}
-        {status && !status.config?.client_id_configured && <Alert type="warning" content="请在服务端配置 EVE OAuth2 Client ID。" />}
+        {status?.expired && <Alert type="warning" content={status.refreshable === false
+          ? "令牌已过期，请重新授权。" : "访问令牌已过期。"} />}
+        {config?.client_id_configured === false && <Alert type="warning" content="请在服务端配置 EVE OAuth2 Client ID。" />}
       </Drawer>
     </section>
   );
