@@ -11,7 +11,9 @@ for path in /docs /docs/client /docs/server \
 done
 
 homepage="$(curl -fsS --retry 10 --retry-delay 2 --retry-all-errors "${base_url}/")"
-grep -Fq '多节点联网' <<<"$homepage"
+# Match the product and working download entry independently of the headline.
+grep -Fq 'EVE Sentry' <<<"$homepage"
+grep -Fq "href=\"${base_url}/download/latest\"" <<<"$homepage"
 
 curl -fsS --retry 10 --retry-delay 2 --retry-all-errors \
   "${base_url}/health" >health.json
