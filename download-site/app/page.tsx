@@ -11,6 +11,7 @@ import {
   Waypoints,
 } from "lucide-react";
 import { ProductPreview } from "./_components/product-preview";
+import { StructuredData } from "./_components/structured-data";
 import { DOWNLOAD_URL, LICENSE_URL, REPOSITORY_URL, pageMetadata, siteStructuredData } from "./_lib/site";
 import "./home.css";
 
@@ -19,17 +20,17 @@ export const metadata = pageMetadata("home");
 const alertFlow = [
   {
     title: "监控本地频道",
-    detail: "框选 EVE 窗口的成员列表，可同时监控多个角色。",
+    detail: "每个游戏窗口单独框选成员列表，支持多开。",
     icon: ScanLine,
   },
   {
     title: "汇总星系敌情",
-    detail: "来敌先显示人数，识别完成后可在 Web 星图查看名单。",
+    detail: "星图先显示敌对人数，识别后补上名单。",
     icon: Waypoints,
   },
   {
     title: "提醒队友",
-    detail: "Windows 浮窗按预警范围提醒，QQ 和飞书可接收来敌与清空通知。",
+    detail: "浮窗按星门跳数提醒，QQ 和飞书可接收通知。",
     icon: BellRing,
   },
 ];
@@ -37,10 +38,7 @@ const alertFlow = [
 export default function Home() {
   return (
     <div className="public-home">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(siteStructuredData).replace(/</g, "\\u003c") }}
-      />
+      <StructuredData data={siteStructuredData} />
       <a href="#main-content" className="home-skip">跳到正文</a>
       <header className="home-header">
         <div className="home-wrap home-header-inner">
@@ -63,14 +61,14 @@ export default function Home() {
         <section className="home-hero" aria-labelledby="home-title">
           <div className="home-wrap home-hero-grid">
             <div className="home-intro">
-              <p className="home-kicker">EVE Online · 零安情报</p>
-              <h1 id="home-title">多节点联网<span>实时预警</span></h1>
+              <p className="home-kicker">零安情报 · 开源可自建</p>
+              <h1 id="home-title">EVE Online <span>本地频道预警</span></h1>
               <p className="home-lede">
-                多个监控节点共享星系敌情。预警范围内发现敌对时，Windows 客户端实时提醒。Web 星图同步显示敌情，QQ 和飞书也可接收通知。
+                EVE Sentry 同时监控多个角色的本地频道。接入自建服务端，队友就能在星图和浮窗里看到敌情。
               </p>
               <div className="home-actions">
                 <a className="home-button home-button-primary" href={DOWNLOAD_URL}>
-                  <Download size={18} aria-hidden="true" /> 下载 Windows 客户端
+                  <Download size={18} aria-hidden="true" /> 免费下载 Windows 版
                 </a>
                 <a className="home-button home-button-secondary" href="/docs/server">
                   自建服务端 <ArrowUpRight size={16} aria-hidden="true" />
@@ -124,7 +122,7 @@ export default function Home() {
                   <p>便携版，支持 Windows 10/11 x64</p>
                 </div>
               </div>
-              <p>解压并启动客户端，填入服务端地址和设备密钥。</p>
+              <p>本地识别可独立使用。共享敌情时填写服务端地址和设备密钥。</p>
               <div className="home-start-links">
                 <a href={DOWNLOAD_URL} className="home-text-link">
                   下载客户端 <Download size={17} aria-hidden="true" />

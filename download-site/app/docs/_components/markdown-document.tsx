@@ -1,19 +1,24 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
+function headingId(children: React.ReactNode) {
+  return typeof children === "string" ? children.trim().replace(/\s+/g, "-") : undefined;
+}
+
 export function MarkdownDocument({ source }: { source: string }) {
   return (
     <article className="glass-panel rounded-[28px] px-5 py-7 sm:px-9 sm:py-10">
       <ReactMarkdown
+        skipHtml
         remarkPlugins={[remarkGfm]}
         components={{
           h1: ({ children }) => (
             <h1 className="font-orbitron text-3xl font-semibold tracking-tight text-white sm:text-4xl">{children}</h1>
           ),
           h2: ({ children }) => (
-            <h2 className="mt-12 scroll-mt-8 border-t border-white/10 pt-9 text-2xl font-semibold text-white">{children}</h2>
+            <h2 id={headingId(children)} className="mt-12 scroll-mt-8 border-t border-white/10 pt-9 text-2xl font-semibold text-white">{children}</h2>
           ),
-          h3: ({ children }) => <h3 className="mt-8 text-lg font-semibold text-[#E7F1FF]">{children}</h3>,
+          h3: ({ children }) => <h3 id={headingId(children)} className="mt-8 scroll-mt-8 text-lg font-semibold text-[#E7F1FF]">{children}</h3>,
           p: ({ children }) => <p className="mt-4 text-[15px] leading-8 text-[#B5C4DE]">{children}</p>,
           ul: ({ children }) => <ul className="mt-4 list-disc space-y-2 pl-6 text-[15px] leading-7 text-[#B5C4DE]">{children}</ul>,
           ol: ({ children }) => <ol className="mt-4 list-decimal space-y-2 pl-6 text-[15px] leading-7 text-[#B5C4DE]">{children}</ol>,

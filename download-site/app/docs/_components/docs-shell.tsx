@@ -1,5 +1,8 @@
 import { BookOpen, ChevronRight, Download, Radar, ServerCog } from "lucide-react";
 import type { ReactNode } from "react";
+import { StructuredData } from "../../_components/structured-data";
+import { SITE_NAME, SITE_URL, sitePages } from "../../_lib/site";
+import { questions } from "../_lib/questions";
 
 const navigation = [
   { href: "/docs/server", label: "服务器部署", icon: ServerCog },
@@ -7,8 +10,41 @@ const navigation = [
 ];
 
 export function DocsShell({ children, current }: { children: ReactNode; current?: "client" | "server" }) {
+  const page = sitePages[current ?? "docs"];
+  const url = SITE_URL + page.path;
+  const trail = [
+    { name: SITE_NAME, path: "/" },
+    { name: "使用手册", path: sitePages.docs.path },
+    ...(current ? [{ name: current === "client" ? "客户端操作指南" : "服务器部署", path: page.path }] : []),
+  ];
   return (
     <main className="relative min-h-screen overflow-hidden">
+      <StructuredData data={{
+        "@context": "https://schema.org",
+        "@type": current ? "WebPage" : "FAQPage",
+        "@id": url + "#page",
+        url,
+        name: page.title,
+        description: page.description,
+        inLanguage: "zh-CN",
+        isPartOf: { "@id": SITE_URL + "/#website" },
+        about: { "@id": SITE_URL + "/#software" },
+        breadcrumb: {
+          "@type": "BreadcrumbList",
+          itemListElement: trail.map(({ name, path }, index) => ({
+            "@type": "ListItem",
+            position: index + 1,
+            name,
+            item: SITE_URL + path,
+          })),
+        },
+        mainEntity: current ? undefined : questions.map(({ id, question, answer }) => ({
+          "@type": "Question",
+          url: url + "#" + id,
+          name: question,
+          acceptedAnswer: { "@type": "Answer", text: answer },
+        })),
+      }} />
       <div className="star-field pointer-events-none fixed inset-0 opacity-55" />
       <header className="relative border-b border-white/10 bg-[#0c1015]">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 sm:px-8">
@@ -32,7 +68,7 @@ export function DocsShell({ children, current }: { children: ReactNode; current?
       <div className="relative mx-auto grid max-w-7xl gap-8 px-5 py-10 sm:px-8 lg:grid-cols-[240px_minmax(0,1fr)]">
         <aside className="lg:sticky lg:top-8 lg:self-start">
           <a href="/docs" className="mb-4 flex items-center gap-2 text-sm font-semibold text-white">
-            文档中心
+            使用手册
             <ChevronRight className="size-4 text-[#6F86AA]" />
           </a>
           <nav className="glass-panel flex gap-2 rounded-2xl p-2 lg:flex-col" aria-label="文档导航">
@@ -43,6 +79,7 @@ export function DocsShell({ children, current }: { children: ReactNode; current?
                 <a
                   key={item.href}
                   href={item.href}
+                  aria-current={active ? "page" : undefined}
                   className={`flex flex-1 items-center gap-3 rounded-xl px-4 py-3 text-sm transition lg:flex-none ${
                     active
                       ? "bg-[#2388FF]/18 text-white"
