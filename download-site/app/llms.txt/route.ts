@@ -13,6 +13,7 @@ export function GET() {
 - [产品说明（使用场景、功能对比、系统要求与开源许可）](${SITE_URL}/index.md)
 - [常见问题（多开监控、上报条件、预警跳数、SeAT 和通知）](${SITE_URL}/docs.md)
 - [Windows 客户端（下载、选择窗口、框选成员列表与开启预警）](${SITE_URL}/docs/client.md)
+- [本地有红减却没声音（选区、零安上报、预警跳数与试听）](${SITE_URL}/docs/alerts.md)
 - [Linux 服务端（Docker Compose、二进制安装、设备密钥与团队接入）](${SITE_URL}/docs/server.md)
 
 ## 项目链接

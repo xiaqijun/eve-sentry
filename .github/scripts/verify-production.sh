@@ -4,7 +4,7 @@ set -euo pipefail
 base_url="${DOWNLOAD_SITE_URL:-https://evesentrydownload.kisectool.com}"
 base_url="${base_url%/}"
 
-for path in /docs /docs/client /docs/server \
+for path in /docs /docs/client /docs/server /docs/alerts /docs/alerts.md \
   /docs/images/web-starmap.png /docs/images/qq-hostile-notice-preview.png; do
   curl -fsS --retry 10 --retry-delay 2 --retry-all-errors \
     "${base_url}${path}" >/dev/null

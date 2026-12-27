@@ -18,13 +18,13 @@ const shareImage = {
 export const sitePages = {
   home: {
     path: "/",
-    title: "EVE Sentry｜EVE Online 本地频道监控与零安预警",
-    description: "EVE Sentry 是《星战前夜》（EVE Online）的开源预警软件。Windows 客户端支持多开监控本地频道，识别敌对人数和名单。军团可自建零安预警网，通过星图、浮窗、QQ 和飞书共享敌情。",
+    title: "EVE Sentry｜EVE Online 本地频道监控与零安预警软件",
+    description: "免费下载《星战前夜》（EVE Online）开源预警软件 EVE Sentry。Windows 多开监控本地频道，识别红减人数和名单。军团可自建零安预警网，用星图、浮窗、QQ 或飞书共享敌情。",
   },
   docs: {
     path: "/docs",
     title: "EVE 本地预警设置与常见问题｜EVE Sentry 使用手册",
-    description: "刷怪、挖矿时怎么接收附近星系的预警？本地有红名却没声音怎么办？比较本地监控、团队上报和只收预警三种用法，设置预警跳数和声音提醒。",
+    description: "EVE 刷怪、挖矿时怎么接收附近星系的敌情？对比本地监控、军团上报和只收预警三种用法，了解何时要连服务器、如何设置星门跳数和 QQ 群通知。",
   },
   server: {
     path: "/docs/server",
@@ -35,6 +35,11 @@ export const sitePages = {
     path: "/docs/client",
     title: "EVE 本地频道多开监控教程｜EVE Sentry Windows 客户端",
     description: "下载 EVE Sentry Windows 客户端，为每个角色框选本地频道成员列表，监控敌对人数。连接服务端后，选择预警角色和星门跳数，设置浮窗与声音提醒。",
+  },
+  alerts: {
+    path: "/docs/alerts",
+    title: "EVE 本地有红减却没声音？预警排查指南｜EVE Sentry",
+    description: "本地人数为 0、军团星图没上报，还是浮窗有敌情却不响？按现象检查 EVE 本地频道选区、监控范围和告警声音，用双开案例看懂 0 跳、1 跳和 2 跳的区别。",
   },
 };
 

@@ -10,15 +10,19 @@ const versions = new Map([
   ["/docs", "docs.md"],
   ["/docs/client", "docs/client.md"],
   ["/docs/server", "docs/server.md"],
+  ["/docs/alerts", "docs/alerts.md"],
 ]);
 const page = (path) => read(path === "/" ? "index.html" : path.slice(1) + ".html");
 
-test("llms.txt and HTML expose the same four Markdown pages", () => {
+test("llms.txt and HTML expose the same Markdown pages", () => {
   const index = read("llms.txt");
+  const headers = read("_headers").replaceAll("\r\n", "\n");
   assert.match(index, /^# EVE Sentry\s+> .*EVE Online/);
   for (const [path, file] of versions) {
     const href = origin + "/" + file;
     assert.ok(index.includes("](" + href + ")"), file);
+    const rules = headers.split("\n\n").find((block) => block.startsWith("/" + file + "\n"));
+    assert.ok(rules?.includes("Content-Type: text/markdown") && rules.includes(`Link: <${path}>; rel="canonical"`), file);
     const alternate = page(path).match(/<link [^>]*type="text\/markdown"[^>]*>/)?.[0];
     assert.ok(alternate?.includes('rel="alternate"') && alternate.includes('href="' + href + '"'), path);
     assert.match(read(file), /^# .+/);

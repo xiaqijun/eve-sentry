@@ -1,21 +1,23 @@
-import { BookOpen, ChevronRight, Download, Radar, ServerCog } from "lucide-react";
+import { BellRing, BookOpen, ChevronRight, Download, Radar, ServerCog } from "lucide-react";
 import type { ReactNode } from "react";
 import { StructuredData } from "../../_components/structured-data";
 import { SITE_NAME, SITE_URL, sitePages } from "../../_lib/site";
 import { questions } from "../_lib/questions";
 
 const navigation = [
-  { href: "/docs/server", label: "服务器部署", icon: ServerCog },
-  { href: "/docs/client", label: "客户端操作指南", icon: BookOpen }
-];
+  { key: "client", label: "客户端设置", icon: BookOpen },
+  { key: "server", label: "服务端部署", icon: ServerCog },
+  { key: "alerts", label: "预警排查", icon: BellRing },
+] as const;
 
-export function DocsShell({ children, current }: { children: ReactNode; current?: "client" | "server" }) {
+export function DocsShell({ children, current }: { children: ReactNode; current?: typeof navigation[number]["key"] }) {
   const page = sitePages[current ?? "docs"];
   const url = SITE_URL + page.path;
+  const activeItem = navigation.find((item) => item.key === current);
   const trail = [
     { name: SITE_NAME, path: "/" },
     { name: "使用手册", path: sitePages.docs.path },
-    ...(current ? [{ name: current === "client" ? "客户端操作指南" : "服务器部署", path: page.path }] : []),
+    ...(activeItem ? [{ name: activeItem.label, path: page.path }] : []),
   ];
   return (
     <main className="relative min-h-screen overflow-hidden">
@@ -71,22 +73,22 @@ export function DocsShell({ children, current }: { children: ReactNode; current?
             使用手册
             <ChevronRight className="size-4 text-[#6F86AA]" />
           </a>
-          <nav className="glass-panel flex gap-2 rounded-2xl p-2 lg:flex-col" aria-label="文档导航">
+          <nav className="glass-panel grid grid-cols-3 gap-1 rounded-2xl p-1.5 lg:grid-cols-1 lg:gap-2 lg:p-2" aria-label="文档导航">
             {navigation.map((item) => {
               const Icon = item.icon;
-              const active = current && item.href.endsWith(current);
+              const active = item.key === current;
               return (
                 <a
-                  key={item.href}
-                  href={item.href}
+                  key={item.key}
+                  href={sitePages[item.key].path}
                   aria-current={active ? "page" : undefined}
-                  className={`flex flex-1 items-center gap-3 rounded-xl px-4 py-3 text-sm transition lg:flex-none ${
+                  className={`flex min-h-11 items-center justify-center gap-2 rounded-xl px-1 text-sm transition lg:justify-start lg:gap-3 lg:px-4 ${
                     active
                       ? "bg-[#2388FF]/18 text-white"
                       : "text-[#AFC0DC] hover:bg-white/[0.05] hover:text-white"
                   }`}
                 >
-                  <Icon className={`size-4 shrink-0 ${active ? "text-[#70B6FF]" : "text-[#738AAE]"}`} />
+                  <Icon aria-hidden="true" className={`hidden size-4 shrink-0 sm:block ${active ? "text-[#70B6FF]" : "text-[#738AAE]"}`} />
                   {item.label}
                 </a>
               );

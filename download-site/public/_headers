@@ -25,3 +25,7 @@
 /docs/server.md
   Content-Type: text/markdown; charset=utf-8
   Link: </docs/server>; rel="canonical"
+
+/docs/alerts.md
+  Content-Type: text/markdown; charset=utf-8
+  Link: </docs/alerts>; rel="canonical"

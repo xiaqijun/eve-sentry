@@ -8,10 +8,9 @@ export function markdown(body: string) {
 }
 
 // Keep links usable when a guide is opened outside the site.
-export function guideMarkdown(path: "client/docs/client.md" | "docs/server-deployment.md") {
+export function guideMarkdown(path: "client/docs/client.md" | "docs/server-deployment.md" | "download-site/content/alerts.md") {
   const document = readRepositoryDocument(path)
     .replaceAll("](../../docs/images/", `](${SITE_URL}/docs/images/`)
-    .replaceAll("](https://evesentrydownload.kisectool.com/", `](${SITE_URL}/`)
     .replace(/^<a id="[^"]+"><\/a>\r?\n/gm, "");
   return markdown(document);
 }
