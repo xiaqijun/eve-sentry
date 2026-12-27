@@ -60,6 +60,14 @@ sudo bash eve-sentry-server/install.sh
 ssh -N -L 127.0.0.1:8080:127.0.0.1:8080 user@sentry-host.example.com
 ```
 
+## 监控范围
+
+管理员在 Web「星图态势 → 监控范围」选择星域，也可单独包含或排除星系。排除项优先。例如，选中整片星域后再排除一个星系，这个星系里的窗口仍可本地识别，敌情不会同步到军团星图。
+
+只有确认属于零安的星系才能上报常规敌情。关闭区域限制也不会开放高安、低安或位置未知的窗口。多开时逐个角色判断，详见[监控范围规则](https://github.com/xiaqijun/eve-sentry/blob/main/docs/monitoring-regions.md)。
+
+军团监控范围决定**哪些星系能上报**，成员的预警跳数决定**附近哪些敌情会提醒自己**。如果星图有敌情但队友没收到，请先[核对浮窗角色和星门跳数](https://evesentrydownload.kisectool.com/docs/alerts#检查角色和预警跳数)。
+
 ## 可选接入
 
 ### 从 Web 管理台接入 SeAT

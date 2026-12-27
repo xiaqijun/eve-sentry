@@ -30,7 +30,7 @@ export default function DocsIndexPage() {
       <div className="mb-4 max-w-3xl">
         <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">EVE Sentry 使用手册</h1>
         <p className="mt-3 text-base leading-7 text-[#B5C4DE]">
-          监控和预警可以同时开启。加入已有团队时，向管理员获取服务端地址和设备密钥。
+          刷怪、挖矿时只想听到附近的敌情？连接军团服务端，直接开启预警即可。想帮队友上报，再开启本地监控。
         </p>
       </div>
       <UsageTable />
@@ -52,7 +52,7 @@ export default function DocsIndexPage() {
         })}
       </div>
       <section className="mt-8" aria-labelledby="setup-questions">
-        <h2 id="setup-questions" className="text-xl font-semibold text-white">监控与预警常见问题</h2>
+        <h2 id="setup-questions" className="text-xl font-semibold text-white">本地监控与零安预警常见问题</h2>
         <dl className="mt-2 grid gap-x-8 md:grid-cols-2">
           {questions.map(({ id, question, answer, href, link }) => (
             <div key={id} id={id} className="flex scroll-mt-6 flex-col border-b border-white/10 py-5">

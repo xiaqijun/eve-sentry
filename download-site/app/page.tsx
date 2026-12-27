@@ -64,7 +64,7 @@ export default function Home() {
               <p className="home-kicker">零安情报 · 开源可自建</p>
               <h1 id="home-title">EVE Online <span>本地频道预警</span></h1>
               <p className="home-lede">
-                EVE Sentry 同时监控多个角色的本地频道。接入自建服务端，队友就能在星图和浮窗里看到敌情。
+                EVE Sentry 支持多开监控本地频道，识别红减。接入军团预警网后，浮窗按星门跳数提醒你。
               </p>
               <div className="home-actions">
                 <a className="home-button home-button-primary" href={DOWNLOAD_URL}>
@@ -109,7 +109,7 @@ export default function Home() {
               <p>部署完成后，从管理台新建用户并复制设备密钥。</p>
               <div className="home-start-links">
                 <a href="/docs/server" className="home-text-link">
-                  安装与下载 <ArrowRight size={17} aria-hidden="true" />
+                  军团预警网部署 <ArrowRight size={17} aria-hidden="true" />
                 </a>
               </div>
             </article>
@@ -127,7 +127,7 @@ export default function Home() {
                 <a href={DOWNLOAD_URL} className="home-text-link">
                   下载客户端 <Download size={17} aria-hidden="true" />
                 </a>
-                <a href="/docs/client" className="home-secondary-link">操作指南</a>
+                <a href="/docs/client" className="home-secondary-link">多开监控教程</a>
               </div>
             </article>
           </div>

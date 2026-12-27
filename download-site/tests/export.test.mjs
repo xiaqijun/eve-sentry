@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 const origin = new URL(process.env.DOWNLOAD_SITE_URL ?? "https://evesentrydownload.kisectool.com").origin;
 const read = (file) => readFileSync(new URL("../out/" + file, import.meta.url), "utf8");
-const paths = ["/", "/docs", "/docs/client", "/docs/server"];
+const paths = ["/", "/docs", "/docs/client", "/docs/server", "/docs/alerts"];
 const pages = new Map(paths.map((path) => {
   const html = read(path === "/" ? "index.html" : path.slice(1) + ".html");
   const data = JSON.parse(html.match(/<script type="application\/ld\+json">(.+?)<\/script>/s)[1]);
@@ -47,6 +47,26 @@ test("the Windows download is identified and the FAQ matches visible answers", (
     assert.ok(docs.html.includes(item.name) && docs.html.includes(item.acceptedAnswer.text));
     assert.ok(docs.html.includes('id="' + new URL(item.url).hash.slice(1) + '"'));
   }
+});
+
+test("the troubleshooting guide is reachable from the manuals without JavaScript", () => {
+  const guide = pages.get("/docs/alerts");
+  for (const path of ["/docs", "/docs/client", "/docs/server"]) {
+    const links = [...pages.get(path).html.matchAll(/<a\b[^>]* href="([^"]+)"/g)];
+    assert.ok(links.some(([, href]) => {
+      const link = new URL(href, origin + path);
+      return link.origin === origin && link.pathname === "/docs/alerts" && link.hash;
+    }), path);
+  }
+  const sections = [...guide.html.matchAll(/<h2 id="([^"]+)"/g)].map((match) => match[1]);
+  const targets = [...guide.html.matchAll(/<a\b[^>]* href="([^"]+)"/g)]
+    .map(([, href]) => new URL(href, origin + "/docs/alerts"))
+    .filter((link) => link.origin === origin && link.pathname === "/docs/alerts")
+    .map((link) => decodeURIComponent(link.hash.slice(1)));
+  assert.ok(sections.length >= 4);
+  for (const id of sections) assert.ok(targets.includes(id), id);
+  assert.ok(guide.html.includes('aria-current="page"'));
+  assert.equal(guide.data.breadcrumb.itemListElement.at(-1).name, "预警排查");
 });
 
 test("internal links point to existing sections in the exported guides", () => {
