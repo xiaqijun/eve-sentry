@@ -93,22 +93,50 @@ function project(snapshot) {
     return { systems, intel, monitoringNodes: projectMonitoringNodes(snapshot) }
 }
 
+// Keep BIGSERIAL cursors as decimal strings, including on runtimes without BigInt.
+const durable = id => /^state:(0|[1-9]\d{0,18})$/.test(id)
+const newer = (a, b) => a.length === b.length ? a > b : a.length > b.length
+
 export function readSnapshot(text) {
+    return readEventBatch(text).snapshot
+}
+
+export function readEventBatch(text, after = '') {
     if (typeof text !== 'string') throw new Error(invalid)
-    let latest
+    let latest, cursor = '', seen = after
+    const transitions = []
     // Only complete frames count. A truncated response must not look like an empty snapshot.
     const frames = text.replace(/\r\n?/g, '\n').split('\n\n')
     for (const frame of frames.slice(0, -1)) {
-        let type = ''
+        let type = '', id = ''
         const data = []
         for (const line of frame.split('\n')) {
+            if (line.startsWith('id:')) id = line.slice(3).trim()
             if (line.startsWith('event:')) type = line.slice(6).trim()
             if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''))
         }
-        if (type === 'bootstrap' && data.length) {
-            try { latest = JSON.parse(data.join('\n')) }
-            catch { throw new Error(invalid) }
+        if (!data.length) continue
+        const replay = after && (type === 'alert' || type === 'safe') && durable(id)
+        if (!replay && type !== 'bootstrap') continue
+        let value
+        try { value = JSON.parse(data.join('\n')) }
+        catch { throw new Error(invalid) }
+        if (type === 'bootstrap') {
+            cursor = durable(id) ? id : ''
+            if (after && (!cursor || newer(seen, cursor))) throw new Error(invalid)
+            latest = value
+            continue
         }
+        if (!newer(id, after)) continue
+        if (!newer(id, seen)) throw new Error(invalid)
+        seen = id
+        const name = String(value?.system_name || value?.system || '').trim()
+        if (!name || !Number.isSafeInteger(value.hostile_count) || value.hostile_count < 0) throw new Error(invalid)
+        if (value.freshness === 'unknown' || value.metadata?.freshness === 'unknown') continue
+        const count = type === 'safe' || value.active === false ? 0 : value.hostile_count
+        transitions.push({ id: name.toLowerCase(), name, count })
     }
-    return project(latest)
+    // Never acknowledge a standalone control ID, or a partial batch lacking its snapshot.
+    if (after && newer(seen, cursor)) throw new Error(invalid)
+    return { snapshot: project(latest), cursor, transitions }
 }

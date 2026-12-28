@@ -36,6 +36,7 @@ from app.server.intel_store import (
 from app.server.system_state import APPEND_EVENT, migrate_system_state, project_active_items
 from app.server.source_authority import authoritative_items, primary_sources, source_identity
 from app.server.state_maintenance import StateMaintenance
+from app.server.write_queue import WriteQueueStats, write_percentiles
 from app.server.capture_state import capture_is_current, capture_payload, record_roster_quality, reconcile_zero_events
 from app.server.state_repair import StateRepair, mark_failed_write
 from app.server.seat_billing import SeatBillingRepository, migrate_seat_billing_schema
@@ -130,24 +131,37 @@ class PostgreSQLIntelStore(IntelStore):
         with condition:
             ticket = int(getattr(self, "_db_write_next_ticket", 0))
             self._db_write_next_ticket = ticket + 1
+            if not hasattr(self, "_db_write_stats"):
+                self._db_write_stats = WriteQueueStats()
+            self._db_write_stats.reserve(ticket)
             return ticket
+
+    def db_write_metrics(self) -> dict[str, Any]:
+        with self._db_write_condition:
+            stats = getattr(self, "_db_write_stats", None) or WriteQueueStats()
+            snapshot, samples = stats.snapshot()
+        return {**snapshot, **write_percentiles(samples)}
+
+    def db_write_backlogged(self) -> bool:
+        """Defer new subscriptions while a real writer is stuck waiting."""
+        with self._db_write_condition:
+            stats = getattr(self, "_db_write_stats", None)
+            return bool(stats and stats.pending and stats.oldest() >= DB_WRITE_WAIT_LOG_SECONDS)
 
     def _wait_for_db_write(self, ticket: int | None) -> None:
         if ticket is None:
             return
         condition = self._db_write_condition
-        started = time.monotonic()
-        queue_depth = 0
         with condition:
             while int(self._db_write_serving_ticket) != int(ticket):
                 condition.wait()
+            waited = self._db_write_stats.start(ticket, DB_WRITE_WAIT_LOG_SECONDS)
             queue_depth = max(
                 0,
                 int(self._db_write_next_ticket)
                 - int(self._db_write_serving_ticket)
                 - 1,
             )
-        waited = time.monotonic() - started
         if waited >= DB_WRITE_WAIT_LOG_SECONDS:
             logger.warning(
                 "PostgreSQL write queue waited ticket=%s wait_ms=%.1f remaining=%s",
@@ -162,6 +176,7 @@ class PostgreSQLIntelStore(IntelStore):
         condition = self._db_write_condition
         with condition:
             if int(self._db_write_serving_ticket) <= int(ticket):
+                self._db_write_stats.finish(ticket)
                 self._db_write_serving_ticket = int(ticket) + 1
             condition.notify_all()
 
@@ -1484,10 +1499,9 @@ class PostgreSQLIntelStore(IntelStore):
             else:
                 continue
 
-            fingerprint = hashlib.sha1(
-                json.dumps(state, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")
-            ).hexdigest()[:12]
-            event_key = f"{event_type}:{system_key}:{observed_at}:{fingerprint}"
+            # A second-resolution timestamp and identical state can describe
+            # separate pulses. Assign identity once, before any insert retry.
+            event_key = f"{event_type}:{system_key}:{observed_at}:{uuid4().hex}"
             payload = {
                 "system_name": state.get("system_name") or system_key,
                 "system_id": state.get("system_id"),

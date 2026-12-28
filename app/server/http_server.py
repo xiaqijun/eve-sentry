@@ -48,6 +48,15 @@ API_V1_PREFIX = "/api/v1"
 _EVENT_STREAM_CONDITION = threading.Condition()
 _EVENT_STREAM_GENERATION = 0
 _ACTIVE_EVENT_STREAMS = 0
+_SSE_REJECTED_CAPACITY = 0
+_SSE_REJECTED_WRITE_QUEUE = 0
+try:
+    MAX_SSE_CONNECTIONS = int(os.environ.get("EVE_SENTRY_MAX_SSE_CONNECTIONS", "256"))
+    if MAX_SSE_CONNECTIONS <= 0:
+        raise ValueError
+except ValueError:
+    logger.warning("Invalid EVE_SENTRY_MAX_SSE_CONNECTIONS, using 256")
+    MAX_SSE_CONNECTIONS = 256
 _ACTIVE_EVENT_SNAPSHOT_INIT_LOCK = threading.Lock()
 _ACTIVE_EVENT_SNAPSHOT_TTL_SECONDS = 1.0
 _ACTIVE_EVENT_SNAPSHOT_LOCK_WAIT_SECONDS = 1.0
@@ -478,12 +487,27 @@ def _track_event_stream(method):
     """Track an event-stream handler for its full response lifetime."""
 
     @wraps(method)
-    def tracked(*args, **kwargs):
-        global _ACTIVE_EVENT_STREAMS
+    def tracked(handler, *args, **kwargs):
+        global _ACTIVE_EVENT_STREAMS, _SSE_REJECTED_CAPACITY, _SSE_REJECTED_WRITE_QUEUE
+        # Never wait on the store, a socket or another writer under the SSE lock.
+        check_queue = getattr(handler._store(), "db_write_backlogged", None)
+        busy = callable(check_queue) and check_queue()
         with _EVENT_STREAM_CONDITION:
-            _ACTIVE_EVENT_STREAMS += 1
+            full = _ACTIVE_EVENT_STREAMS >= MAX_SSE_CONNECTIONS
+            if full:
+                _SSE_REJECTED_CAPACITY += 1
+            elif busy:
+                _SSE_REJECTED_WRITE_QUEUE += 1
+            else:
+                _ACTIVE_EVENT_STREAMS += 1
+        if full or busy:
+            handler.send_response(HTTPStatus.SERVICE_UNAVAILABLE)
+            handler._send_common_headers(content_type=None, content_length=0)
+            handler.send_header("Retry-After", "3")
+            handler.end_headers()
+            return
         try:
-            return method(*args, **kwargs)
+            return method(handler, *args, **kwargs)
         finally:
             with _EVENT_STREAM_CONDITION:
                 _ACTIVE_EVENT_STREAMS = max(0, _ACTIVE_EVENT_STREAMS - 1)
@@ -1874,7 +1898,7 @@ class IntelRequestHandler(AuthHttpMixin, BaseHTTPRequestHandler):
         )
         self.send_header(
             "Access-Control-Allow-Headers",
-            "Authorization, Content-Type, X-CSRF-Token",
+            "Authorization, Content-Type, X-CSRF-Token, Last-Event-ID",
         )
         self.end_headers()
 
@@ -4446,9 +4470,11 @@ class IntelRequestHandler(AuthHttpMixin, BaseHTTPRequestHandler):
     def _storage_health(self, store: IntelStore) -> dict[str, Any]:
         postgres_dsn = getattr(store, "_postgres_safe_dsn", "")
         if postgres_dsn:
+            metrics = getattr(store, "db_write_metrics", None)
             return {
                 "type": type(store).__name__,
                 "writable": True,
+                **({"write_queue": metrics()} if callable(metrics) else {}),
             }
         path = getattr(store, "_db_path", None) or getattr(store, "_filepath", None)
         return {
@@ -4507,14 +4533,20 @@ class IntelRequestHandler(AuthHttpMixin, BaseHTTPRequestHandler):
         }
 
     def _event_health(self, store: IntelStore) -> dict[str, Any]:
-        _ = store
+        with _EVENT_STREAM_CONDITION:
+            active = _ACTIVE_EVENT_STREAMS
+            rejected_capacity = _SSE_REJECTED_CAPACITY
+            rejected_write_queue = _SSE_REJECTED_WRITE_QUEUE
         return {
             "alert_query_ok": True,
             "sse": {
                 "enabled": True,
                 "path": "/api/v1/events",
                 "legacy_path": "/api/events",
-                "active_connections": _active_event_stream_count(),
+                "active_connections": active,
+                "max_connections": MAX_SSE_CONNECTIONS,
+                "rejected_capacity": rejected_capacity,
+                "rejected_write_queue": rejected_write_queue,
             },
         }
 

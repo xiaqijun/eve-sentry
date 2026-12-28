@@ -291,3 +291,23 @@ def test_async_query_roster_never_publishes_automatic_event(postgres_dsn):
         assert row["metadata"]["identity_status"] == "resolved"
     finally:
         store.close()
+
+
+def test_repeated_transitions_in_one_second_survive_replay_without_reapplying_retries(store):
+    """Two identical pulses can be separate events even with one detector timestamp."""
+    from app.server.intel_store import utc_now_iso
+
+    observed = utc_now_iso()
+    for count in (2, 2, 0, 0, 2, 2, 0, 0):
+        presence(store, "first", count, seen_at=observed)
+
+    events = store.list_intel_event_page()
+    assert [row["event_type"] for row in events] == ["alert.entered", "alert.cleared"] * 2
+    assert len({row["event_key"] for row in events}) == 4
+    assert all(row["occurred_at"] == observed for row in events)
+    # A retry of the original insert retains its key and cannot revive the first alert.
+    with store._connect() as connection:
+        store._persist_intel_events(connection, [events[0]])
+    assert store.list_intel_event_page() == events
+    items, _, version = store.read_active_event_snapshot()
+    assert version == events[-1]["seq"] and items == []
