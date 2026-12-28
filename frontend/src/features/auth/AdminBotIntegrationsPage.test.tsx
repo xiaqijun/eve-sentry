@@ -231,3 +231,19 @@ it("shows weighted latency, retries, runtime failures and interactive hourly cou
   await act(async () => { chart.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); });
   expect(chart).toHaveAttribute("aria-valuetext", "17:00 成功 1 · 失败 0");
 });
+
+it("explains skipped events separately from successful attempts", async () => {
+  vi.mocked(apiRequest).mockResolvedValue({ platforms: [
+    { ...qq, id: "feishu", title: "飞书群机器人", delivery_stats: { success: 86, failed: 0 },
+      event_delivery: { total: 100, delivered: 86, expired: 10, rejected: 1, superseded: 3, oldest_pending_seconds: 32 } },
+    { ...qq, delivery_stats: { success: 7, failed: 0 } },
+  ] });
+  await openPage();
+  await waitForContent("飞书群机器人");
+  const [feishu, other] = container.querySelectorAll('[aria-label="发送统计"]');
+  expect(feishu).toHaveTextContent("发送成功率100%");
+  expect(feishu).toHaveTextContent("事件覆盖率86%");
+  expect(feishu).toHaveTextContent("86 / 100 条");
+  expect(feishu).toHaveTextContent("过期10拒收1已替代3最久待发32 s");
+  expect(other).not.toHaveTextContent("事件覆盖率");
+});

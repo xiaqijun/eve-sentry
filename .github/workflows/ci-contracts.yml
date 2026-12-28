@@ -4,17 +4,10 @@ on:
   push:
     branches: [main]
     paths:
-      - "app/server/**"
-      - "app/core/**"
-      - "app/intel/**"
-      - "app/esi/**"
       - "client/app/intel_client.py"
       - "client/app/persistent_intel_client.py"
       - "client/app/alert_client.py"
       - "client/tests/test_intel_client.py"
-      - "bot/src/eve_risk/alerts.py"
-      - "bot/src/eve_risk/sentry_status.py"
-      - "bot/src/eve_risk/sentry_watch.py"
       - "bot/tests/test_alerts.py"
       - "bot/tests/test_sentry_status.py"
       - "bot/tests/test_sentry_watch.py"
@@ -25,47 +18,18 @@ on:
       - "docs/qq-query-and-online-monitoring-plan.md"
       - "docs/monorepo-development.md"
       - "client/docs/on-demand-ocr-query.md"
-      - "requirements-server.txt"
       - "client/requirements-onnx.txt"
       - "bot/pyproject.toml"
       - "bot/uv.lock"
       - ".github/workflows/ci-contracts.yml"
-  pull_request:
-    branches: [main]
-    paths:
-      - "app/server/**"
-      - "app/core/**"
-      - "app/intel/**"
-      - "app/esi/**"
-      - "client/app/intel_client.py"
-      - "client/app/persistent_intel_client.py"
-      - "client/app/alert_client.py"
-      - "client/tests/test_intel_client.py"
-      - "bot/src/eve_risk/alerts.py"
-      - "bot/src/eve_risk/sentry_status.py"
-      - "bot/src/eve_risk/sentry_watch.py"
-      - "bot/tests/test_alerts.py"
-      - "bot/tests/test_sentry_status.py"
-      - "bot/tests/test_sentry_watch.py"
-      - "docs/api-reference.md"
-      - "docs/alert-api.md"
-      - "docs/architecture.md"
-      - "docs/reliable-push-plan.md"
-      - "docs/qq-query-and-online-monitoring-plan.md"
-      - "docs/monorepo-development.md"
-      - "client/docs/on-demand-ocr-query.md"
-      - "requirements-server.txt"
-      - "client/requirements-onnx.txt"
-      - "bot/pyproject.toml"
-      - "bot/uv.lock"
-      - ".github/workflows/ci-contracts.yml"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: contract-compatibility-${{ github.event.pull_request.number || github.ref }}
+  group: contract-compatibility-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:

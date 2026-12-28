@@ -35,6 +35,12 @@ ESI Gateway 已按目录导入并保留历史。功能分支和 Pull Request 可
 Sentry 记录认证客户端的有效在线区间和主节点监控贡献。兼容的 SeAT 平台分别通过 `client-usage` 和 `monitor-contributions` 读取区间，并在本地结算。收费默认关闭。
 更新接入字段时同步修改 [API 参考](api-reference.md)与 SeAT 侧 OpenAPI 或模块文档，核对幂等、重放和游标处理。生产结算以 SeAT 入账结果验收。
 
+## 发布检查
+
+- 面向 `main` 的每个 PR 均运行 `Deploy Server`。分支保护要求 `Sentry release gate` 成功。它汇总服务端、前端浏览器、PostgreSQL、部署校验、打包、机器人及契约检查。任一依赖失败、取消或跳过均不可放行。
+- 服务端在发布同一提交前重跑上述检查。打包时从部署目录加载内嵌 QQ 客户端并验证启动，在实际登录前停止。机器人和契约工作流可被复用，无需传递生产凭据。
+- Gateway 的 PR 仍执行组件验证。仅改网关 Markdown、`esi-gateway/docs/` 或网关工作流不会自动发布。含网关运行代码的主分支推送和 `main` 手动发布沿用受保护流程。
+
 ## 组件验证
 
 Web Console 使用 React 19、React Router 7、TanStack Query、TypeScript、Vite 8、Tailwind CSS 4，

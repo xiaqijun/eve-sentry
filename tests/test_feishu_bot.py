@@ -112,12 +112,12 @@ def test_feishu_worker_resumes_recent_transitions_without_delivering_old_events(
     delivered = []
     outcomes = []
 
-    def save(key, value, _timestamp):
-        values[key] = value
-        if value == "current:4":
+    def save(settings, _timestamp):
+        values.update(settings)
+        if settings[CURSOR_KEY] == "current:4":
             committed.set()
 
-    repository = SimpleNamespace(setting=values.get, set_setting=save,
+    repository = SimpleNamespace(setting=values.get, set_settings=save,
                                  record_bot_delivery=lambda platform, success, **kw: outcomes.append((platform, success)))
     store = SimpleNamespace(list_intel_event_page=lambda *, after_seq, limit: [
         event for event in records if event["seq"] > after_seq

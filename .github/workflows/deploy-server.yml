@@ -25,6 +25,12 @@ permissions:
   contents: read
 
 jobs:
+  contracts:
+    uses: ./.github/workflows/ci-contracts.yml
+
+  bot-validation:
+    uses: ./.github/workflows/deploy-bot.yml
+
   validate:
     runs-on: windows-latest
     timeout-minutes: 30
@@ -188,6 +194,8 @@ jobs:
         run: |
           python -m pip install "httpx>=0.27,<1" "pydantic>=2.8,<3"
           python -B -m scripts.sync_combat_sde app/combat_analysis/data/combat-sde.sqlite3
+      - name: Install runtime dependencies for the packaged bot
+        run: python -m pip install -r requirements-server.txt
       - name: Build immutable deployment archive
         run: |
           set -euo pipefail
@@ -198,6 +206,7 @@ jobs:
           cp -a deploy/ci deploy/linux deployment/backend/deploy/
           cp -a requirements-server.txt intel_map.json deployment/backend/
           cp -a frontend-dist/. deployment/frontend/
+          (cd deployment/backend && python -B scripts/check_embedded_bot.py)
           archive="eve-sentry-${GITHUB_SHA}.tar.gz"
           tar -czf "$archive" -C deployment .
           sha256sum "$archive" > "$archive.sha256"
@@ -210,9 +219,22 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  release-gate:
+    name: Sentry release gate
+    if: always()
+    needs: [validate, frontend-browser, postgres-integration, quality, package, contracts, bot-validation]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require every prerequisite to succeed
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          jq -e 'length > 0 and all(.[]; . == "success")' <<< "$RESULTS" || exit 1
+
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [validate, frontend-browser, postgres-integration, quality, package]
+    needs: release-gate
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production
