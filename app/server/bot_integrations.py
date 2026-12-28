@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import ExitStack
 from typing import Any, Protocol
 
 from app.server.auth import AuthError
@@ -27,8 +28,10 @@ class BotIntegrations:
             plugin.start()
 
     def stop(self) -> None:
-        for plugin in reversed(tuple(self._plugins.values())):
-            plugin.stop()
+        """Unwind every plugin in reverse order even if one fails to stop."""
+        with ExitStack() as cleanup:
+            for plugin in self._plugins.values():
+                cleanup.callback(plugin.stop)
 
     def snapshot(self) -> dict[str, Any]:
         return {"platforms": [plugin.snapshot() for plugin in self._plugins.values()]}
