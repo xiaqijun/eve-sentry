@@ -143,6 +143,19 @@ PostgreSQL 用一条一致性查询读取 active 条目、其引用报告和状�
 全新客户端没有游标时直接以当前快照水位初始化，不回放 14 天保留历史；显式 `state:0`
 才表示从保留日志起点重放。
 
+### 实时状态的模块分工
+
+服务端仍以单个进程运行。HTTP 入口、后台人员任务和内嵌机器人共用同一份状态。
+
+| 环节 | 模块 | 关键约束 |
+| --- | --- | --- |
+| 身份补全 | [ocr_enrichment.py](../app/server/ocr_enrichment.py) | 在锁外查询 ESI，写回前复查采集帧和档案版本。持久化成功后才通知订阅者。 |
+| 状态提交 | [hostile_state.py](../app/server/hostile_state.py) · [state_commit.py](../app/server/state_commit.py) | 在状态锁内排定顺序，锁外等待事务。写入失败时标记待修复，并释放队列让后续写入继续。 |
+| 快照与回放 | [event_projection.py](../app/server/event_projection.py) · [event_cache.py](../app/server/event_cache.py) · [event_replay.py](../app/server/event_replay.py) | 状态、报告索引和事件序号取自同一快照。重连按页读取到该序号，遇到整页重复时中止本次连接，保留已送达的游标。 |
+| 通知与退出 | [state_notifications.py](../app/server/state_notifications.py) · [bot_integrations.py](../app/server/bot_integrations.py) | QQ、飞书各自注册唤醒回调。单个回调异常不影响其他监听器，退出时逆序关闭所有插件。 |
+
+故障回归见 [test_state_delivery.py](../tests/test_state_delivery.py)，快照并发和游标兼容性见 [test_event_cache.py](../tests/test_event_cache.py)。
+
 ### 内嵌 QQ 机器人运行时
 
 生产环境可设置 `EVE_SENTRY_SERVER_QQ_BOT_ENABLED=1`，由 `eve-sentry.service` 在
