@@ -1,7 +1,8 @@
-import { readSnapshot } from './snapshot.js'
+import { readEventBatch } from './snapshot.js'
 
 const preferences = 'eve-sentry.mobile.'
 const pollMs = 5000
+const replayWindowMs = 30000
 const heartbeatMs = 10000
 const empty = () => ({ systems: [], intel: [], monitoringNodes: null, updatedAt: 0 })
 
@@ -56,6 +57,7 @@ export function createMonitor({ uni, onChange, rememberKeyOrigin = '' }) {
         loading: false, error: '', watchlist: watchedNames(saved('watchlist')), ...empty(),
     }
     let key = '', generation = 0, foreground = false, baseline = false
+    let cursor = ''
     let timer, pending, cancelRequest, lastHeartbeat = 0, retryMs = pollMs
     let heartbeatSlot = -1, temporaryId = ''
 
@@ -104,19 +106,24 @@ export function createMonitor({ uni, onChange, rememberKeyOrigin = '' }) {
         cancelRequest = undefined
         pending = undefined
         baseline = false
+        cursor = ''
         lastHeartbeat = 0
         heartbeatSlot = -1
         temporaryId = ''
         retryMs = pollMs
     }
 
-    function request(path, data) {
+    function request(path, data, after = '') {
         const heartbeat = Boolean(data)
         return new Promise((resolve, reject) => {
             const task = uni.request({
                 url: state.server + path, method: heartbeat ? 'POST' : 'GET',
                 timeout: 12000, dataType: heartbeat ? 'json' : 'text',
-                header: { Authorization: 'Bearer ' + key, Accept: heartbeat ? 'application/json' : 'text/event-stream' },
+                header: {
+                    Authorization: 'Bearer ' + key,
+                    Accept: heartbeat ? 'application/json' : 'text/event-stream',
+                    ...(!heartbeat && after ? { 'Last-Event-ID': after } : {}),
+                },
                 ...(heartbeat ? { data } : {}),
                 success(response) {
                     const status = Number(response.statusCode)
@@ -132,21 +139,33 @@ export function createMonitor({ uni, onChange, rememberKeyOrigin = '' }) {
         })
     }
 
-    function notifyIncrease(systems) {
+    function notifyIncrease(systems, transitions) {
         const watching = new Set(state.watchlist.map(name => name.toLowerCase()))
+        if (!watching.size) return
         const previous = new Map(state.systems.map(row => [row.id, row.count]))
-        const changes = systems.filter(row => watching.has(row.id) && row.count > (previous.get(row.id) || 0))
-        if (!changes.length) return
-        const first = changes[0]
-        const title = changes.length === 1 ? first.name + ' 出现 ' + first.count + ' 名敌对' : changes.length + ' 个关注星系敌情增加'
+        const peaks = new Map()
+        for (const row of [...transitions, ...systems]) {
+            if (!watching.has(row.id)) continue
+            if (row.count > (previous.get(row.id) || 0) && row.count > (peaks.get(row.id)?.count || 0)) {
+                peaks.set(row.id, row)
+            }
+            previous.set(row.id, row.count)
+        }
+        if (!peaks.size) return
+        const first = peaks.values().next().value
+        const current = systems.find(row => row.id === first.id)
+        const verb = current?.count === first.count ? ' 出现 ' : ' 曾出现 '
+        const title = peaks.size === 1 ? first.name + verb + first.count + ' 名敌对' : peaks.size + ' 个关注星系出现敌情变化'
         uni.showToast({ title, icon: 'none', duration: 3500 })
     }
 
     async function sync(current) {
         try {
-            const body = await request('/api/v1/events?bootstrap=1&heartbeat=0&timeout=0')
+            const recent = Date.now() - state.updatedAt <= replayWindowMs
+            const after = recent ? cursor : ''
+            const body = await request('/api/v1/events?bootstrap=1&heartbeat=0&timeout=0', undefined, after)
             if (generation !== current) return false
-            const snapshot = readSnapshot(body)
+            const { snapshot, cursor: nextCursor, transitions } = readEventBatch(body, after)
             if (!lastHeartbeat || Date.now() - lastHeartbeat >= heartbeatMs) {
                 const clientId = heartbeatClientId()
                 const reply = await request('/api/v1/clients/heartbeats', {
@@ -162,7 +181,8 @@ export function createMonitor({ uni, onChange, rememberKeyOrigin = '' }) {
                 }
                 lastHeartbeat = Date.now()
             }
-            if (baseline) notifyIncrease(snapshot.systems)
+            if (recent && (baseline || after)) notifyIncrease(snapshot.systems, transitions)
+            cursor = nextCursor
             baseline = true
             retryMs = pollMs
             update({ ...snapshot, updatedAt: Date.now(), error: '', keyConfigured: true })
@@ -174,6 +194,7 @@ export function createMonitor({ uni, onChange, rememberKeyOrigin = '' }) {
             const rejected = error.status === 401 || error.status === 403
             if (rejected && rememberedKey && state.server === rememberedOrigin && key === rememberedKey) storeRememberedKey('')
             if (!state.keyConfigured || rejected) {
+                cursor = ''
                 key = ''
                 update({ ...empty(), keyConfigured: false })
             }

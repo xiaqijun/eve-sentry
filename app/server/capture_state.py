@@ -3,6 +3,7 @@
 import logging
 import time
 from typing import Any
+from uuid import uuid4
 
 from app.server.source_authority import (
     is_resident_presence,
@@ -266,7 +267,7 @@ def primary_clear_event(
         return None
     generation = int(primary.metadata.get("source_join_order") or 0)
     return {
-        "event_key": f"primary.clear:{system.casefold()}:{client_id}:{generation}:{occurred_at}",
+        "event_key": f"primary.clear:{system.casefold()}:{client_id}:{generation}:{occurred_at}:{uuid4().hex}",
         "event_type": "alert.cleared",
         "entity_key": system.casefold(),
         "occurred_at": occurred_at,
@@ -320,7 +321,7 @@ def reconcile_zero_events(
             continue
         generation = int(primary.metadata.get("source_join_order") or 0)
         by_system[key] = {
-            "event_key": f"primary.unknown:{key}:{generation}:{occurred_at}",
+            "event_key": f"primary.unknown:{key}:{generation}:{occurred_at}:{uuid4().hex}",
             "event_type": "alert.updated",
             "entity_key": key,
             "occurred_at": occurred_at,
