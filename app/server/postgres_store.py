@@ -1600,6 +1600,15 @@ class PostgreSQLIntelStore(IntelStore):
             )
         return result
 
+    def system_event_version(self, key: str) -> int:
+        """Check the committed projection after a notification backlog."""
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT state_version FROM system_current_state WHERE system_key = ?",
+                (key,),
+            ).fetchone()
+        return int(row["state_version"]) if row is not None else 0
+
     def read_active_event_snapshot(
         self,
     ) -> tuple[list[dict[str, Any]], list[IntelReport], int]:

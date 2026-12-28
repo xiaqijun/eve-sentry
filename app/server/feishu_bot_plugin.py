@@ -10,7 +10,7 @@ from typing import Any
 from uuid import uuid4
 
 from app.server.auth import AuthError
-from app.server.feishu_notifications import CURSOR_KEY, WEBHOOK, FeishuNotifications, FeishuWebhook
+from app.server.feishu_notifications import CURSOR_KEY, WEBHOOK, FeishuNotifications, FeishuWebhook, event_outcomes
 from app.server.intel_store import utc_now_iso
 from app.server.seat_token_vault import EncryptedSettingVault
 
@@ -76,11 +76,12 @@ class FeishuBotPlugin:
                 self.runtime.stop()
 
     def snapshot(self) -> dict[str, Any]:
-        stats = metrics = None
+        stats = metrics = outcomes = None
         if self.vault is not None:
             try:
                 stats = self.vault.repository.bot_delivery_stats(self.id)
                 metrics = self.vault.repository.bot_delivery_metrics(self.id)
+                outcomes = event_outcomes(self.vault.repository)
             except Exception:
                 logger.warning("Could not read Feishu delivery counts")
         with self._lock:
@@ -91,6 +92,10 @@ class FeishuBotPlugin:
                 "running": bool(self.runtime and self.runtime.running),
                 "delivery_failed": bool(self.runtime and self.runtime.delivery_failed),
                 "delivery_stats": stats,
+                "event_delivery": {
+                    **outcomes, "total": sum(outcomes.values()),
+                    "oldest_pending_seconds": getattr(self.runtime, "oldest_pending_seconds", None),
+                } if outcomes is not None else None,
                 "delivery_metrics": metrics,
                 "editable": self.vault is not None and self._supported and not self.storage_error,
                 "configuration_error": self.storage_error, "revision": values.revision,

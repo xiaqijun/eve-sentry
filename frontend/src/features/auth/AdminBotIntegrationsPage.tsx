@@ -30,6 +30,14 @@ interface BotPlatform {
   running: boolean;
   delivery_failed?: boolean;
   delivery_metrics?: DeliveryMetrics | null;
+  event_delivery?: {
+    total: number;
+    delivered: number;
+    expired: number;
+    rejected: number;
+    superseded: number;
+    oldest_pending_seconds: number | null;
+  } | null;
   runtime_error?: string | null;
   delivery_stats?: { success: number; failed: number } | null;
   editable: boolean;
@@ -141,10 +149,8 @@ function PlatformArt({ id }: { id: string }) {
   );
 }
 
-function DeliveryStats({ platform }: { platform: BotPlatform }) {
-  const stats = platform.delivery_stats;
-  const total = stats ? stats.success + stats.failed : 0;
-  const rate = stats && total ? (stats.success / total) * 100 : null;
+function deliveryRateLabel(success: number, total: number) {
+  const rate = total ? (success / total) * 100 : null;
   let label = "—";
   if (rate !== null) {
     if (rate > 0 && rate < 0.1) label = "<0.1%";
@@ -152,6 +158,15 @@ function DeliveryStats({ platform }: { platform: BotPlatform }) {
     else label = `${Number(rate.toFixed(1))}%`;
   }
 
+  return label;
+}
+
+function DeliveryStats({ platform }: { platform: BotPlatform }) {
+  const stats = platform.delivery_stats;
+  const total = stats ? stats.success + stats.failed : 0;
+  const label = deliveryRateLabel(stats?.success ?? 0, total);
+  const events = platform.event_delivery;
+  const delay = events?.oldest_pending_seconds;
   return (
     <section className="bot-delivery" aria-label="发送统计">
       <div className="bot-rate">
@@ -160,6 +175,11 @@ function DeliveryStats({ platform }: { platform: BotPlatform }) {
           <strong>{label}</strong>
           {stats && <span className="bot-total">共 {total.toLocaleString("zh-CN")} 次</span>}
         </div>
+        {events && <div title="平台接受的事件数 / 已处理的可通知事件数，重试不重复计数">
+          <span>事件覆盖率</span>
+          <strong>{deliveryRateLabel(events.delivered, events.total)}</strong>
+          <span className="bot-total">{events.delivered.toLocaleString("zh-CN")} / {events.total.toLocaleString("zh-CN")} 条</span>
+        </div>}
         <PlatformArt id={platform.id} />
       </div>
       <div className="bot-results">
@@ -169,6 +189,12 @@ function DeliveryStats({ platform }: { platform: BotPlatform }) {
             tone={stats?.failed ? "danger" : undefined} />
         </div>
       </div>
+      {events && <dl className="bot-measures bot-outcomes" aria-label="事件投递明细">
+        <div><dt>过期</dt><dd data-alert={events.expired > 0}>{events.expired.toLocaleString("zh-CN")}</dd></div>
+        <div><dt>拒收</dt><dd data-alert={events.rejected > 0}>{events.rejected.toLocaleString("zh-CN")}</dd></div>
+        <div title="恢复时已有更新的星系状态"><dt>已替代</dt><dd>{events.superseded.toLocaleString("zh-CN")}</dd></div>
+        <div><dt>最久待发</dt><dd data-alert={delay != null && delay >= 30}>{delay == null ? "—" : String(delay) + " s"}</dd></div>
+      </dl>}
       <BotDeliveryInsights metrics={platform.delivery_metrics} />
     </section>
   );

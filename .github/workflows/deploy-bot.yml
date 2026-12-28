@@ -1,22 +1,17 @@
 name: Validate Bot Components
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - "bot/**"
-      - "app/combat_analysis/**"
-      - ".github/workflows/deploy-bot.yml"
+  workflow_call:
   push:
     branches: [main]
     paths:
       - "bot/**"
-      - "app/combat_analysis/**"
+      - "!bot/src/**"
       - ".github/workflows/deploy-bot.yml"
   workflow_dispatch:
 
 concurrency:
-  group: eve-risk-analysis-production
+  group: eve-risk-analysis-production-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 
 permissions:

@@ -104,3 +104,23 @@ def test_projection_failure_also_rolls_back_event(connect):
             connection.execute("SELECT COUNT(*) AS n FROM intel_events").fetchone()["n"]
             == 0
         )
+
+
+def test_notification_recovery_reads_only_committed_version_for_its_system(connect):
+    store = PostgreSQLIntelStore.__new__(PostgreSQLIntelStore)
+    store._connect = connect
+    assert store.system_event_version("s-kswl") == 0
+    with connect() as connection:
+        append(connection, event("entered", 1))
+    first = store.system_event_version("s-kswl")
+    assert first > 0
+    with connect() as connection:
+        append(connection, event("other", 3, system="r-ywid"))
+    assert store.system_event_version("s-kswl") == first
+    with pytest.raises(RuntimeError), connect() as connection:
+        append(connection, event("rolled-back", 0))
+        raise RuntimeError("simulate rollback")
+    assert store.system_event_version("s-kswl") == first
+    with connect() as connection:
+        append(connection, event("clear", 0))
+    assert store.system_event_version("s-kswl") > first

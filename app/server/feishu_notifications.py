@@ -45,7 +45,7 @@ def alert_text(event: dict) -> str:
     label = EVENT_LABELS.get(event.get("event_type"))
     payload = event.get("payload") or {}
     system = _plain_label(payload.get("system_name") or event.get("entity_key"), 32)
-    if not label or not system:
+    if not label or not system or payload.get("freshness") == "unknown":
         return ""
     lines = [f"EVE Sentry｜{system} {label}"]
     if event["event_type"] == "alert.cleared":
@@ -108,6 +108,21 @@ class FeishuWebhook:
         return type(code) is int and code == 0
 
 
+OUTCOMES_KEY = "bot_plugin.feishu.event_outcomes"
+OUTCOMES = ("delivered", "expired", "rejected", "superseded")
+
+
+def event_outcomes(repository) -> dict[str, int]:
+    """Final dispositions only. Never persist or expose the event payload."""
+    raw = repository.setting(OUTCOMES_KEY)
+    try:
+        data = json.loads(raw) if raw else {}
+        return {key: max(0, int(data.get(key, 0))) for key in OUTCOMES}
+    except (AttributeError, TypeError, ValueError, OverflowError):
+        logger.warning("Ignoring invalid Feishu event counters")
+        return dict.fromkeys(OUTCOMES, 0)
+
+
 class FeishuNotifications:
     """Consume a separate cursor and retry recent events in sequence."""
 
@@ -117,6 +132,8 @@ class FeishuNotifications:
         self.revision = revision
         self.webhook = webhook
         self.delivery_failed = False
+        self._pending_at: datetime | None = None
+        self._outcomes: dict[str, int] = {}
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._thread = threading.Thread(target=self._run, name="eve-sentry-feishu-bot", daemon=True)
@@ -143,14 +160,27 @@ class FeishuNotifications:
         return seq
 
     def _save_cursor(self, cursor: int) -> None:
-        self.repository.set_setting(CURSOR_KEY, f"{self.revision}:{cursor}", utc_now_iso())
+        # A failed commit is retried in memory without resending or recounting.
+        self.repository.set_settings({
+            CURSOR_KEY: f"{self.revision}:{cursor}",
+            OUTCOMES_KEY: json.dumps(self._outcomes),
+        }, utc_now_iso())
+        self._pending_at = None
 
-    def _send(self, text: str, *, retry: bool = False) -> None:
+    @property
+    def oldest_pending_seconds(self) -> int | None:
+        pending = self._pending_at
+        if pending is None:
+            return None
+        return max(0, int((datetime.now(UTC) - pending).total_seconds()))
+
+    def _send(self, text: str, *, retry: bool = False) -> bool:
         started = time.monotonic()
         success = False
         error = "rejected"
         try:
             success = self.webhook.send(text)
+            return success
         except _RetryDelivery as exc:
             error = "rate_limited" if isinstance(exc, _RateLimited) else "transport"
             raise
@@ -168,15 +198,25 @@ class FeishuNotifications:
                 logger.warning("Could not record Feishu delivery count")
 
     @staticmethod
-    def _fresh(event: dict) -> bool:
+    def _created(event: dict) -> datetime | None:
         try:
             created = datetime.fromisoformat(str(event.get("created_at", "")).replace("Z", "+00:00"))
-            return 0 <= (datetime.now(UTC) - created).total_seconds() <= 60
+            return created if created.tzinfo is not None else None
         except (TypeError, ValueError, OverflowError):
-            return False
+            return None
+
+    @staticmethod
+    def _fresh(event: dict) -> bool:
+        created = FeishuNotifications._created(event)
+        return created is not None and 0 <= (datetime.now(UTC) - created).total_seconds() <= 60
+
+    def _superseded(self, event: dict) -> bool:
+        key = event.get("entity_key")
+        return bool(key and self.server.store.system_event_version(key) > event["seq"])
 
     def _run(self) -> None:
         cursor = saved = None
+        reconcile = False
         earliest_attempt = 0.0
         last_attempt_seq = None
         backoff = 1
@@ -186,6 +226,7 @@ class FeishuNotifications:
                 self._wake.clear()
                 try:
                     if cursor is None:
+                        self._outcomes = event_outcomes(self.repository)
                         cursor = self._read_cursor()
                     if cursor != saved:
                         self._save_cursor(cursor)
@@ -195,21 +236,32 @@ class FeishuNotifications:
                         if self._stop.is_set():
                             return
                         text = alert_text(event)
-                        if text and self._fresh(event):
-                            if self._stop.wait(max(0, earliest_attempt - time.monotonic())):
+                        if text:
+                            self._pending_at = self._created(event)
+                            if self._fresh(event) and self._stop.wait(max(0, earliest_attempt - time.monotonic())):
                                 return
-                            if self._fresh(event):
+                            # Only reconcile a backlog. A healthy consumer still sends
+                            # distinct transitions, including a rapid enter/clear pair.
+                            if reconcile and self._fresh(event) and self._superseded(event):
+                                outcome = "superseded"
+                            elif not self._fresh(event):
+                                outcome = "expired"
+                                reconcile = True
+                            else:
                                 earliest_attempt = time.monotonic() + 0.7
                                 retry = last_attempt_seq == event["seq"]
                                 last_attempt_seq = event["seq"]
-                                self._send(text, retry=retry)
+                                outcome = "delivered" if self._send(text, retry=retry) else "rejected"
+                            self._outcomes[outcome] += 1
                         cursor = event["seq"]
                         self._save_cursor(cursor)
                         saved = cursor
                     backoff = 1
                     if len(events) < 50:
+                        reconcile = False
                         self._wake.wait(1)
                 except _RetryDelivery as exc:
+                    reconcile = True
                     self.delivery_failed = True
                     self._stop.wait(max(backoff, exc.delay))
                     backoff = min(30, backoff * 2)
@@ -219,4 +271,5 @@ class FeishuNotifications:
                     self._stop.wait(backoff)
                     backoff = min(30, backoff * 2)
         finally:
+            self._pending_at = None
             unregister()

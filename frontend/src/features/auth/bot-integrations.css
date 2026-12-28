@@ -107,6 +107,11 @@ body[data-theme="dark"] .bot-platform-row[data-platform="feishu"] { --bot-accent
   background: var(--bot-tint);
 }
 .bot-rate > div { display: grid; gap: 3px; }
+.bot-delivery:has(.bot-outcomes) {
+  grid-template-rows: minmax(min-content, 1fr) auto auto minmax(min-content, 1.1fr) auto;
+}
+.bot-delivery:has(.bot-outcomes) .bot-art { width: 28%; }
+.bot-delivery:has(.bot-outcomes) .bot-results { padding-block: 8px; }
 .bot-rate strong {
   font-size: clamp(28px, min(4.5cqi, 5vh), 52px);
   font-weight: 650;
@@ -246,6 +251,11 @@ body[data-theme="dark"] .bot-platform-row[data-platform="feishu"] { --bot-accent
   .bot-overview .workspace-metric-value { font-size: clamp(13px, 4cqi, 18px); }
   .bot-integrations-page .workspace-metric-label, .bot-rate span { font-size: 12px; }
   .bot-delivery { flex: 1; grid-template-rows: auto minmax(min-content, 1fr) auto; grid-template-columns: 52% 48%; }
+  .bot-delivery:has(.bot-outcomes) {
+    grid-template-columns: 66% 34%;
+    grid-template-rows: auto auto minmax(min-content, 1fr) auto;
+  }
+  .bot-delivery:has(.bot-outcomes) .bot-art { display: none; }
   .bot-rate { padding: 4px 0 4px var(--bot-inset); }
   .bot-rate > div { gap: 0; }
   .bot-rate strong { font-size: clamp(20px, 6cqi, 26px); line-height: 1.15; }
