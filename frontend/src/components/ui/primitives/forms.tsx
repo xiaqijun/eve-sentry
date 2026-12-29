@@ -64,8 +64,8 @@ type MultiSelectItems<Value extends string | number> = {
   options: Array<{ value: Value; label: string }>;
 };
 
-export function MultiSelect<Value extends string | number>({ id, label, value, onValueChange, options, disabled, placeholder }:
-  MultiSelectItems<Value> & { id?: string; disabled?: boolean; placeholder: string }) {
+export function MultiSelect<Value extends string | number>({ id, label, value, onValueChange, options, disabled, placeholder, children }:
+  MultiSelectItems<Value> & { id?: string; disabled?: boolean; placeholder: string; children?: ReactNode }) {
   const preview = value.slice(0, 3).map(item => options.find(option => option.value === item)?.label ?? item);
   return <Popover.Root>
     <Popover.Trigger id={id} type="button" aria-label={label} disabled={disabled} className="ui-select-trigger w-full text-start">
@@ -76,7 +76,7 @@ export function MultiSelect<Value extends string | number>({ id, label, value, o
     </Popover.Trigger>
     <Popover.Portal>
       <Popover.Content className="ui-multi-select" align="start" sideOffset={4} collisionPadding={8} aria-label={label}>
-        <MultiSelectOptions label={label} value={value} options={options} onValueChange={onValueChange} />
+        {children ?? <MultiSelectOptions label={label} value={value} options={options} onValueChange={onValueChange} />}
       </Popover.Content>
     </Popover.Portal>
   </Popover.Root>;

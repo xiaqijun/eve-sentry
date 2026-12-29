@@ -13,18 +13,21 @@ import {
   FieldGroup,
   FieldLabel,
   InlineAlert as Alert,
+  Input,
   MultiSelect,
   Spinner,
   SwitchControl as Switch,
 } from "@/components/ui";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert } from "lucide-react";
 import { useOperationFeedback } from "../../components/operationFeedback";
 import { apiRequest } from "../auth/api";
 import { useAuth } from "../auth/AuthContext";
 import { REGION_NAMES_ZH } from "./regionNamesZh";
+
+type ScopeSystem = { id: number; name: string; region_id: number | null };
 
 interface MapSettings {
   enabled: boolean;
@@ -32,11 +35,83 @@ interface MapSettings {
   region_ids: number[];
   system_ids: number[];
   excluded_system_ids: number[];
-  regions: Array<{ id: number; name: string }>;
-  systems: Array<{ id: number; name: string; region_id: number }>;
+  regions: Array<{ id: number; name: string; system_count?: number }>;
+  systems: ScopeSystem[];
+  catalogue_revision?: string;
+  eligible_system_count?: number;
 }
 
 const PREFETCH_TTL_MS = 60_000;
+const SETTINGS_PATH = "/api/v1/admin/map-settings";
+
+function scopeCount(draft: MapSettings) {
+  const regions = new Set(draft.region_ids);
+  const included = new Set(draft.system_ids);
+  const excluded = new Set(draft.excluded_system_ids);
+  // Older servers ignore the view parameter and return the full list.
+  const summary = draft.catalogue_revision !== undefined;
+  let count = summary ? draft.regions.reduce((n, r) => n + (regions.has(r.id) ? r.system_count ?? 0 : 0), 0) : 0;
+  for (const system of draft.systems) {
+    const inRegion = system.region_id !== null && regions.has(system.region_id);
+    if (summary && inRegion) {
+      if (excluded.has(system.id)) count--;
+    } else if ((inRegion || included.has(system.id)) && !excluded.has(system.id)) count++;
+  }
+  return count;
+}
+
+function ScopeSystemOptions({ label, revision, value, onChange, onReload }: {
+  label: string;
+  revision: string;
+  value: number[];
+  onChange: (ids: number[], added?: ScopeSystem) => void;
+  onReload: () => void;
+}) {
+  const { user } = useAuth();
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState({ q: "", offset: 0 });
+  const waiting = page.q !== search.trim();
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setPage({ q: search.trim(), offset: 0 }), 180);
+    return () => clearTimeout(timer);
+  }, [search, waiting]);
+  const { data, isPending, error, refetch } = useQuery({
+    queryKey: ["map-system-options", user?.user_id, revision, page],
+    queryFn: ({ signal }) => {
+      const params = new URLSearchParams({ view: "systems", revision, q: page.q, offset: String(page.offset) });
+      return apiRequest<{ systems: ScopeSystem[]; next_offset: number | null }>(SETTINGS_PATH + "?" + params, { signal });
+    },
+    enabled: !waiting, retry: false, gcTime: 0, refetchOnWindowFocus: false,
+  });
+  const changed = error && "status" in error && error.status === 409;
+  const selected = new Set(value);
+  const next = data?.next_offset;
+  return <>
+    <Input.Search aria-label={"搜索" + label} placeholder="搜索星系" maxLength={100}
+      value={search} onChange={setSearch} allowClear />
+    <div className="ui-multi-options" key={page.q + ":" + page.offset}>
+      {waiting || isPending ? <p role="status">正在查找星系…</p> : error ? <>
+        <p role="alert">{error.message}</p>
+        <button type="button" className="ui-multi-clear" onClick={changed ? onReload : () => void refetch()}>
+          {changed ? "重新加载配置" : "重试"}
+        </button>
+      </> : data.systems.length ? data.systems.map(system =>
+        <label key={system.id} className="ui-select-option">
+          <input type="checkbox" checked={selected.has(system.id)} onChange={event => {
+            if (event.currentTarget.checked) onChange([...value, system.id], system);
+            else onChange(value.filter(id => id !== system.id));
+          }} />
+          {system.name}
+        </label>) : <p className="p-2 text-sm text-muted-foreground">没有匹配的选项</p>}
+    </div>
+    {!waiting && !error && page.offset > 0 && <button type="button" className="ui-multi-clear"
+      onClick={() => setPage({ ...page, offset: Math.max(0, page.offset - 50) })}>上一页</button>}
+    {!waiting && !error && next != null && <button type="button" className="ui-multi-clear"
+      onClick={() => setPage({ ...page, offset: next })}>下一页</button>}
+    {value.length > 0 && <button type="button" className="ui-multi-clear" onClick={() => onChange([])}>清空选择</button>}
+  </>;
+}
 
 export function MapSettingsButton({ scopeVersion = "" }: { scopeVersion?: string | null }) {
   const { user } = useAuth();
@@ -58,7 +133,7 @@ function AdminMapSettings({ scopeVersion }: { scopeVersion: string | null }) {
   const readSettings = useCallback(() => {
     controller.current?.abort();
     controller.current = new AbortController();
-    return apiRequest<{ settings: MapSettings }>("/api/v1/admin/map-settings", { signal: controller.current.signal });
+    return apiRequest<{ settings: MapSettings }>(SETTINGS_PATH + "?view=summary", { signal: controller.current.signal });
   }, []);
   // Keep a single speculative read inside this administrator's mounted workbench.
   const warm = useRef<{ version: string | null; expires: number; request: ReturnType<typeof readSettings> } | null>(null);
@@ -96,17 +171,14 @@ function AdminMapSettings({ scopeVersion }: { scopeVersion: string | null }) {
       if (id === loadId.current) setLoading(false);
     }
   };
-  const count = useMemo(() => {
-    if (!draft) return 0;
-    const regions = new Set(draft.region_ids), included = new Set(draft.system_ids), excluded = new Set(draft.excluded_system_ids);
-    return draft.systems.filter((s) => !excluded.has(s.id) && (regions.has(s.region_id) || included.has(s.id))).length;
-  }, [draft]);
+  const count = useMemo(() => draft ? scopeCount(draft) : 0, [draft]);
   const save = async () => {
     if (!draft || saving || count === 0) return;
     setSaving(true); setSaveFailed(false);
     try {
-      const { regions: _regions, systems: _systems, ...payload } = draft;
-      await apiRequest("/api/v1/admin/map-settings", { method: "PUT", body: JSON.stringify(payload) });
+      const { enabled, version, region_ids, system_ids, excluded_system_ids } = draft;
+      await apiRequest(SETTINGS_PATH, { method: "PUT",
+        body: JSON.stringify({ enabled, version, region_ids, system_ids, excluded_system_ids }) });
       await client.invalidateQueries({ queryKey: ["bootstrap"] });
       setVisible(false);
       feedback.success("星图监控范围已保存，客户端将自动同步");
@@ -123,6 +195,23 @@ function AdminMapSettings({ scopeVersion }: { scopeVersion: string | null }) {
     value: system.id,
     label: system.name,
   })) ?? [], [draft?.systems]);
+  const systemPicker = (key: "system_ids" | "excluded_system_ids", id: string, label: string, placeholder: string) => {
+    if (!draft) return null;
+    const onChange = (ids: number[], added?: ScopeSystem) => {
+      const next = { ...draft, [key]: ids };
+      if (draft.catalogue_revision !== undefined) {
+        const keep = new Set([...next.system_ids, ...next.excluded_system_ids]);
+        next.systems = draft.systems.filter(row => keep.has(row.id));
+        if (added && !next.systems.some(row => row.id === added.id)) next.systems.push(added);
+      }
+      setDraft(next);
+    };
+    return <MultiSelect id={id} label={label} disabled={saving} value={draft[key]}
+      options={systemOptions} onValueChange={onChange} placeholder={placeholder}>
+      {draft.catalogue_revision !== undefined ? <ScopeSystemOptions label={label} revision={draft.catalogue_revision}
+        value={draft[key]} onChange={onChange} onReload={() => void load(true)} /> : null}
+    </MultiSelect>;
+  };
   return <Dialog open={visible} onOpenChange={open => {
     if (saving) return;
     setVisible(open);
@@ -161,20 +250,16 @@ function AdminMapSettings({ scopeVersion }: { scopeVersion: string | null }) {
           </Field>
           <Field className="map-scope-field" data-disabled={saving || undefined}>
             <FieldLabel htmlFor={`${fieldId}-included`}>额外包含星系</FieldLabel>
-            <MultiSelect id={`${fieldId}-included`} label="额外包含星系" disabled={saving}
-              value={draft.system_ids} options={systemOptions} onValueChange={(system_ids) => setDraft({ ...draft, system_ids })}
-              placeholder="加入所选星域以外的星系" />
+              {systemPicker("system_ids", `${fieldId}-included`, "额外包含星系", "加入所选星域以外的星系")}
           </Field>
           <Field className="map-scope-field" data-disabled={saving || undefined}>
             <FieldLabel htmlFor={`${fieldId}-excluded`}>排除星系</FieldLabel>
-            <MultiSelect id={`${fieldId}-excluded`} label="排除星系" disabled={saving}
-              value={draft.excluded_system_ids} options={systemOptions}
-              onValueChange={(excluded_system_ids) => setDraft({ ...draft, excluded_system_ids })} placeholder="排除优先于包含" />
+              {systemPicker("excluded_system_ids", `${fieldId}-excluded`, "排除星系", "排除优先于包含")}
           </Field>
           {count === 0 && <Alert role="alert" variant="destructive">
             <CircleAlert aria-hidden="true" />
             <AlertDescription>
-              {draft.systems.length ? "请至少选择一个可监控星系。" : "本地 SDE 没有可监控的零安星系。"}
+              {(draft.eligible_system_count ?? draft.systems.length) ? "请至少选择一个可监控星系。" : "本地 SDE 没有可监控的零安星系。"}
             </AlertDescription>
           </Alert>}
         </FieldGroup>}

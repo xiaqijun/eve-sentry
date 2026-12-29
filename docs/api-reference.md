@@ -40,6 +40,15 @@
 
 - `GET /api/v1/admin/map-settings` 返回 `{settings}`：`enabled`、`version`、`region_ids`、
   `system_ids`、`excluded_system_ids`，以及选择器 `regions:[{id,name}]`、`systems:[{id,name,region_id}]`。
+- 同一管理员接口支持两个可选的 GET 视图。省略参数时保留原完整响应，不影响旧版管理台。
+  - `?view=summary` 返回相同的配置和版本，`regions` 增加各星域的可监控数 `system_count`。
+    `systems` 仅列出显式包含或排除的星系，另返回可监控总数 `eligible_system_count`
+    和目录版本 `catalogue_revision`。无所属星域的星系允许 `region_id:null`。
+  - `?view=systems&revision=…&q=…&offset=0` 用摘要中的目录版本查找可监控星系。
+    可选的 `q` 按名称做不区分大小写的子串匹配，最长 100 个字符，空串列出所有候选的第一页。
+    `offset` 默认 0，为非负十进制整数。响应 `{systems:[{id,name,region_id}],next_offset}`
+    每页最多 50 项，下一页传回 `next_offset`，末页为 `null`。
+    参数错误返回 400，目录换版返回 409，应先重读摘要。保存时仍用配置的 `version`。
 - `PUT /api/v1/admin/map-settings` 提交布尔值、版本和三组 ID 数组，不传路径或完整拓扑。
   成功返回 `{settings:{enabled,version,region_ids,system_ids,excluded_system_ids,system_count}}`。
   未知 ID、空范围、版本冲突返回 400；SDE/存储不可用返回 503；认证及 CSRF 规则不变。

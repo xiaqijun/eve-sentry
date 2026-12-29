@@ -121,6 +121,35 @@ test("keeps the monitoring scope controls aligned and the save button in view", 
   }
 });
 
+test("reads only the monitoring scope summary until a system picker opens", async ({ page }) => {
+  const requests: string[] = [];
+  await page.route("**/api/v1/admin/map-settings*", async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const view = params.get("view") ?? "full";
+    requests.push(view);
+    if (view === "summary") {
+      await route.fulfill({ json: { settings: { ...scope, catalogue_revision: "sde1", eligible_system_count: 6400,
+        regions: [{ ...scope.regions[0], system_count: 100 }], systems: systems.slice(1) } } });
+    } else if (view === "systems" && params.get("revision") === "sde1") {
+      const q = params.get("q");
+      await route.fulfill({ json: { systems: q === "outer" ? [{ id: 4, name: "OUTER", region_id: 20 }] : systems,
+        next_offset: null } });
+    } else await route.abort();
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "监控范围", exact: true }).click();
+  await expect(page.getByText("当前星图覆盖", { exact: false })).toContainText("100 个星系");
+  expect(requests).toEqual(["summary"]);
+  await page.getByRole("button", { name: "额外包含星系" }).click();
+  await expect(page.getByRole("checkbox", { name: "J1AU-9" })).toBeChecked();
+  await page.getByRole("searchbox", { name: "搜索额外包含星系" }).fill("outer");
+  await page.getByRole("checkbox", { name: "OUTER" }).check();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "额外包含星系" })).toContainText("J1AU-9、OUTER");
+  await expect(page.getByText("当前星图覆盖", { exact: false })).toContainText("101 个星系");
+  expect(requests).toEqual(["summary", "systems", "systems"]);
+});
+
 test("shows the SeAT mode controls inline and fits them inside the connection settings", async ({ page }) => {
   await page.goto("/admin/seat-integration");
 

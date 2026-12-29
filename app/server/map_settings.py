@@ -8,12 +8,16 @@ import math
 import os
 import tempfile
 import threading
+from collections import Counter
+from itertools import islice
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 from app.server.monitoring_scope import MonitoringScope
 
 _SETTINGS_LOCK = threading.RLock()
+_SYSTEM_PAGE_SIZE = 50
 logger = logging.getLogger(__name__)
 
 
@@ -195,27 +199,40 @@ def static_topology(config) -> dict:
             "links": [{"from": link["from"], "to": link["to"]} for link in links]}
 
 
-def settings_payload(config, *, systems=None) -> dict:
+def _system_option(row: dict) -> dict:
+    return {"id": row["system_id"], "name": row["name"], "region_id": row.get("region_id")}
+
+
+def settings_payload(config, *, systems=None, summary=False) -> dict:
     if systems is None:
         systems, _ = catalogue(config)
-    systems = [s for s in systems if _can_monitor(s.get("security"))]
-    eligible_ids = {s["system_id"] for s in systems}
-    regions = {s["region_id"]: s["region"] for s in systems if s.get("region_id")}
-    current = config.to_dict()
-    return {
+    eligible = {s["system_id"]: s for s in systems if _can_monitor(s.get("security"))}
+    regions = {s["region_id"]: s["region"] for s in eligible.values() if s.get("region_id")}
+    current = config._config if summary else config.to_dict()
+    included = [sid for sid in current["system_ids"] if sid in eligible]
+    excluded = [sid for sid in current.get("excluded_system_ids", []) if sid in eligible]
+    result = {
         "enabled": bool(current.get("monitoring_enabled")),
         "version": str(current.get("monitoring_version") or ""),
         "region_ids": [rid for rid in current["region_ids"] if rid in regions],
-        "system_ids": [sid for sid in current["system_ids"] if sid in eligible_ids],
-        "excluded_system_ids": [sid for sid in current.get("excluded_system_ids", []) if sid in eligible_ids],
+        "system_ids": included,
+        "excluded_system_ids": excluded,
         "regions": [{"id": key, "name": value} for key, value in sorted(regions.items())],
-        "systems": [{"id": s["system_id"], "name": s["name"], "region_id": s.get("region_id")}
-                    for s in systems],
     }
+    if summary:
+        counts = Counter(row.get("region_id") for row in eligible.values())
+        for region in result["regions"]:
+            region["system_count"] = counts[region["id"]]
+        result["eligible_system_count"] = len(eligible)
+        result["catalogue_revision"] = getattr(config, "_sde_revision", "")
+        result["systems"] = [_system_option(eligible[sid]) for sid in sorted(set(included).union(excluded))]
+    else:
+        result["systems"] = [_system_option(row) for row in eligible.values()]
+    return result
 
 
-def _settings_json(store, config) -> str:
-    """Reuse one immutable admin response while the SDE and selection match."""
+def _settings_json(store, config, *, summary=False) -> str:
+    """Cache the legacy response and the summary separately for the current scope."""
     with _SETTINGS_LOCK:
         systems, _ = catalogue(config)
         sync_catalogue_scope(store, config, systems=systems)
@@ -226,13 +243,59 @@ def _settings_json(store, config) -> str:
             tuple(current["region_ids"]), tuple(current["system_ids"]),
             tuple(current.get("excluded_system_ids", ())),
         )
-        cached = getattr(config, "_settings_json_cache", None)
+        slot = "_settings_summary_cache" if summary else "_settings_json_cache"
+        cached = getattr(config, slot, None)
         if revision and cached is not None and cached[0] == key:
             return cached[1]
-        body = json.dumps({"settings": settings_payload(config, systems=systems)}, ensure_ascii=False)
+        body = json.dumps({"settings": settings_payload(config, systems=systems, summary=summary)}, ensure_ascii=False)
         if revision:
-            config._settings_json_cache = (key, body)
+            setattr(config, slot, (key, body))
         return body
+
+
+class _CatalogueChanged(Exception):
+    """Search results must refer to the same catalogue as the open dialog."""
+
+
+def _system_page(store, config, revision: str, search: str, offset: int) -> dict:
+    with _SETTINGS_LOCK:
+        systems, _ = catalogue(config)
+        sync_catalogue_scope(store, config, systems=systems)
+        if revision != getattr(config, "_sde_revision", ""):
+            raise _CatalogueChanged
+        cached = getattr(config, "_settings_search_cache", None)
+        if cached is None or cached[0] != revision:
+            # One sorted index per SDE, never a cache of individual user searches.
+            options = [(row["name"].casefold(), row) for row in systems if _can_monitor(row.get("security"))]
+            options.sort(key=lambda option: (option[0], option[1]["system_id"]))
+            config._settings_search_cache = cached = (revision, options)
+    matches = (row for name, row in cached[1] if search in name)
+    page = list(islice(matches, offset, offset + _SYSTEM_PAGE_SIZE + 1))
+    return {
+        "systems": [_system_option(row) for row in page[:_SYSTEM_PAGE_SIZE]],
+        "next_offset": offset + _SYSTEM_PAGE_SIZE if len(page) > _SYSTEM_PAGE_SIZE else None,
+    }
+
+
+def _settings_get(store, config, raw_query: str) -> str:
+    if not raw_query:
+        return _settings_json(store, config)
+    try:
+        fields = parse_qs(raw_query, keep_blank_values=True, strict_parsing=True, max_num_fields=4, errors="strict")
+    except ValueError as exc:
+        raise ValueError("invalid map settings query") from exc
+    if fields == {"view": ["summary"]}:
+        return _settings_json(store, config, summary=True)
+    if (fields.get("view") != ["systems"] or fields.keys() - {"view", "q", "revision", "offset"}
+            or any(len(values) != 1 for values in fields.values())):
+        raise ValueError("invalid map settings query")
+    revision = fields.get("revision", [""])[0].strip()
+    search = fields.get("q", [""])[0]
+    offset = fields.get("offset", ["0"])[0]
+    if not revision or len(search) > 100 or len(offset) > 9 or not offset.isascii() or not offset.isdecimal():
+        raise ValueError("invalid system search")
+    page = _system_page(store, config, revision, search.strip().casefold(), int(offset))
+    return json.dumps(page, ensure_ascii=False)
 
 
 def _ids(payload: dict, key: str, allowed: set[int]) -> list[int]:
@@ -322,7 +385,10 @@ def handle_settings(handler, *, save: bool = False) -> None:
         if save:
             result = update_settings(config, handler._store(), handler._read_json())
         else:
-            body = _settings_json(handler._store(), config)
+            body = _settings_get(handler._store(), config, urlsplit(handler.path).query)
+    except _CatalogueChanged:
+        handler._send_json({"error": "星图数据已更新，请重新加载配置"}, 409)
+        return
     except ValueError as exc:
         handler._send_json({"error": str(exc)}, 400)
         return
