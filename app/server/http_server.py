@@ -1706,7 +1706,6 @@ class IntelRequestHandler(AuthHttpMixin, ActiveEventProjectionMixin, BaseHTTPReq
             self._handle_seat_client_usage_get(parsed.query)
             return
         if path == f"{API_V1_PREFIX}/admin/map-settings":
-            sync_catalogue_scope(self._store(), self._map_config_store())
             handle_settings(self)
             return
         if path.startswith(f"{API_V1_PREFIX}/ocr/query/"):

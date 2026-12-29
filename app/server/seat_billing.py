@@ -637,26 +637,39 @@ class SeatBillingRepository:
         """Return authenticated client online intervals in stable cursor order."""
         page_limit = max(1, min(500, int(limit)))
         created_at, usage_id = self._parse_monitor_cursor(after)
+        # Keep the cursor comparison indexable even with a generic PostgreSQL plan.
+        seek = "WHERE (created_at, usage_id) > (?, ?)" if after else ""
+        params = (created_at, usage_id, page_limit) if after else (page_limit,)
         with self._connect() as connection:
             rows = connection.execute(
-                """
-                SELECT * FROM seat_client_usage
-                WHERE (? = '' OR (created_at, usage_id) > (?, ?))
-                ORDER BY created_at ASC, usage_id ASC
-                LIMIT ?
+                f"""
+                WITH page AS (
+                    SELECT * FROM seat_client_usage
+                    {seek}
+                    ORDER BY created_at, usage_id
+                    LIMIT ?
+                ), latest AS (
+                    SELECT created_at AS last_at, usage_id AS last_id
+                    FROM seat_client_usage
+                    ORDER BY created_at DESC, usage_id DESC
+                    LIMIT 1
+                )
+                SELECT page.*, latest.last_at, latest.last_id,
+                       (SELECT MIN(created_at) FROM seat_client_usage) AS first_at
+                FROM latest LEFT JOIN page ON TRUE
+                ORDER BY page.created_at, page.usage_id
                 """,
-                ("" if not after else after, created_at, usage_id, page_limit),
+                params,
             ).fetchall()
-            earliest = connection.execute("SELECT MIN(created_at) AS created_at FROM seat_client_usage").fetchone()
-            latest = connection.execute("SELECT created_at, usage_id FROM seat_client_usage ORDER BY created_at DESC, usage_id DESC LIMIT 1").fetchone()
-        usage = [self._client_usage(dict(row)) for row in rows]
+        # The left join retains both watermarks even when the cursor is at the end.
+        usage = [self._client_usage(dict(row)) for row in rows if row["usage_id"] is not None]
         next_cursor = self._monitor_cursor(usage[-1]["created_at"], usage[-1]["usage_id"]) if usage else ""
-        watermark = self._monitor_cursor(str(latest["created_at"]), str(latest["usage_id"])) if latest is not None else ""
+        watermark = self._monitor_cursor(rows[0]["last_at"], rows[0]["last_id"]) if rows else ""
         return {
             "usage": usage,
             "next_cursor": next_cursor,
             "committed_watermark": watermark,
-            "earliest_available_watermark": str(earliest["created_at"] or "") if earliest is not None else "",
+            "earliest_available_watermark": rows[0]["first_at"] if rows else "",
             "has_more": len(usage) >= page_limit,
             "protocol_version": SEAT_BILLING_PROTOCOL_VERSION,
             "rule_version": "client-heartbeat.v1",

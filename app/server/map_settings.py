@@ -121,15 +121,16 @@ def catalogue(config, *, refresh_legacy=False) -> tuple[list[dict], list[dict]]:
         return config._sde_catalogue[1]
 
 
-def sync_catalogue_scope(store, config) -> None:
+def sync_catalogue_scope(store, config, *, systems=None) -> None:
     """Apply a replaced catalogue on the next full map/bootstrap/settings read."""
     if not getattr(config, "sde_path", ""):
         return
     with _SETTINGS_LOCK:
-        try:
-            systems, _ = catalogue(config)
-        except (ValueError, OSError, RuntimeError):
-            return  # Keep the last complete runtime policy until a new SDE loads.
+        if systems is None:
+            try:
+                systems, _ = catalogue(config)
+            except (ValueError, OSError, RuntimeError):
+                return  # Keep the last complete runtime policy until a new SDE loads.
         if getattr(config, "_sde_revision", "") != getattr(store, "_installed_sde_revision", ""):
             install_scope(store, config, all_systems=systems)
 
@@ -194,8 +195,9 @@ def static_topology(config) -> dict:
             "links": [{"from": link["from"], "to": link["to"]} for link in links]}
 
 
-def settings_payload(config) -> dict:
-    systems, _ = catalogue(config)
+def settings_payload(config, *, systems=None) -> dict:
+    if systems is None:
+        systems, _ = catalogue(config)
     systems = [s for s in systems if _can_monitor(s.get("security"))]
     eligible_ids = {s["system_id"] for s in systems}
     regions = {s["region_id"]: s["region"] for s in systems if s.get("region_id")}
@@ -210,6 +212,27 @@ def settings_payload(config) -> dict:
         "systems": [{"id": s["system_id"], "name": s["name"], "region_id": s.get("region_id")}
                     for s in systems],
     }
+
+
+def _settings_json(store, config) -> str:
+    """Reuse one immutable admin response while the SDE and selection match."""
+    with _SETTINGS_LOCK:
+        systems, _ = catalogue(config)
+        sync_catalogue_scope(store, config, systems=systems)
+        current = config._config
+        revision = getattr(config, "_sde_revision", "")
+        key = (
+            revision, current.get("monitoring_version"), current.get("monitoring_enabled"),
+            tuple(current["region_ids"]), tuple(current["system_ids"]),
+            tuple(current.get("excluded_system_ids", ())),
+        )
+        cached = getattr(config, "_settings_json_cache", None)
+        if revision and cached is not None and cached[0] == key:
+            return cached[1]
+        body = json.dumps({"settings": settings_payload(config, systems=systems)}, ensure_ascii=False)
+        if revision:
+            config._settings_json_cache = (key, body)
+        return body
 
 
 def _ids(payload: dict, key: str, allowed: set[int]) -> list[int]:
@@ -296,7 +319,10 @@ def handle_settings(handler, *, save: bool = False) -> None:
         handler._send_json({"error": "map configuration is unavailable"}, 503)
         return
     try:
-        result = update_settings(config, handler._store(), handler._read_json()) if save else settings_payload(config)
+        if save:
+            result = update_settings(config, handler._store(), handler._read_json())
+        else:
+            body = _settings_json(handler._store(), config)
     except ValueError as exc:
         handler._send_json({"error": str(exc)}, 400)
         return
@@ -306,4 +332,9 @@ def handle_settings(handler, *, save: bool = False) -> None:
     if save:
         from app.server.http_server import _notify_event_streams
         _notify_event_streams()
-    handler._send_json({"settings": result})
+        handler._send_json({"settings": result})
+    else:
+        try:
+            handler._send_text(body, "application/json; charset=utf-8")
+        except (BrokenPipeError, ConnectionResetError):
+            return
