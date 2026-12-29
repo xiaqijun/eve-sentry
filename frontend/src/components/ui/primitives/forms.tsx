@@ -57,38 +57,51 @@ export function Switch({ checked, onChange, className, ...props }: Omit<Componen
   return <MiraSwitch {...props} type="button" checked={checked} onCheckedChange={onChange} className={cn("ui-switch", className)} />;
 }
 
+type MultiSelectItems<Value extends string | number> = {
+  label: string;
+  value: Value[];
+  onValueChange: (value: Value[]) => void;
+  options: Array<{ value: Value; label: string }>;
+};
+
 export function MultiSelect<Value extends string | number>({ id, label, value, onValueChange, options, disabled, placeholder }:
-  { id?: string; label: string; value: Value[]; onValueChange: (value: Value[]) => void; options: Array<{ value: Value; label: string }>;
-    disabled?: boolean; placeholder: string; }) {
-  const [search, setSearch] = useState("");
-  const chosen = new Set(value);
-  const available = new Map(options.map((option) => [option.value, option.label]));
-  const query = search.trim().toLocaleLowerCase();
-  const visible = options.filter((option) => option.label.toLocaleLowerCase().includes(query));
-  return <Popover.Root onOpenChange={(open) => { if (!open) setSearch(""); }}>
+  MultiSelectItems<Value> & { id?: string; disabled?: boolean; placeholder: string }) {
+  const preview = value.slice(0, 3).map(item => options.find(option => option.value === item)?.label ?? item);
+  return <Popover.Root>
     <Popover.Trigger id={id} type="button" aria-label={label} disabled={disabled} className="ui-select-trigger w-full text-start">
       <span className="min-w-0 flex-1 truncate">
-        {value.length ? value.slice(0, 3).map((item) => available.get(item) ?? item).join("、") : placeholder}
+        {value.length ? preview.join("、") : placeholder}
         {value.length > 3 ? ` +${value.length - 3}` : ""}
       </span><ChevronDown size={16} aria-hidden="true" />
     </Popover.Trigger>
     <Popover.Portal>
       <Popover.Content className="ui-multi-select" align="start" sideOffset={4} collisionPadding={8} aria-label={label}>
-        <SearchField role="searchbox" aria-label={msg("搜索{0}", label)} placeholder={msg("搜索")} value={search}
-          onChange={(event) => setSearch(event.currentTarget.value)} onClear={() => setSearch("")} />
-        <div className="ui-multi-options">
-          {visible.map((option) => <label key={option.value} className="ui-select-option">
-            <input type="checkbox" checked={chosen.has(option.value)} onChange={(event) => {
-              onValueChange(event.currentTarget.checked ? [...value, option.value] : value.filter((item) => item !== option.value));
-            }} />
-            {option.label}
-          </label>)}
-          {!visible.length ? <p className="p-2 text-sm text-muted-foreground">{msg("没有匹配的选项")}</p> : null}
-        </div>
-        {value.length ? <button type="button" className="ui-multi-clear" onClick={() => onValueChange([])}>{msg("清空选择")}</button> : null}
+        <MultiSelectOptions label={label} value={value} options={options} onValueChange={onValueChange} />
       </Popover.Content>
     </Popover.Portal>
   </Popover.Root>;
+}
+
+// Radix mounts this subtree only while the popover is open.
+function MultiSelectOptions<Value extends string | number>({ label, value, options, onValueChange }: MultiSelectItems<Value>) {
+  const [search, setSearch] = useState("");
+  const chosen = new Set(value);
+  const query = search.trim().toLocaleLowerCase();
+  const visible = query ? options.filter(option => option.label.toLocaleLowerCase().includes(query)) : options;
+  return <>
+    <SearchField role="searchbox" aria-label={msg("搜索{0}", label)} placeholder={msg("搜索")} value={search}
+      onChange={(event) => setSearch(event.currentTarget.value)} onClear={() => setSearch("")} />
+    <div className="ui-multi-options">
+      {visible.map((option) => <label key={option.value} className="ui-select-option">
+        <input type="checkbox" checked={chosen.has(option.value)} onChange={(event) => {
+          onValueChange(event.currentTarget.checked ? [...value, option.value] : value.filter((item) => item !== option.value));
+        }} />
+        {option.label}
+      </label>)}
+      {!visible.length ? <p className="p-2 text-sm text-muted-foreground">{msg("没有匹配的选项")}</p> : null}
+    </div>
+    {value.length ? <button type="button" className="ui-multi-clear" onClick={() => onValueChange([])}>{msg("清空选择")}</button> : null}
+  </>;
 }
 
 type RadioValue = string | number;

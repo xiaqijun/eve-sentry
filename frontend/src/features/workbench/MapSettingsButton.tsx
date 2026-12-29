@@ -17,12 +17,13 @@ import {
   Spinner,
   SwitchControl as Switch,
 } from "@/components/ui";
-import { useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { CircleAlert } from "lucide-react";
 import { useOperationFeedback } from "../../components/operationFeedback";
-import { apiRequest, fetchMe } from "../auth/api";
+import { apiRequest } from "../auth/api";
+import { useAuth } from "../auth/AuthContext";
 import { REGION_NAMES_ZH } from "./regionNamesZh";
 
 interface MapSettings {
@@ -35,10 +36,17 @@ interface MapSettings {
   systems: Array<{ id: number; name: string; region_id: number }>;
 }
 
-export function MapSettingsButton() {
+const PREFETCH_TTL_MS = 60_000;
+
+export function MapSettingsButton({ scopeVersion = "" }: { scopeVersion?: string | null }) {
+  const { user } = useAuth();
+  if (user?.role !== "admin") return null;
+  return <AdminMapSettings key={user.user_id} scopeVersion={scopeVersion} />;
+}
+
+function AdminMapSettings({ scopeVersion }: { scopeVersion: string | null }) {
   const fieldId = useId();
   const feedback = useOperationFeedback();
-  const account = useQuery({ queryKey: ["map-settings-account"], queryFn: fetchMe, retry: false, staleTime: 60000 });
   const client = useQueryClient();
   const [visible, setVisible] = useState(false);
   const [draft, setDraft] = useState<MapSettings | null>(null);
@@ -46,14 +54,47 @@ export function MapSettingsButton() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [saveFailed, setSaveFailed] = useState(false);
-  const load = async () => {
+  const controller = useRef<AbortController | null>(null);
+  const readSettings = useCallback(() => {
+    controller.current?.abort();
+    controller.current = new AbortController();
+    return apiRequest<{ settings: MapSettings }>("/api/v1/admin/map-settings", { signal: controller.current.signal });
+  }, []);
+  // Keep a single speculative read inside this administrator's mounted workbench.
+  const warm = useRef<{ version: string | null; expires: number; request: ReturnType<typeof readSettings> } | null>(null);
+  const loadId = useRef(0);
+  useEffect(() => () => {
+    controller.current?.abort();
+    warm.current = null;
+  }, []);
+  const prefetch = useCallback(() => {
+    if (scopeVersion === null) return;
+    if (warm.current?.version === scopeVersion && warm.current.expires > Date.now()) return;
+    const request = readSettings();
+    warm.current = { version: scopeVersion, expires: Date.now() + PREFETCH_TTL_MS, request };
+    void request.catch(() => {
+      if (warm.current?.request === request) warm.current = null;
+    });
+  }, [readSettings, scopeVersion]);
+  useEffect(() => {
+    // A late bootstrap must not start a second read over an open draft.
+    if (loadId.current === 0) prefetch();
+  }, [prefetch]);
+
+  const load = async (refresh = false) => {
+    const id = ++loadId.current;
+    const entry = warm.current;
+    warm.current = null;
     setLoading(true); setError(""); setSaveFailed(false); setDraft(null);
     try {
-      const result = await apiRequest<{ settings: MapSettings }>("/api/v1/admin/map-settings");
-      setDraft(result.settings);
+      const result = await (!refresh && entry?.version === scopeVersion && entry.expires > Date.now()
+        ? entry.request : readSettings());
+      if (id === loadId.current) setDraft(result.settings);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "监控范围加载失败");
-    } finally { setLoading(false); }
+      if (id === loadId.current) setError(reason instanceof Error ? reason.message : "监控范围加载失败");
+    } finally {
+      if (id === loadId.current) setLoading(false);
+    }
   };
   const count = useMemo(() => {
     if (!draft) return 0;
@@ -82,13 +123,16 @@ export function MapSettingsButton() {
     value: system.id,
     label: system.name,
   })) ?? [], [draft?.systems]);
-  if (account.data?.role !== "admin") return null;
   return <Dialog open={visible} onOpenChange={open => {
     if (saving) return;
     setVisible(open);
     if (open) void load();
+    else {
+      loadId.current++;
+      controller.current?.abort();
+    }
   }}>
-    <DialogTrigger asChild><Button variant="outline">监控范围</Button></DialogTrigger>
+    <DialogTrigger asChild><Button variant="outline" onPointerEnter={visible ? undefined : prefetch}>监控范围</Button></DialogTrigger>
     <DialogContent className="map-scope-dialog workspace-controls" showCloseButton={!saving} aria-busy={saving}
       onEscapeKeyDown={event => { if (saving) event.preventDefault(); }}
       onPointerDownOutside={event => { if (saving) event.preventDefault(); }}>
@@ -101,7 +145,7 @@ export function MapSettingsButton() {
           <CircleAlert aria-hidden="true" />
           <AlertDescription>{error}</AlertDescription>
         </Alert>}
-        {(error || saveFailed) && <Button variant="outline" disabled={saving} onClick={() => void load()}>重新加载配置</Button>}
+        {(error || saveFailed) && <Button variant="outline" disabled={saving} onClick={() => void load(true)}>重新加载配置</Button>}
         {loading && <span className="map-scope-loading" role="status"><Spinner aria-hidden="true" />正在读取星域和星系…</span>}
         {draft && <FieldGroup className="map-scope-group">
           <Field className="map-scope-toggle" orientation="horizontal" data-disabled={saving || undefined}>

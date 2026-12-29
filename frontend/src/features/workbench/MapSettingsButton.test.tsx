@@ -7,8 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MapSettingsButton } from "./MapSettingsButton";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const api = vi.hoisted(() => ({ fetchMe: vi.fn(), apiRequest: vi.fn() }));
+const api = vi.hoisted(() => ({ apiRequest: vi.fn(), useAuth: vi.fn() }));
 vi.mock("../auth/api", () => api);
+vi.mock("../auth/AuthContext", () => ({ useAuth: api.useAuth }));
 const settings = { enabled: true, version: "v1", region_ids: [10], system_ids: [3], excluded_system_ids: [2],
   regions: [{ id: 10, name: "Tenal" }], systems: [{ id: 1, name: "A", region_id: 10 }, { id: 2, name: "B", region_id: 10 }, { id: 3, name: "C", region_id: 20 }] };
 let container: HTMLDivElement;
@@ -17,15 +18,16 @@ let query: QueryClient;
 beforeEach(() => {
   vi.clearAllMocks(); container = document.createElement("div"); document.body.append(container); root = createRoot(container);
   query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  api.fetchMe.mockResolvedValue({ role: "admin" }); api.apiRequest.mockResolvedValue({ settings });
+  api.useAuth.mockReturnValue({ user: { user_id: "first", role: "admin" } });
+  api.apiRequest.mockResolvedValue({ settings });
 });
 afterEach(async () => {
   await act(async () => { root.unmount(); });
   container.remove();
   query.clear();
 });
-async function render() {
-  await act(async () => root.render(<ToastProvider><QueryClientProvider client={query}><MapSettingsButton /></QueryClientProvider></ToastProvider>));
+async function render(scopeVersion: string | null = "v1") {
+  await act(async () => root.render(<ToastProvider><QueryClientProvider client={query}><MapSettingsButton scopeVersion={scopeVersion} /></QueryClientProvider></ToastProvider>));
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 }
 async function click(text: string) {
@@ -34,8 +36,95 @@ async function click(text: string) {
 }
 describe("map region settings", () => {
   it("is visible only to administrators", async () => {
-    api.fetchMe.mockResolvedValue({ role: "member" }); await render();
+    api.useAuth.mockReturnValue({ user: { user_id: "member", role: "member" } });
+    await render();
     expect(container).not.toHaveTextContent("监控范围"); expect(api.apiRequest).not.toHaveBeenCalled();
+  });
+  it("retries a failed prefetch on demand without showing a stale error", async () => {
+    api.apiRequest.mockRejectedValueOnce(new Error("预取失败"));
+    await render();
+    await click("监控范围");
+    expect(api.apiRequest).toHaveBeenCalledTimes(2);
+    expect(document.body).toHaveTextContent("当前星图覆盖 2 个星系");
+    expect(document.body).not.toHaveTextContent("预取失败");
+  });
+  it("drops the prefetched selection after a minute", async () => {
+    await render();
+    api.apiRequest.mockResolvedValue({ settings: { ...settings, excluded_system_ids: [] } });
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61_000);
+    try {
+      await click("监控范围");
+      expect(api.apiRequest).toHaveBeenCalledTimes(2);
+      expect(document.body).toHaveTextContent("当前星图覆盖 3 个星系");
+    } finally {
+      clock.mockRestore();
+    }
+  });
+  it("starts the first read before opening and shares the in-flight request", async () => {
+    let finish!: (data: { settings: typeof settings }) => void;
+    api.apiRequest.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    await render();
+    expect(api.apiRequest).toHaveBeenCalledTimes(1);
+    expect(api.apiRequest.mock.calls[0][0]).toBe("/api/v1/admin/map-settings");
+    await click("监控范围");
+    expect(document.body).toHaveTextContent("正在读取星域和星系");
+    await act(async () => finish({ settings }));
+    expect(document.body).toHaveTextContent("当前星图覆盖 2 个星系");
+    expect(api.apiRequest).toHaveBeenCalledTimes(1);
+  });
+  it("does not read twice when bootstrap arrives after opening", async () => {
+    let finish!: (data: { settings: typeof settings }) => void;
+    api.apiRequest.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    await render(null);
+    expect(api.apiRequest).not.toHaveBeenCalled();
+    await click("监控范围");
+    await render("v1");
+    await act(async () => finish({ settings }));
+    expect(api.apiRequest).toHaveBeenCalledTimes(1);
+    expect(document.body).toHaveTextContent("当前星图覆盖 2 个星系");
+  });
+  it("replaces a prefetch when the scope version changes before opening", async () => {
+    await render("v1");
+    api.apiRequest.mockResolvedValue({ settings: { ...settings, version: "v2", excluded_system_ids: [] } });
+    await render("v2");
+    await click("监控范围");
+    expect(api.apiRequest).toHaveBeenCalledTimes(2);
+    expect(document.body).toHaveTextContent("当前星图覆盖 3 个星系");
+  });
+  it("aborts a pending read when the administrator leaves", async () => {
+    api.apiRequest.mockReturnValueOnce(new Promise(() => {}));
+    await render();
+    const { signal } = api.apiRequest.mock.calls[0][1];
+    expect(signal.aborted).toBe(false);
+    api.useAuth.mockReturnValue({ user: null });
+    await render();
+    expect(signal.aborted).toBe(true);
+  });
+  it("does not reuse another administrator's draft and reloads after conflicts", async () => {
+    await render();
+    await click("监控范围");
+    api.useAuth.mockReturnValue({ user: { user_id: "second", role: "admin" } });
+    api.apiRequest.mockResolvedValue({ settings: { ...settings, excluded_system_ids: [], version: "v2" } });
+    await render();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    await click("监控范围");
+    expect(document.body).toHaveTextContent("当前星图覆盖 3 个星系");
+    api.apiRequest.mockRejectedValueOnce(new Error("配置已被修改"));
+    await click("保存并应用");
+    api.apiRequest.mockResolvedValue({ settings });
+    await click("重新加载配置");
+    expect(document.body).toHaveTextContent("当前星图覆盖 2 个星系");
+  });
+  it("ignores a delayed response after cancellation and reopening", async () => {
+    let finish!: (data: { settings: typeof settings }) => void;
+    api.apiRequest.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    await render();
+    await click("监控范围");
+    await click("取消");
+    api.apiRequest.mockResolvedValue({ settings: { ...settings, excluded_system_ids: [] } });
+    await click("监控范围");
+    await act(async () => finish({ settings }));
+    expect(document.body).toHaveTextContent("当前星图覆盖 3 个星系");
   });
   it("previews union minus exclusions and submits IDs with revision", async () => {
     await render(); await click("监控范围");
