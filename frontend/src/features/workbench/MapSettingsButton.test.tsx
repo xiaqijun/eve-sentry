@@ -65,7 +65,7 @@ describe("map region settings", () => {
     api.apiRequest.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
     await render();
     expect(api.apiRequest).toHaveBeenCalledTimes(1);
-    expect(api.apiRequest.mock.calls[0][0]).toBe("/api/v1/admin/map-settings");
+    expect(api.apiRequest.mock.calls[0][0]).toBe("/api/v1/admin/map-settings?view=summary");
     await click("监控范围");
     expect(document.body).toHaveTextContent("正在读取星域和星系");
     await act(async () => finish({ settings }));
@@ -99,6 +99,57 @@ describe("map region settings", () => {
     api.useAuth.mockReturnValue({ user: null });
     await render();
     expect(signal.aborted).toBe(true);
+  });
+  it("previews the summary without a catalogue and only pages systems in the open picker", async () => {
+    const settle = async (ms = 10) => act(async () => { await new Promise(resolve => setTimeout(resolve, ms)); });
+    const summary = { ...settings, catalogue_revision: "cat1", eligible_system_count: 6400,
+      regions: [{ ...settings.regions[0], system_count: 100 }], systems: settings.systems.slice(1) };
+    api.apiRequest.mockResolvedValueOnce({ settings: summary });
+    await render(); await click("监控范围");
+    expect(document.body).toHaveTextContent("当前星图覆盖 100 个星系");
+    expect(api.apiRequest).toHaveBeenCalledTimes(1);
+    const trigger = document.querySelector<HTMLButtonElement>('button[aria-label="额外包含星系"]')!;
+    expect(trigger).toHaveTextContent("C");
+    api.apiRequest.mockResolvedValueOnce({ systems: [settings.systems[0]], next_offset: 50 });
+    await act(async () => trigger.click());
+    await settle(); expect(document.body).toHaveTextContent("下一页");
+    const first = new URL(api.apiRequest.mock.calls[1][0], "http://localhost");
+    expect(first.searchParams.get("view")).toBe("systems");
+    expect(first.searchParams.get("revision")).toBe("cat1");
+    expect(first.searchParams.get("offset")).toBe("0");
+    api.apiRequest.mockResolvedValueOnce({ systems: [{ id: 4, name: "Outer", region_id: null }], next_offset: null });
+    await click("下一页");
+    await settle(); expect(document.body).toHaveTextContent("Outer");
+    expect(api.apiRequest.mock.calls[2][0]).toContain("offset=50");
+    await act(async () => document.querySelector<HTMLInputElement>('.ui-multi-options input[type="checkbox"]')!.click());
+    expect(trigger).toHaveTextContent("Outer");
+    expect(document.body).toHaveTextContent("当前星图覆盖 101 个星系");
+    api.apiRequest.mockResolvedValueOnce({ systems: [settings.systems[0]], next_offset: null });
+    const search = document.querySelector<HTMLInputElement>('input[role="searchbox"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "A");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settle(250);
+    await settle(); expect(api.apiRequest).toHaveBeenCalledTimes(4);
+    const filtered = new URL(api.apiRequest.mock.calls[3][0], "http://localhost");
+    expect(filtered.searchParams.get("q")).toBe("A");
+    expect(filtered.searchParams.get("offset")).toBe("0");
+    await settle(); expect(document.querySelector(".ui-multi-options")).toHaveTextContent("A");
+    await act(async () => document.querySelector<HTMLInputElement>('.ui-multi-options input[type="checkbox"]')!.click());
+    expect(document.body).toHaveTextContent("当前星图覆盖 101 个星系");
+    await act(async () => trigger.click());
+    await click("保存并应用");
+    expect(JSON.parse(api.apiRequest.mock.lastCall![1].body)).toEqual({
+      enabled: true, version: "v1", region_ids: [10], system_ids: [3, 4, 1], excluded_system_ids: [2],
+    });
+  });
+  it("deduplicates memberships, gives exclusions priority and distinguishes an empty selection", async () => {
+    api.apiRequest.mockResolvedValueOnce({ settings: { ...settings, catalogue_revision: "cat", eligible_system_count: 100,
+      regions: [{ ...settings.regions[0], system_count: 2 }], system_ids: [1, 3], excluded_system_ids: [1, 2, 3] } });
+    await render(); await click("监控范围");
+    expect(document.body).toHaveTextContent("请至少选择一个可监控星系");
+    expect(document.body).not.toHaveTextContent("本地 SDE 没有");
   });
   it("does not reuse another administrator's draft and reloads after conflicts", async () => {
     await render();

@@ -447,3 +447,112 @@ def test_settings_uses_local_sde_catalogue_and_restores_topology(tmp_path):
     restore_monitoring_config(restored)
     systems, links = restored.build_map()
     assert systems == store._systems and links == store._links
+
+
+def test_map_settings_summary_and_paged_search(tmp_path):
+    from app.server import map_settings
+    from app.server.sde_map import SdeMapImporter
+    from tests.test_http_server import authenticated_request
+
+    sde = tmp_path / "sde"
+    sde.mkdir()
+    for name in ("mapSolarSystems.yaml", "mapStargates.yaml"):
+        (sde / name).write_text("{}", encoding="utf-8")
+    config = MapConfigStore(tmp_path / "map.json")
+    config.update({"source": "sde", "sde_path": str(sde)})
+    store = IntelStore(tmp_path / "intel.json")
+    # Mix eligible and ineligible systems with the same search prefix.
+    systems = [
+        {**SYSTEMS[0], "system_id": i, "name": f"AX-{i:03d}"}
+        for i in range(100, 0, -1)
+    ] + [
+        {**SYSTEMS[2], "system_id": 101, "name": "ZZ-101"},
+        *[{**SYSTEMS[2], "name": f"AX-{i}", "system_id": i, "security": value}
+          for i, value in enumerate((0.001, False, None), start=102)],
+    ]
+    with patch.object(SdeMapImporter, "load_map", return_value=(systems, [])) as load:
+        change = selection(region_ids=[10], system_ids=[1, 101], excluded_system_ids=[1, 2])
+        saved = update_settings(config, store, change)
+        server = IntelHTTPServer(store, port=0, map_config_store=config)
+        server.start()
+        try:
+            url = f"{server.url}/api/v1/admin/map-settings"
+            summary_url = url + "?view=summary"
+            with patch.object(config, "to_dict", side_effect=AssertionError("copied full map")):
+                status, headers, data = authenticated_request(summary_url)
+            assert status == 200 and headers["Cache-Control"] == "no-store"
+            summary = data["settings"]
+            assert summary["eligible_system_count"] == 101
+            assert summary["regions"] == [
+                {"id": 10, "name": "One", "system_count": 100},
+                {"id": 20, "name": "Two", "system_count": 1},
+            ]
+            assert sorted(row["id"] for row in summary["systems"]) == [1, 2, 101]
+            assert summary["system_ids"] == [1, 101]
+            assert summary["excluded_system_ids"] == [1, 2]
+            assert summary["version"] == saved["version"]
+            full = authenticated_request(url)[2]["settings"]
+            assert len(full["systems"]) == 101 and "eligible_system_count" not in full
+            with patch.object(map_settings, "_can_monitor", side_effect=AssertionError("rebuilt summary")):
+                assert authenticated_request(summary_url)[2] == data
+
+            page_url = url + "?view=systems&revision=" + summary["catalogue_revision"]
+            first = authenticated_request(page_url)[2]
+            assert first["next_offset"] == 50 and len(first["systems"]) == 50
+            assert first["systems"][0] == {"id": 1, "name": "AX-001", "region_id": 10}
+            second = authenticated_request(page_url + "&q=x-&offset=50")[2]
+            assert [row["id"] for row in second["systems"]] == list(range(51, 101))
+            assert second["next_offset"] is None
+            assert authenticated_request(page_url + "&q=zZ")[2]["systems"] == [
+                {"id": 101, "name": "ZZ-101", "region_id": 20},
+            ]
+            assert authenticated_request(page_url + "&offset=101")[2] == {"systems": [], "next_offset": None}
+            assert load.call_count == 1
+
+            change = selection(version=saved["version"], system_ids=[], excluded_system_ids=[])
+            assert authenticated_request(url, "PUT", change)[0] == 200
+            refreshed = authenticated_request(summary_url)[2]["settings"]
+            assert refreshed["version"] != saved["version"]
+            assert refreshed["systems"] == []
+        finally:
+            server.stop()
+            store.close()
+
+
+def test_map_settings_search_validates_revision_and_query(tmp_path):
+    from tests.test_http_server import authenticated_request
+    from tests.test_map_config import _write_official_flat_sde_fixture
+
+    sde = tmp_path / "sde"
+    _write_official_flat_sde_fixture(sde)
+    config = MapConfigStore(tmp_path / "map.json")
+    config.update({"source": "sde", "sde_path": str(sde)})
+    store = IntelStore(tmp_path / "intel.json")
+    server = IntelHTTPServer(store, port=0, map_config_store=config)
+    server.start()
+    try:
+        url = f"{server.url}/api/v1/admin/map-settings"
+        summary = authenticated_request(url + "?view=summary")[2]["settings"]
+        assert summary["systems"] == [] and summary["eligible_system_count"] == 2
+        page = url + "?view=systems&revision=" + summary["catalogue_revision"]
+        for invalid in (
+            url + "?view=unknown", url + "?view=systems", url + "?view=systems&revision=",
+            url + "?view=summary&view=systems", page + "&q=" + "a" * 101,
+            page + "&offset=-1", page + "&offset=foo", page + "&limit=5000",
+            page + "&offset=" + "9" * 50, page + "&q=a&q=b", page + "&q=%FF",
+        ):
+            assert authenticated_request(invalid)[0] == 400
+
+        assert len(authenticated_request(page)[2]["systems"]) == 2
+        table = sde / "mapSolarSystems.yaml"
+        table.write_text(table.read_text("utf-8").replace("security: -0.1", "security: 0.125"), encoding="utf-8")
+        assert authenticated_request(page)[0] == 409
+        fresh = authenticated_request(url + "?view=summary")[2]["settings"]
+        assert fresh["catalogue_revision"] != summary["catalogue_revision"]
+        assert fresh["eligible_system_count"] == 1
+        refreshed_page = url + "?view=systems&revision=" + fresh["catalogue_revision"]
+        assert [row["id"] for row in authenticated_request(refreshed_page)[2]["systems"]] == [30003618]
+        assert not current_scope(store).allows("1QH-0K")
+    finally:
+        server.stop()
+        store.close()
