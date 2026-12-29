@@ -137,6 +137,7 @@ const apiMocks = vi.hoisted(() => {
   };
 });
 
+vi.mock("../auth/AuthContext", () => ({ useAuth: () => ({ user: { role: "member" } }) }));
 vi.mock("react-force-graph-2d", () => ({
   default: forwardRef(
     (

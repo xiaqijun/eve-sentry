@@ -241,7 +241,7 @@ export function WorkbenchPage() {
             setSelectedSystemId(null);
             setFitSignal((value) => value + 1);
           }}><Scan data-icon="inline-start" aria-hidden="true" /><span>重置视图</span></Button>
-          <MapSettingsButton />
+          <MapSettingsButton scopeVersion={bootstrap ? bootstrap.monitoring_scope?.version ?? "" : null} />
         </div>
       </header></WindowToolbar>
 

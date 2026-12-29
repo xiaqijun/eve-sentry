@@ -14,6 +14,7 @@ import type { TacticalGraphData } from "./tacticalGraph";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const api = vi.hoisted(() => ({ fetchBootstrap: vi.fn(), fetchGateMap: vi.fn(), connectAlerts: vi.fn(), close: vi.fn() }));
+vi.mock("../auth/AuthContext", () => ({ useAuth: () => ({ user: { role: "member" } }) }));
 vi.mock("./api", () => api);
 vi.mock("./TacticalStarMap", () => ({ TacticalStarMap: ({ emptyContent, graphData, focusSystemId, onSelectSystem }: {
   emptyContent: ReactNode; graphData: TacticalGraphData; focusSystemId?: number; onSelectSystem: (id: number) => void;
