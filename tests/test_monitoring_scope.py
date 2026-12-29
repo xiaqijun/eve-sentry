@@ -162,6 +162,54 @@ def test_same_path_sde_replacement_updates_gate_view_and_admission(tmp_path):
         server.stop()
 
 
+def test_settings_get_reuses_response_until_selection_or_catalogue_changes(tmp_path):
+    from app.server import map_settings
+    from tests.test_http_server import authenticated_request
+    from tests.test_map_config import _write_official_flat_sde_fixture
+
+    sde = tmp_path / "sde"
+    _write_official_flat_sde_fixture(sde)
+    config = MapConfigStore(tmp_path / "map.json")
+    config.update({"source": "sde", "sde_path": str(sde)})
+    store = IntelStore(tmp_path / "intel.json")
+    server = IntelHTTPServer(store, port=0, map_config_store=config)
+    server.start()
+    try:
+        url = f"{server.url}/api/v1/admin/map-settings"
+        status, headers, initial = authenticated_request(url)
+        assert status == 200 and headers["Cache-Control"] == "no-store"
+        assert len(initial["settings"]["systems"]) == 2
+        with (
+            patch.object(map_settings, "_source_stamp", wraps=map_settings._source_stamp) as stamp,
+            patch.object(map_settings, "settings_payload", wraps=map_settings.settings_payload) as build,
+        ):
+            assert authenticated_request(url)[2] == initial
+            assert stamp.call_count == 1
+            assert build.call_count == 0
+
+        scope = current_scope(store)
+        with patch.object(map_settings, "_source_stamp", side_effect=OSError("SDE unavailable")):
+            assert authenticated_request(url)[0] == 503
+        assert current_scope(store) == scope
+        assert authenticated_request(url)[2] == initial
+
+        change = selection(region_ids=[10000045], system_ids=[], excluded_system_ids=[30003618])
+        status, _, saved = authenticated_request(url, "PUT", change)
+        assert status == 200
+        selected = authenticated_request(url)[2]["settings"]
+        assert selected["version"] == saved["settings"]["version"]
+        assert selected["excluded_system_ids"] == [30003618]
+
+        table = sde / "mapSolarSystems.yaml"
+        table.write_text(table.read_text("utf-8").replace("security: -0.1", "security: 0.125"), encoding="utf-8")
+        refreshed = authenticated_request(url)[2]["settings"]
+        assert [s["id"] for s in refreshed["systems"]] == [30003618]
+        assert not current_scope(store).allows("1QH-0K")
+    finally:
+        server.stop()
+        store.close()
+
+
 def test_legacy_sde_explicit_refresh_invalidates_unchanged_directory(tmp_path):
     from app.server.map_settings import install_scope, static_topology
     from tests.test_map_config import _write_universe_sde_fixture

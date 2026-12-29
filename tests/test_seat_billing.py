@@ -80,6 +80,41 @@ def test_authenticated_client_heartbeat_usage_is_idempotent(tmp_path):
         store.close()
 
 
+def test_client_usage_page_and_watermarks_share_one_query():
+    connection = sqlite3.connect(":memory:")
+    connection.row_factory = sqlite3.Row
+    migrate_seat_billing_schema(connection)
+    repository = SeatBillingRepository(lambda: connection)
+    try:
+        empty = repository.list_client_usage()
+        assert empty["usage"] == []
+        assert empty["committed_watermark"] == empty["earliest_available_watermark"] == ""
+        stamp = "2026-10-01T00:00:30+00:00"
+        for identifier in ("b", "a", "c"):
+            repository.record_client_usage({
+                "account_id": "acct", "key_id": "key", "client_id": identifier,
+                "usage_id": identifier, "system_id": "30000142", "created_at": stamp,
+                "started_at": "2026-10-01T00:00:00+00:00", "ended_at": stamp,
+                "duration_seconds": 30,
+            })
+        statements = []
+        connection.set_trace_callback(statements.append)
+        first = repository.list_client_usage(limit=2)
+        assert [row["usage_id"] for row in first["usage"]] == ["a", "b"]
+        assert first["next_cursor"] == f"{stamp}|b" and first["has_more"]
+        second = repository.list_client_usage(after=first["next_cursor"], limit=2)
+        assert [row["usage_id"] for row in second["usage"]] == ["c"]
+        assert not second["has_more"]
+        tail = repository.list_client_usage(after=second["next_cursor"])
+        assert tail["usage"] == [] and tail["next_cursor"] == "" and not tail["has_more"]
+        for page in (first, second, tail):
+            assert page["committed_watermark"] == f"{stamp}|c"
+            assert page["earliest_available_watermark"] == stamp
+        assert len(statements) == 3
+    finally:
+        connection.close()
+
+
 def test_billing_interval_identity_includes_account_and_key():
     connection = sqlite3.connect(":memory:")
     connection.row_factory = sqlite3.Row

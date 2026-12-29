@@ -136,6 +136,24 @@ def test_upgrade_removes_truncated_monitor_constraint(database):
     assert next(row for row in rows if row["contribution_id"] == saved["contribution_id"]) == saved
 
 
+def test_usage_page_bounds_postgres(database):
+    repository = SeatBillingRepository(database)
+    assert repository.list_client_usage()["committed_watermark"] == ""
+    start = "2026-10-24T12:00:10+00:00"
+    end = "2026-10-24T12:01:10+00:00"
+    for identifier, stamp in (("z", start), ("b", end), ("a", end)):
+        repository.record_client_usage(interval(
+            usage_id=identifier, created_at=stamp, client_id=identifier,
+        ))
+    page = repository.list_client_usage(after=f"{start}|z", limit=2)
+    assert [row["usage_id"] for row in page["usage"]] == ["a", "b"]
+    assert page["has_more"] and page["next_cursor"] == f"{end}|b"
+    tail = repository.list_client_usage(after=page["next_cursor"])
+    assert tail["usage"] == [] and tail["next_cursor"] == ""
+    assert tail["committed_watermark"] == f"{end}|b"
+    assert tail["earliest_available_watermark"] == start
+
+
 def test_postgres_usage_attributes_monitored_systems(database):
     repository = SeatBillingRepository(database)
     repository.record_monitor_contribution(interval())
