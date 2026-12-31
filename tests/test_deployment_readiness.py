@@ -30,3 +30,22 @@ def test_frontend_deployment_uses_readiness_contract() -> None:
     assert '$publicBase/api/readyz' in script
     assert "$publicReadiness.ok" in script
     assert "$publicHealth.health.ok" not in script
+
+
+def test_frontend_helper_rejects_production_before_build_and_transfer() -> None:
+    script = Path("scripts/deploy_frontend.ps1").read_text(encoding="utf-8")
+    release = Path("deploy/ci/deploy_release.sh").read_text(encoding="utf-8")
+    production = "/opt/1panel/www/eve-sentry"
+
+    assert production in release
+    assert f'[string]$RemoteRoot = "{production}"' not in script
+    before_build = script.split("Push-Location $frontendRoot", 1)[0]
+    assert "if (-not $NonProduction)" in before_build
+    assert f'$productionRoot = "{production}"' in before_build
+    assert "$RemoteRoot -eq $productionRoot" in before_build
+    assert '$RemoteRoot.StartsWith("$productionRoot/")' in before_build
+    assert '$productionRoot.StartsWith("$RemoteRoot/")' in before_build
+    assert "$env:EVE_SENTRY_DEPLOY_TARGET" not in before_build
+    assert "[string]::IsNullOrWhiteSpace($Target)" in before_build
+    assert "deploy-server.yml" in before_build
+    assert 'realpath -e -- "$remote_root"' in script.split("deployment_started=1")[0]

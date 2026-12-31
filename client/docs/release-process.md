@@ -117,9 +117,10 @@ Ed25519 签名。随后检查下载站 `/health`、`/latest.json`、`/download/l
 actionlint .github/workflows/ci-client.yml .github/workflows/ci-contracts.yml .github/workflows/release-client.yml
 .\.venv\Scripts\python -m pytest -q tests/test_workflow_safety.py client/tests/test_release_workflows.py
 Push-Location client
-python -m pytest -q --ignore=tests/test_intel_client.py
-python -m pytest -q tests/test_intel_client.py
+.\.venv\Scripts\python -m pytest -q --ignore=tests/test_intel_client.py
+.\.venv\Scripts\python -m pytest -q tests/test_intel_client.py
 Pop-Location
 ```
 
-提交前还应运行 GitNexus `detect_changes()`，确认修改只影响预期的文档、测试和发布流程。
+提交前按[仓库约定](../../AGENTS.md)运行 GitNexus
+`detect_changes({repo: "eve-sentry", scope: "staged"})`，与 `git diff --cached` 核对本次提交范围。

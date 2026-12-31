@@ -1,28 +1,30 @@
 <#
 .SYNOPSIS
-Build and deploy the React workbench to the production static directory.
+Build and deploy the React workbench to an isolated non-production directory.
 
 .DESCRIPTION
-Runs a deterministic frontend install, tests, and build; uploads a compressed
-artifact over SSH; creates a timestamped remote backup; deploys with rsync; and
-    verifies both backend readiness and the public static assets.
+Production releases must use the protected deploy-server.yml workflow on main.
+For a test server, provide -NonProduction and the absolute path of an existing,
+dedicated test directory. This script replaces its contents with the local build
+and verifies backend readiness. Pass -PublicUrl to also verify public assets
+and the public API.
 
 The remote script restores the backup automatically when extraction, sync, or
-    the remote readiness check fails after deployment starts.
+the remote readiness check fails after deployment starts.
 
 .EXAMPLE
 .\scripts\deploy_frontend.ps1 `
-  -Target root@YOUR_SERVER `
-  -IdentityFile "$HOME\.ssh\eve_server_key" `
-  -PublicUrl http://YOUR_SERVER
+  -NonProduction -Target deploy@TEST_SERVER -RemoteRoot /srv/test/eve-sentry `
+  -IdentityFile "$HOME\.ssh\test_server_key" `
+  -PublicUrl http://TEST_SERVER
 #>
 
 [CmdletBinding()]
 param(
-    [string]$Target = $env:EVE_SENTRY_DEPLOY_TARGET,
-    [string]$IdentityFile = $env:EVE_SENTRY_DEPLOY_IDENTITY_FILE,
-    [ValidatePattern('^/[A-Za-z0-9_./-]+$')]
-    [string]$RemoteRoot = "/opt/1panel/www/eve-sentry",
+    [switch]$NonProduction,
+    [string]$Target,
+    [string]$IdentityFile,
+    [string]$RemoteRoot,
     [ValidatePattern('^https?://[A-Za-z0-9_.:/-]+$')]
     [string]$RemoteHealthUrl = "http://127.0.0.1:8765/api/readyz",
     [ValidatePattern('^(|https?://[A-Za-z0-9_.:/-]+)$')]
@@ -49,10 +51,19 @@ function Invoke-CheckedNative {
     }
 }
 
-if ([string]::IsNullOrWhiteSpace($Target)) {
-    throw "Specify -Target or set EVE_SENTRY_DEPLOY_TARGET (for example, root@YOUR_SERVER)."
+if (-not $NonProduction) {
+    throw "Specify -NonProduction for an isolated test host. Production requires deploy-server.yml on main."
 }
-if ($Target -notmatch '^[A-Za-z0-9_.@-]+$') {
+$productionRoot = "/opt/1panel/www/eve-sentry"
+if ($RemoteRoot -notmatch '^(/[A-Za-z0-9_-][A-Za-z0-9_.-]*){2,}\z' -or
+    $RemoteRoot -eq $productionRoot -or $RemoteRoot.StartsWith("$productionRoot/") -or
+    $productionRoot.StartsWith("$RemoteRoot/")) {
+    throw "Specify an absolute, non-production -RemoteRoot outside the production tree."
+}
+if ([string]::IsNullOrWhiteSpace($Target)) {
+    throw "Specify an explicit non-production -Target."
+}
+if ($Target -notmatch '^[A-Za-z0-9_][A-Za-z0-9_.@-]*\z') {
     throw "Target may only contain a user, host name, IPv4 address, dots, underscores, and hyphens."
 }
 
@@ -120,7 +131,7 @@ try {
         & tar -czf $archivePath -C $distRoot "."
     }
 
-    $probeCommand = "set -eu; test -d '$RemoteRoot'; command -v bash >/dev/null; command -v rsync >/dev/null; command -v tar >/dev/null; command -v curl >/dev/null"
+    $probeCommand = "set -eu; test -d '$RemoteRoot'; command -v realpath >/dev/null; command -v bash >/dev/null; command -v rsync >/dev/null; command -v tar >/dev/null; command -v curl >/dev/null"
     Invoke-CheckedNative "Checking remote deployment prerequisites" {
         & ssh @sshOptions $Target $probeCommand
     }
@@ -154,6 +165,10 @@ finish() {
 }
 trap finish EXIT
 
+if [ "$(realpath -e -- "$remote_root")" != "$remote_root" ]; then
+    echo "Use the canonical non-production directory without symlinks." >&2
+    exit 1
+fi
 mkdir -p "$backup_root" "$backup"
 tar -xzf "$archive" -C "$staging"
 test -s "$staging/index.html"

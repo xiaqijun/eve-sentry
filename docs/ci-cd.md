@@ -10,9 +10,9 @@
 
 | 工作流 | 触发目录 | 作用 |
 |---|---|---|
-| `deploy-server.yml` | `app/`、`frontend/`、`scripts/`、`deploy/ci/`、`deploy/linux/`、服务端依赖 | 服务端测试、前端构建、PostgreSQL 集成、不可变打包和生产部署；下载 Worker 不进入服务端包 |
+| `deploy-server.yml` | `app/`、`frontend/`、`bot/src/`、`scripts/`、`deploy/ci/`、`deploy/linux/`、服务端依赖等 | 验证并一起发布服务端、管理台和内嵌 QQ 机器人，下载 Worker 单独发布 |
 | `server-quickstart.yml` | 安装相关 PR、手动运行、`server-v*` 标签 | 验证 Docker 与 Linux 二进制（amd64、arm64）。正式发行使用 `server-release` 环境 |
-| `deploy-bot.yml` | `bot/` | 机器人 Ruff、单元测试和运行时配置校验；仅 `main` 非 PR 运行生产部署 |
+| `deploy-bot.yml` | 由服务端复用，或 `main` 上除 `bot/src/` 外的机器人文件、该工作流本身及手动触发 | 运行 Ruff、完整 pytest 和运行时安装校验，独立部署已停用 |
 | `ci-client.yml` | `client/` | Windows 客户端单元测试，以及独立进程中的真实 client-server 集成测试 |
 | `ci-contracts.yml` | HTTP/SSE/事件相关服务端、客户端、机器人源码和协议文档 | 并行运行服务端协议、Windows client-server 与机器人契约测试；不部署 |
 | `release-client.yml` | 成功的本仓库 `main` Client CI，或 `main` 手动运行 | 构建、签名并发布客户端；已取消任意 `v*` tag 触发 |
@@ -21,8 +21,9 @@
 | `ci-download-site.yml` | `download-site/`、`deploy/cloudflare-download/` | 下载站构建、Worker 测试和 Wrangler dry-run |
 | `deploy-download-site.yml` | 下载站、Worker 和公开文档 | 独立重复构建/验证静态站点，再部署 Cloudflare Worker |
 
-`deploy-server.yml` 的 push 路径只包含服务端资产；目标为 `main` 的 PR 会运行完整服务端
-验证。`deploy/cloudflare-download/` 既不触发服务端流程，也不打入服务端部署归档。
+目标为 `main` 的 PR 会运行完整服务端验证。生产管理台只能通过受保护的
+`deploy-server.yml` 与服务端一起发布。`scripts/deploy_frontend.ps1` 仅供隔离的非生产环境使用。
+`deploy/cloudflare-download/` 既不触发服务端流程，也不打入服务端部署归档。
 下载站 CI 与 Deploy 是两个由同一变更独立触发的工作流，Deploy 会自行重复 validate，
 不会等待另一个 workflow 的结果。
 
@@ -32,11 +33,9 @@
   `workflow_dispatch` 也不能绕过分支门禁。
 - 路径过滤避免无关组件重复构建，但服务端 API、事件协议和根目录文档变化时，至少运行
   `Contract Compatibility` 的服务端、客户端和机器人兼容性测试。
-- 服务端、机器人、Gateway 和下载站 deploy job 使用 `production` Environment；客户端
-  release job 使用 `client-release`。两个 Environment 的自定义分支策略均只允许 `main`，
-  当前未配置 required reviewers。
-- 服务端和 Gateway 归档记录提交 SHA 与 SHA-256；机器人使用 `releases/<commit-sha>`；
-  客户端清单带 Ed25519 签名、资产 SHA-256 和源码提交元数据。
+- 服务端、Gateway 和下载站部署使用 `production` Environment，客户端发布使用
+  `client-release`。两个环境只允许 `main`。审批要求以受保护环境的当前设置为准。
+- 服务端和 Gateway 归档记录提交 SHA 与 SHA-256。客户端清单带 Ed25519 签名、资产 SHA-256 和源码提交元数据。
 
 生产发布保持并发锁，避免同一环境同时发布两个版本。服务端、客户端、契约和下载站 CI 会
 取消同分支或同 PR 的旧运行；机器人、Gateway 和各生产部署按自身并发组串行或保留运行。
@@ -68,12 +67,8 @@ ESI Gateway：
 - Secret：`EVE_SENTRY_UPDATE_SIGNING_PRIVATE_KEY_B64`
 - GitHub 内置 `github.token` 用于 Release 和模型恢复。
 
-机器人：
-
-- Secrets：`EVE_RISK_DEPLOY_SSH_KEY`、`EVE_RISK_DEPLOY_KNOWN_HOSTS`、
-  `EVE_RISK_POSTGRES_PASSWORD`、`EVE_RISK_REDIS_PASSWORD`
-- Variables：`EVE_RISK_DEPLOY_HOST`、`EVE_RISK_DEPLOY_USER`、`EVE_RISK_DEPLOY_PORT`、
-  `EVE_RISK_DEPLOY_ROOT`
+QQ 机器人随服务端归档部署，无需配置独立部署 SSH 凭据。运行所需的 QQ、PostgreSQL
+与 Redis 接入设置见[机器人部署说明](../bot/README.md#部署)。
 
 生产 job 在建立 SSH 连接前会检查必需的 Secret/Variable、端口范围和公开 URL 格式；值本身
 不会写入日志。下载站源码已纳入本仓库，客户端 Release、清单和 Worker 统一使用
@@ -95,8 +90,8 @@ Secrets。推送 `main` 且命中下载站路径后会自动验证并部署；�
   部署完成后的公开验证失败不会自动恢复旧版本，需人工重新发布上一版本。
 - 客户端发布清单必须签名并验证 SHA-256/Range；客户端更新器在启动健康检查失败时恢复
   旧安装目录。
-- 机器人组件使用 immutable `releases/<commit-sha>` 和 `current` 链接回滚；数据库迁移
-  不会反向回滚，schema 必须保持向后兼容。
+- QQ 机器人随服务端备份一起恢复，回滚后检查管理台 BOT 接入页上的运行状态。
+  代码回滚不会撤销数据库迁移，schema 必须保持向后兼容。
 
 生产验证失败时应保留工作流日志、发布 SHA、API 文档版本和上一版本标识，便于人工回滚和审计。
 

@@ -105,7 +105,9 @@ async def test_history_expires_and_stores_no_raw_openids(client):
     assert 0 < await client.redis.ttl(keys[0]) <= 600
     raw = await client.redis.get(keys[0])
     assert b"g1" not in raw and b"u1" not in raw
-    await client.redis.expire(keys[0], 0)
+    # fakeredis can reuse the same timestamp for expiry and lookup. Put the
+    # deadline strictly in the past so this exercises an already expired key.
+    await client.redis.expire(keys[0], -1)
     await client.on_group_at_message_create(message("再查"))
     client.sentry_status.create_ocr_query.assert_not_awaited()
     assert "没有最近 10 分钟" in client.qq.send_text.await_args.args[2]

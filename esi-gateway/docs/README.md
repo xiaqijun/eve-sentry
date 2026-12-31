@@ -14,5 +14,5 @@ standings 和其他认证请求仍由 `eve-sentry` 服务端负责。
 
 公共路由变更时，先同步服务端的
 [ESI 与缓存现状](../../docs/server-deployment.md#公共-esi-gateway)，
-再更新 `esi-gateway/` 下的接口和运维说明。后续默认直接在 `main` 开发并推送，由 Gateway 工作流自动
-验证和部署。
+再更新 `esi-gateway/` 下的接口和运维说明。按[单体仓库开发流程](../../docs/monorepo-development.md)
+验证变更。Gateway 的生产发布使用受保护的 `main` 工作流，仅改网关文档不会自动部署。

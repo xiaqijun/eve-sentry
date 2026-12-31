@@ -60,12 +60,13 @@ function scopeCount(draft: MapSettings) {
   return count;
 }
 
-function ScopeSystemOptions({ label, revision, value, onChange, onReload }: {
+function ScopeSystemOptions({ label, revision, value, onChange, onReload, onStale }: {
   label: string;
   revision: string;
   value: number[];
   onChange: (ids: number[], added?: ScopeSystem) => void;
   onReload: () => void;
+  onStale: (message: string) => void;
 }) {
   const { user } = useAuth();
   const [search, setSearch] = useState("");
@@ -84,7 +85,17 @@ function ScopeSystemOptions({ label, revision, value, onChange, onReload }: {
     },
     enabled: !waiting, retry: false, gcTime: 0, refetchOnWindowFocus: false,
   });
-  const changed = error && "status" in error && error.status === 409;
+  // A rollback between the summary and this page can return { settings }.
+  const stale = error && "status" in error && error.status === 409
+    ? "星图数据已更新，请重新加载配置"
+    : data !== undefined && !Array.isArray(data?.systems) ? "星系列表格式已变更，请重新加载配置" : "";
+  useEffect(() => {
+    if (stale) onStale(stale);
+  }, [stale, onStale]);
+  if (stale) return <>
+    <p role="alert">{stale}</p>
+    <button type="button" className="ui-multi-clear" onClick={onReload}>重新加载配置</button>
+  </>;
   const selected = new Set(value);
   const next = data?.next_offset;
   return <>
@@ -93,9 +104,7 @@ function ScopeSystemOptions({ label, revision, value, onChange, onReload }: {
     <div className="ui-multi-options" key={page.q + ":" + page.offset}>
       {waiting || isPending ? <p role="status">正在查找星系…</p> : error ? <>
         <p role="alert">{error.message}</p>
-        <button type="button" className="ui-multi-clear" onClick={changed ? onReload : () => void refetch()}>
-          {changed ? "重新加载配置" : "重试"}
-        </button>
+        <button type="button" className="ui-multi-clear" onClick={() => void refetch()}>重试</button>
       </> : data.systems.length ? data.systems.map(system =>
         <label key={system.id} className="ui-select-option">
           <input type="checkbox" checked={selected.has(system.id)} onChange={event => {
@@ -173,16 +182,19 @@ function AdminMapSettings({ scopeVersion }: { scopeVersion: string | null }) {
   };
   const count = useMemo(() => draft ? scopeCount(draft) : 0, [draft]);
   const save = async () => {
-    if (!draft || saving || count === 0) return;
+    if (!draft || error || saving || count === 0) return;
     setSaving(true); setSaveFailed(false);
     try {
-      const { enabled, version, region_ids, system_ids, excluded_system_ids } = draft;
+      const { enabled, version, catalogue_revision, region_ids, system_ids, excluded_system_ids } = draft;
       await apiRequest(SETTINGS_PATH, { method: "PUT",
-        body: JSON.stringify({ enabled, version, region_ids, system_ids, excluded_system_ids }) });
+        body: JSON.stringify({ enabled, version, catalogue_revision, region_ids, system_ids, excluded_system_ids }) });
       await client.invalidateQueries({ queryKey: ["bootstrap"] });
       setVisible(false);
       feedback.success("星图监控范围已保存，客户端将自动同步");
     } catch (reason) {
+      if (reason instanceof Error && "status" in reason && reason.status === 409) {
+        setError("星图数据已更新，请重新加载配置");
+      }
       setSaveFailed(true);
       feedback.operationError(reason, "保存失败，原配置未改变");
     } finally { setSaving(false); }
@@ -209,7 +221,7 @@ function AdminMapSettings({ scopeVersion }: { scopeVersion: string | null }) {
     return <MultiSelect id={id} label={label} disabled={saving} value={draft[key]}
       options={systemOptions} onValueChange={onChange} placeholder={placeholder}>
       {draft.catalogue_revision !== undefined ? <ScopeSystemOptions label={label} revision={draft.catalogue_revision}
-        value={draft[key]} onChange={onChange} onReload={() => void load(true)} /> : null}
+        value={draft[key]} onChange={onChange} onStale={setError} onReload={() => void load(true)} /> : null}
     </MultiSelect>;
   };
   return <Dialog open={visible} onOpenChange={open => {
@@ -271,7 +283,7 @@ function AdminMapSettings({ scopeVersion }: { scopeVersion: string | null }) {
         </p>}
         <div className="map-scope-actions">
           <DialogClose asChild><Button variant="outline" disabled={saving}>取消</Button></DialogClose>
-          <Button variant="default" disabled={loading || !draft || count === 0 || saving} aria-busy={saving} onClick={() => void save()}>
+          <Button variant="default" disabled={loading || !!error || !draft || count === 0 || saving} aria-busy={saving} onClick={() => void save()}>
             {saving && <Spinner data-icon="inline-start" aria-hidden="true" />}保存并应用
           </Button>
         </div>

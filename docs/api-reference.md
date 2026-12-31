@@ -43,15 +43,19 @@
 - 同一管理员接口支持两个可选的 GET 视图。省略参数时保留原完整响应，不影响旧版管理台。
   - `?view=summary` 返回相同的配置和版本，`regions` 增加各星域的可监控数 `system_count`。
     `systems` 仅列出显式包含或排除的星系，另返回可监控总数 `eligible_system_count`
-    和目录版本 `catalogue_revision`。无所属星域的星系允许 `region_id:null`。
+    和目录版本 `catalogue_revision`。该字符串由服务端生成，搜索和保存时原样传回。
+    无所属星域的星系允许 `region_id:null`。
   - `?view=systems&revision=…&q=…&offset=0` 用摘要中的目录版本查找可监控星系。
-    可选的 `q` 按名称做不区分大小写的子串匹配，最长 100 个字符，空串列出所有候选的第一页。
-    `offset` 默认 0，为非负十进制整数。响应 `{systems:[{id,name,region_id}],next_offset}`
+    可选的 `q` 按名称做不区分大小写的子串匹配，最长 100 个字符，空串不做名称过滤。
+    `offset` 默认 0，仅接受 1 至 9 位 ASCII 十进制数字。响应 `{systems:[{id,name,region_id}],next_offset}`
     每页最多 50 项，下一页传回 `next_offset`，末页为 `null`。
-    参数错误返回 400，目录换版返回 409，应先重读摘要。保存时仍用配置的 `version`。
-- `PUT /api/v1/admin/map-settings` 提交布尔值、版本和三组 ID 数组，不传路径或完整拓扑。
+    参数错误返回 400，目录换版返回 409，应先重读摘要。
+- `PUT /api/v1/admin/map-settings` 提交 `enabled`、配置版本 `version` 和三组 ID 数组，不传路径或完整拓扑。
+  使用摘要的管理台还应传回 `catalogue_revision`。目录换版返回 409，原配置不变，须重新加载并核对后保存。
+  兼容旧客户端省略该字段，此时只检查配置版本。
   成功返回 `{settings:{enabled,version,region_ids,system_ids,excluded_system_ids,system_count}}`。
-  未知 ID、空范围、版本冲突返回 400；SDE/存储不可用返回 503；认证及 CSRF 规则不变。
+  未知 ID、空范围、配置版本冲突和非字符串或空白的目录版本均返回 400。
+  读写时未配置 SDE 路径返回 400，地图配置服务不可用或文件读写异常返回 503。认证及 CSRF 规则不变。
 - HTTP/SSE Bootstrap 和 `/api/v1/clients/heartbeats` 响应增加可选
   `monitoring_scope:{enabled,version,systems:[{name,system_id}]}`。版本改变时 Web 重取完整拓扑。
   旧消费者可忽略该字段；旧服务端缺少字段时新客户端保留原行为。

@@ -141,8 +141,33 @@ describe("map region settings", () => {
     await act(async () => trigger.click());
     await click("保存并应用");
     expect(JSON.parse(api.apiRequest.mock.lastCall![1].body)).toEqual({
-      enabled: true, version: "v1", region_ids: [10], system_ids: [3, 4, 1], excluded_system_ids: [2],
+      enabled: true, version: "v1", catalogue_revision: "cat1", region_ids: [10], system_ids: [3, 4, 1], excluded_system_ids: [2],
     });
+  });
+  it.each(["search conflict", "server rollback", "save conflict"])("blocks stale saves after a %s until reloaded", async scenario => {
+    api.apiRequest.mockResolvedValueOnce({ settings: { ...settings, catalogue_revision: "cat1", eligible_system_count: 3,
+      regions: [{ ...settings.regions[0], system_count: 2 }], systems: settings.systems.slice(1) } });
+    await render(); await click("监控范围");
+    const save = [...document.querySelectorAll("button")].find(item => item.textContent?.includes("保存并应用"))!;
+    expect(save).toBeEnabled();
+    if (scenario === "server rollback") api.apiRequest.mockResolvedValueOnce({ settings });
+    else api.apiRequest.mockRejectedValueOnce(Object.assign(new Error("星图数据已更新"), { status: 409 }));
+    if (scenario === "save conflict") {
+      await click("保存并应用");
+    } else {
+      const trigger = document.querySelector<HTMLButtonElement>('button[aria-label="额外包含星系"]')!;
+      await act(async () => trigger.click());
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+      await act(async () => trigger.click());
+    }
+    expect(save).toBeDisabled();
+    await click("保存并应用");
+    expect(api.apiRequest).toHaveBeenCalledTimes(2);
+    await click("重新加载配置");
+    expect(document.body).toHaveTextContent("当前星图覆盖 2 个星系");
+    expect(save).toBeEnabled();
+    await click("保存并应用");
+    expect(JSON.parse(api.apiRequest.mock.lastCall![1].body)).not.toHaveProperty("catalogue_revision");
   });
   it("deduplicates memberships, gives exclusions priority and distinguishes an empty selection", async () => {
     api.apiRequest.mockResolvedValueOnce({ settings: { ...settings, catalogue_revision: "cat", eligible_system_count: 100,

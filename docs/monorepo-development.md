@@ -26,7 +26,8 @@ ESI Gateway 已按目录导入并保留历史。功能分支和 Pull Request 可
    下的接口和兼容性说明。
 3. 组件内部代码保留在对应目录；跨组件调用通过服务端 API、事件和明确的 Python/JSON
    接口完成，不复制另一组件的实现。
-4. 修改前先做 GitNexus 影响分析；提交前运行 `detect_changes()`，确认只影响预期目录。
+4. 修改已有符号前按 [AGENTS.md](../AGENTS.md) 做 GitNexus 上游影响分析。提交前运行
+   `detect_changes({repo: "eve-sentry", scope: "staged"})` 并逐项核对 `git diff --cached`。
 5. 生产部署必须通过根目录 GitHub Actions 执行；workflow job guard 与 `production`、
    `client-release` Environment 分支策略都只允许 `main`。发布后按对应组件文档完成健康
    检查，失败时使用已记录的回滚流程。
@@ -43,14 +44,20 @@ Sentry 记录认证客户端的有效在线区间和主节点监控贡献。兼�
 
 ## 组件验证
 
+修改监控范围接口时，同时验证[管理台接口](api-reference.md)的完整列表和摘要分页模式。
+摘要模式的搜索与保存须使用同一目录版本。验证目录变更时旧草稿无法写入、重新加载后可保存，
+并覆盖服务端回退到完整列表和旧客户端省略目录版本的场景。
+
 Web Console 使用 React 19、React Router 7、TanStack Query、TypeScript、Vite 8、Tailwind CSS 4，
 以及 shadcn/ui Radix + Mira。公共组件在 `frontend/src/components/ui/` 维护，主题在
 `frontend/src/theme.css`。部分基础组件源自 [GloryNavy_Seat 的历史版本](https://github.com/xiaqijun/GloryNavy_Seat/tree/4e3feeadc606987e6834c09cd9c28257cc315f1d)。
 组件入口和视觉验收见 [Web 管理台 UI 规范](frontend-ui.md)。
-开发和 CI 使用 Node.js 22，执行 `npm ci`、`npm test` 和 `npm run build`。
+CI 基线为 Node.js 22，本地版本范围见 [package.json](../frontend/package.json)。
+在 `frontend/` 执行 `npm ci`、`npm test` 和 `npm run build`。
 
-- 服务端：在仓库根目录运行 `python -m pytest -q tests`，并在 `frontend/` 执行前端测试
-  和构建。
+- 服务端在独立虚拟环境安装 `python -m pip install -r requirements-server.txt pytest` 后，
+  从仓库根目录运行 `python -m pytest -q tests`。默认使用 PostgreSQL，须提供 `--postgres-dsn`。
+  仅本机无鉴权演示可运行 `python -m app.server --storage json --host 127.0.0.1 --port 8765`。
 - 客户端：在 `client/` 依次用两个独立进程运行：
 
   ```powershell
