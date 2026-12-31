@@ -42,11 +42,7 @@ jobs:
       - name: Run Ruff
         run: uv run ruff check .
       - name: Run tests
-        run: >-
-          uv run pytest -q
-          --deselect tests/test_analysis.py::test_analysis_deduplicates_weights_and_builds_patterns
-          --deselect tests/test_analysis.py::test_latest_loss_keeps_combat_ship_instead_of_followup_capsule
-          --deselect tests/test_analysis.py::test_threat_doctrine_location_and_heatmap_are_explainable
+        run: uv run pytest -q
       - name: Validate local runtime installation
         run: |
           cp .env.example .env

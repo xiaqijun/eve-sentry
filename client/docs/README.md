@@ -14,4 +14,4 @@
 
 服务端接口字段以
 [根目录 API 参考](../../docs/api-reference.md)
-为准。后续默认直接在 `main` 开发并推送，客户端 CI/CD 负责验证和发布。
+为准。请按[单体仓库开发流程](../../docs/monorepo-development.md)验证变更，正式发布只使用受保护的 `main` 工作流。

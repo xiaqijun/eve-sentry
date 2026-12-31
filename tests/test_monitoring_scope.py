@@ -556,3 +556,70 @@ def test_map_settings_search_validates_revision_and_query(tmp_path):
     finally:
         server.stop()
         store.close()
+
+
+@pytest.mark.parametrize("legacy", [False, True], ids=["flat", "universe"])
+def test_settings_put_checks_catalogue_revision_before_persisting(tmp_path, legacy):
+    from tests.test_http_server import authenticated_request
+    from tests.test_map_config import _write_official_flat_sde_fixture, _write_universe_sde_fixture
+
+    sde = tmp_path / "sde"
+    if legacy:
+        _write_universe_sde_fixture(sde)
+        table = next(sde.glob("**/1QH-0K/solarsystem.yaml"))
+    else:
+        _write_official_flat_sde_fixture(sde)
+        table = sde / "mapSolarSystems.yaml"
+    config = MapConfigStore(tmp_path / "map.json")
+    config.update({"source": "sde", "sde_path": str(sde)})
+    store = IntelStore(tmp_path / "intel.json")
+    server = IntelHTTPServer(store, port=0, map_config_store=config)
+    server.start()
+    try:
+        url = f"{server.url}/api/v1/admin/map-settings"
+        summary = authenticated_request(url + "?view=summary")[2]["settings"]
+        revision = summary["catalogue_revision"]
+        change = selection(region_ids=[10000045], system_ids=[], excluded_system_ids=[],
+                           version=summary["version"], catalogue_revision=revision)
+        status, _, saved = authenticated_request(url, "PUT", change)
+        assert status == 200 and saved["settings"]["system_count"] == 2
+        assert authenticated_request(url + "?view=summary")[2]["settings"]["catalogue_revision"] == revision
+        before = settings_path(config).read_bytes()
+        change["version"] = saved["settings"]["version"]
+
+        # The selected region still exists and is nonempty, but its membership changed.
+        table.write_text(table.read_text("utf-8").replace("security: -0.1", "security: 0.125"), encoding="utf-8")
+        assert authenticated_request(url, "PUT", change)[0] == 409
+        assert settings_path(config).read_bytes() == before
+        fresh = authenticated_request(url + "?view=summary")[2]["settings"]
+        assert fresh["version"] == change["version"]
+        assert fresh["catalogue_revision"] != revision
+        assert fresh["regions"][0]["system_count"] == 1
+        change["catalogue_revision"] = fresh["catalogue_revision"]
+        status, _, saved = authenticated_request(url, "PUT", change)
+        assert status == 200 and saved["settings"]["system_count"] == 1
+
+        # Old clients can still omit the field entirely.
+        change.pop("catalogue_revision")
+        change["version"] = saved["settings"]["version"]
+        assert authenticated_request(url, "PUT", change)[0] == 200
+    finally:
+        server.stop()
+        store.close()
+
+
+def test_settings_put_rejects_invalid_catalogue_revision(configured):
+    from tests.test_http_server import authenticated_request
+
+    config, store = configured
+    server = IntelHTTPServer(store, port=0, map_config_store=config)
+    server.start()
+    try:
+        url = f"{server.url}/api/v1/admin/map-settings"
+        for revision in (None, "", "  ", True, 1):
+            status, _, body = authenticated_request(url, "PUT", selection(catalogue_revision=revision))
+            assert status == 400 and "catalogue_revision" in body["error"]
+        assert not settings_path(config).exists()
+    finally:
+        server.stop()
+        store.close()

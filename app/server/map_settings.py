@@ -120,6 +120,10 @@ def catalogue(config, *, refresh_legacy=False) -> tuple[list[dict], list[dict]]:
             result = importer.load_map()
             if (legacy, stamp) != _source_stamp(importer):
                 raise ValueError("SDE 正在更新，请稍后重试")
+            # A forced legacy read checks leaf files the root stamp cannot see.
+            # Keep the preview revision when the reloaded catalogue is identical.
+            if cached is not None and cached[0] == stamp and cached[1] == result:
+                return cached[1]
             config._sde_catalogue = (stamp, result)
             config._sde_revision = uuid4().hex[:12]
         return config._sde_catalogue[1]
@@ -327,7 +331,12 @@ def update_settings(config, store, payload: dict) -> dict:
         current = config.to_dict()
         if payload.get("version", "") != current.get("monitoring_version", ""):
             raise ValueError("配置已被其他管理员修改，请重新加载后保存")
+        revision = payload.get("catalogue_revision")
+        if "catalogue_revision" in payload and (not isinstance(revision, str) or not revision.strip()):
+            raise ValueError("catalogue_revision must be a nonempty string")
         all_systems, all_links = catalogue(config, refresh_legacy=True)
+        if revision is not None and revision != getattr(config, "_sde_revision", ""):
+            raise _CatalogueChanged
         region_ids = _ids(payload, "region_ids", {s["region_id"] for s in all_systems if s.get("region_id")})
         known_ids = {s["system_id"] for s in all_systems}
         system_ids = _ids(payload, "system_ids", known_ids)
